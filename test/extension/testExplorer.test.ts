@@ -83,7 +83,7 @@ describe('Testo in the Test Explorer', () => {
     const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
     assert.deepEqual(labels(calculator.children), ['adds', 'failsOnPurpose', 'skipped']);
     const adds = child(calculator.children, 'adds');
-    assert.equal(adds.range?.start.line, 14, 'the run icon sits on the method name');
+    assert.equal(adds.range?.start.line, 13, 'the run icon sits on the method name (line 14 of the file)');
     assert.deepEqual(labels(child(api.controller.items, 'tests/functions.php').children), ['standaloneFunction']);
     assert.deepEqual(labels(child(api.controller.items, 'src/math.php').children), ['sum']);
   });
