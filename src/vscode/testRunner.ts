@@ -1,6 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import * as path from 'node:path';
 import * as readline from 'node:readline';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
@@ -8,7 +7,7 @@ import { normalizePath, type TestLocation } from '../testo/locationHint';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
 import { placeResult } from '../testo/resultPlacement';
 import { selectTests, withoutCovered } from '../testo/selection';
-import { workingDirectory } from '../testo/workingDirectory';
+import { runPathsOf } from './runPaths';
 import { silentObserver, type RunObserver } from './runObserver';
 import { readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
@@ -70,15 +69,7 @@ export class TestRunner {
   private async runFolder(job: FolderJob, token: vscode.CancellationToken): Promise<void> {
     const { run, folder, targets } = job;
     const settings = readSettings(folder.uri);
-    const executable = path.resolve(folder.uri.fsPath, settings.executable);
-    const config = settings.config === undefined ? undefined : path.resolve(folder.uri.fsPath, settings.config);
-    const cwd = workingDirectory({
-      workspaceFolder: folder.uri.fsPath,
-      executable,
-      ...(settings.cwd === undefined ? {} : { cwd: settings.cwd }),
-      ...(config === undefined ? {} : { config }),
-      exists: existsSync,
-    });
+    const { executable, config, cwd } = runPathsOf(folder, settings);
     const invocations = buildInvocations(targets, cwd, {
       runnerOptions: settings.runnerOptions,
       ...(config === undefined ? {} : { config }),

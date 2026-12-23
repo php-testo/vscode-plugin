@@ -1,14 +1,14 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import { inScope } from '../discovery/fileScope';
 import { findTests, type FoundChild, type FoundTest } from '../discovery/findTests';
+import { configFileOf, readTestoConfig, rulesForFile, type TestoSuites } from '../discovery/testoConfig';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
+import { runPathsOf } from './runPaths';
 import { readSettings } from './settings';
-
-/** Files that cannot hold a Testo test are not parsed: every attribute and convention name contains one of these. */
-const MAY_HOLD_TESTS = /test|bench/i;
 
 /**
  * The Test Explorer tree: a file, its test classes with their methods, and its test functions; under a test, its
@@ -22,6 +22,8 @@ export class TestTree implements vscode.Disposable {
   private readonly created = new Map<string, CreatedItem[]>();
   /** The file items made for a result in a file with no test the tree found. */
   private readonly filesFromOutput = new Set<string>();
+  /** Per workspace folder path, what its Testo config file says; read again when the config changes. */
+  private readonly configs = new Map<string, TestoSuites>();
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -98,6 +100,7 @@ export class TestTree implements vscode.Disposable {
 
   /** Rebuilds the tree from the files in scope; a file that left the scope or the disk leaves the tree. */
   async discoverAll(): Promise<void> {
+    this.configs.clear();
     const folders = vscode.workspace.workspaceFolders ?? [];
     const files = (await Promise.all(folders.map((folder) => filesOf(folder)))).flat();
     const kept = new Set(files.map((uri) => testId({ path: normalizePath(uri.fsPath) })));
@@ -119,11 +122,15 @@ export class TestTree implements vscode.Disposable {
   /** Keeps the tree in step with saved files, documents being edited and the scope settings. */
   watch(): void {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*.php');
-    watcher.onDidCreate((uri) => void this.updateFromDisk(uri), undefined, this.disposables);
-    watcher.onDidChange((uri) => void this.updateFromDisk(uri), undefined, this.disposables);
+    watcher.onDidCreate((uri) => void this.changedOnDisk(uri), undefined, this.disposables);
+    watcher.onDidChange((uri) => void this.changedOnDisk(uri), undefined, this.disposables);
     watcher.onDidDelete(
       (uri) => {
-        this.remove(uri);
+        if (this.isConfigFile(uri)) {
+          void this.discoverAll();
+        } else {
+          this.remove(uri);
+        }
       },
       undefined,
       this.disposables,
@@ -145,7 +152,8 @@ export class TestTree implements vscode.Disposable {
     );
     vscode.workspace.onDidChangeConfiguration(
       (event) => {
-        if (event.affectsConfiguration('testo.include') || event.affectsConfiguration('testo.exclude')) {
+        const settings = ['include', 'exclude', 'config', 'cwd', 'executable'];
+        if (settings.some((name) => event.affectsConfiguration(`testo.${name}`))) {
           void this.discoverAll();
         }
       },
@@ -153,6 +161,38 @@ export class TestTree implements vscode.Disposable {
       this.disposables,
     );
     this.disposables.push(watcher);
+  }
+
+  /** A saved PHP file: the Testo config file or a file it requires rebuilds the whole tree, any other file itself. */
+  private async changedOnDisk(uri: vscode.Uri): Promise<void> {
+    if (this.isConfigFile(uri)) {
+      await this.discoverAll();
+    } else {
+      await this.updateFromDisk(uri);
+    }
+  }
+
+  /** Whether [uri] is a file the suites were read from, or a `testo.php` that may become the config file. */
+  private isConfigFile(uri: vscode.Uri): boolean {
+    const path = normalizePath(uri.fsPath);
+    return path.endsWith('/testo.php') || [...this.configs.values()].some((config) => config.files.includes(path));
+  }
+
+  /** What the Testo config of [folder] says, read once until the config changes. */
+  private configOf(folder: vscode.WorkspaceFolder): TestoSuites {
+    const known = this.configs.get(folder.uri.fsPath);
+    if (known !== undefined) {
+      return known;
+    }
+    const paths = runPathsOf(folder, readSettings(folder.uri));
+    const configFile = configFileOf({
+      runDirectory: paths.cwd,
+      ...(paths.config === undefined ? {} : { config: paths.config }),
+      exists: existsSync,
+    });
+    const config = readTestoConfig({ runDirectory: paths.cwd, configFile, readFile, parser: this.parser });
+    this.configs.set(folder.uri.fsPath, config);
+    return config;
   }
 
   private async updateFromDisk(uri: vscode.Uri): Promise<void> {
@@ -171,7 +211,10 @@ export class TestTree implements vscode.Disposable {
   /** Rebuilds the items of one file from its text; a file with no tests leaves the tree. */
   update(uri: vscode.Uri, source: string): void {
     const path = normalizePath(uri.fsPath);
-    const found = MAY_HOLD_TESTS.test(source) ? findTests(source, this.parser) : { classes: [], functions: [] };
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    const rules = folder === undefined ? undefined : rulesForFile(path, this.configOf(folder));
+    // A file outside every suite location is never scanned by Testo (spec S2, assumption 6).
+    const found = rules === undefined ? { classes: [], functions: [] } : findTests(source, this.parser, rules);
     if (found.classes.length === 0 && found.functions.length === 0 && !this.filesFromOutput.has(path)) {
       this.remove(uri);
       return;
@@ -257,6 +300,14 @@ function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | un
     found ??= findDescendant(child, id);
   });
   return found;
+}
+
+function readFile(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
 }
 
 async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {
