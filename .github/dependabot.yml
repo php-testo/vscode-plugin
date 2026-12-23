@@ -9,6 +9,10 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # @types/vscode follows engines.vscode in package.json: vsce refuses a newer one.
+      - dependency-name: "@types/vscode"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

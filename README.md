@@ -30,14 +30,17 @@ VS Code allows.
 ## Features
 
 - **Discovery.** The Testing view lists the Testo tests of the workspace by file: test classes with their methods, and
-  test functions. The rules are the PhpStorm plugin's:
-  - methods and functions with `#[Test]` or `#[TestInline]`;
-  - methods with `#[Bench]`;
-  - public `test*` methods;
-  - public instance methods of a class marked `#[Test]`;
-  - classes named `*Test` or `*TestBase`, and `#[TestRectorFixtures]` cases.
+  test functions. The rules are Testo's:
+  - methods and functions with `#[Test]`;
+  - public `void` or `never` methods of a class marked `#[Test]`, static ones included;
+  - methods and functions with `#[TestInline]` or `#[Bench]`, whatever their visibility;
+  - with `NamingConventionPlugin` in the suite: `test*` methods of `*Test` classes, and `test*` functions (prefix and
+    suffix as configured);
+  - `#[TestRectorFixtures]` classes, with `RectorTestingPlugin`.
 
-  Attribute names are resolved through `use` imports. The list follows edits as you type.
+  Only files under the suite locations of the Testo config file are searched. Under a test the view shows one child
+  per kind, its providers, and the data sets when the provider's body fixes them. Lifecycle hooks and abstract classes
+  are left out. Attribute names are resolved through `use` imports. The list follows edits as you type.
 - **Run.** Run everything, a file, a class, a method, a function or one data set from the Testing view, from the run icons
   in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder).
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
