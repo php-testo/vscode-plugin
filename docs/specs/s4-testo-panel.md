@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.3 |
+| Version | 0.4 |
 | Date | 2026-12-23 |
 | Status | Approved |
-| Approved by | the lead `vscode-plugin-lid`, under the person's delegation in #483, on 2026-12-23: «S4 v0.2 … approved as written» (#487); v0.3 adds criterion 8a, approved by the lead on 2026-12-23 in #493 |
+| Approved by | the lead `vscode-plugin-lid`, under the person's delegation in #483, on 2026-12-23: «S4 v0.2 … approved as written» (#487); v0.3 adds criterion 8a, approved by the lead on 2026-12-23 in #493; v0.4 opens a data set at its own line (criterion 20), the lead's decision of 2026-12-23 |
 | Item | #487 (parent #483); map: `docs/feature-map.md` rows R2, R4, R6, C1–C4, C6, C7, C9, C10; C11 is a check only |
 
 Prefixes:
@@ -109,7 +109,7 @@ Each criterion maps to a test in the test plan by its number. «The panel» is t
 17. Each node shall show the icon of its Testo status; a group shows its `testSuiteFinished` status; the root shows the verdict of criterion 6; a running node shows the `loading~spin` codicon (`K:tests/console/TestoTestTreeDecorator.kt:82-151`).
 18. Each finished node shall show its duration `N ms` at the right; a group shows the sum of its children (`M:IdeRun.vue:178-190`).
 19. When the user hovers a node that has a description, the panel shall show it as a tooltip (`K:tests/console/TestoTestTreeDecorator.kt:98-102`).
-20. When the user double-clicks a node or presses Enter on it, the webview shall post the node id, and the extension shall open the range of the discovered `TestItem` that matches the node's `locationHint`, or the hint's file at the top when no item matches; a hint carries no line (`T:core/Output/Teamcity/Teamcity/Formatter.php:573-581`; `V:src/vscode/testTree.ts:29-55`).
+20. When the user double-clicks a node or presses Enter on it, the webview shall post the node id, and the extension shall open the range of the discovered `TestItem` that matches the node's `locationHint`, or the hint's file at the top when no item matches; a data set opens at the range of its own discovered item (its `yield` or data attribute), not at its method; a hint carries no line (`T:core/Output/Teamcity/Teamcity/Formatter.php:573-581`; `V:src/vscode/testTree.ts:29-55`).
 21. When the user clicks Expand All or Collapse All in the view title, the panel shall expand or collapse the selected subtrees, or the whole tree when nothing is selected; Collapse All keeps the root's children visible (`K:tests/console/TestoTreeToolbarActions.kt:37-53,78-94`).
 22. The tree shall move the selection with the arrow keys and carry `role="tree"`, `role="treeitem"` and `aria-expanded`; counters shall be buttons with `aria-pressed`.
 

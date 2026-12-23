@@ -4,7 +4,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
-import { normalizePath } from '../../src/testo/locationHint';
 import type { RunObserver } from '../../src/vscode/runObserver';
 import { TestRunner } from '../../src/vscode/testRunner';
 
@@ -232,7 +231,7 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(tops, ['Sources', 'Unit'], 'the Testo suites hang under the root');
   });
 
-  it('opens the method of a data set the user opens in the Testo panel', async () => {
+  it('opens the line of a data set the user opens in the Testo panel', async () => {
     await api.run(new vscode.TestRunRequest());
     const state = api.panelState();
     const dataSet = Object.values(state.nodes).find((node) => node.name === 'Dataset #1 [two]');
@@ -242,14 +241,14 @@ describe('Testo in the Test Explorer', () => {
     api.panelMessage({ type: 'open', nodeId: dataSet.id });
 
     const file = path.join(workspaceRoot(), 'tests', 'DataProviderTest.php');
-    const method = api.tree.itemById(`${normalizePath(file)}::\\Fixture\\Tests\\DataProviderTest::doubles`);
-    assert.ok(method?.range !== undefined, 'the discovered method has a range');
+    // Dataset #1 [two] is the provider's second data set: its yield line in the fixture.
+    const yieldLine = fs.readFileSync(file, 'utf8').split(/\r?\n/).findIndex((line) => line.includes("yield 'two'"));
     const editor = (): vscode.TextEditor | undefined => vscode.window.activeTextEditor;
     await waitFor(
       () => editor()?.document.uri.fsPath.toLowerCase() === file.toLowerCase(),
       () => `active editor: ${editor()?.document.uri.fsPath ?? 'none'}`,
     );
-    assert.equal(editor()?.selection.start.line, method.range.start.line);
+    assert.equal(editor()?.selection.start.line, yieldLine);
   });
 
   it('says it cannot start a testo.php that Node cannot spawn', async function () {
