@@ -50,6 +50,13 @@ describe('output tabs', () => {
     expect(content().textContent).toContain('Test case failed: 1 test(s) failed');
   });
 
+  it('shows only Output of the pressed counter\'s tests with nothing selected (criteria 10a, 23)', () => {
+    show({ filter: 'passed' });
+
+    expect(tabTitles()).toEqual(['Output']);
+    expect(content().textContent).not.toContain('Failed assertion that `4` is the same as `5`');
+  });
+
   it('builds Output, All and the channel tabs of a group (criterion 24)', () => {
     show({ selected: idOf('CalculatorTest [test]') });
 

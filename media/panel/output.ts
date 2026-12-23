@@ -62,7 +62,8 @@ export class OutputView {
   render(state: PanelState, view: ViewState): void {
     this.last = { state, view };
     const scope = tabScope(state, view.selected, view.filter);
-    const tabs = tabsFor(scope, state.output, view.minLevel);
+    // With nothing selected only Output is built (23), even while a pressed counter narrows its scope (10a).
+    const tabs = tabsFor(view.selected === null ? undefined : scope, state.output, view.minLevel);
     this.current = preferredTab(tabs, this.current);
     const tab = tabs.find((each) => each.title === this.current) ?? tabs[0];
     patchChildren(this.bar, [this.strip(state, tabs, scope), this.picker(view.minLevel)]);
