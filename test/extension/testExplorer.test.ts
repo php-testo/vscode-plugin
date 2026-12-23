@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
+import type { RunObserver } from '../../src/vscode/runObserver';
+import { TestRunner } from '../../src/vscode/testRunner';
 
 /** What the extension reported on a run, by test item label. */
 interface Reported {
@@ -138,6 +140,41 @@ describe('Testo in the Test Explorer', () => {
     const adds = child(calculator.children, 'adds');
     await api.run(new vscode.TestRunRequest([adds]));
     assert.deepEqual([...reported.outcomes.entries()], [['adds', 'passed']]);
+  });
+
+  it('tells an observer about the run, its processes and their raw output', async () => {
+    const calls: string[] = [];
+    const stdout: string[] = [];
+    const observer: RunObserver = {
+      runStarted: (folders) => calls.push(`runStarted ${folders.map((folder) => path.basename(folder)).join()}`),
+      processStarted: (process, folder) => calls.push(`processStarted ${String(process)} ${path.basename(folder)}`),
+      stdout: (_process, line) => stdout.push(line),
+      stderr: () => undefined,
+      processFailed: (process, message) => calls.push(`processFailed ${String(process)} ${message}`),
+      processExited: (process, code) => calls.push(`processExited ${String(process)} ${String(code)}`),
+      notice: (folder, text, isError) => calls.push(`notice ${path.basename(folder)} ${String(isError)} ${text}`),
+      runEnded: (stopped) => calls.push(`runEnded ${String(stopped)}`),
+    };
+    const runner = new TestRunner(api.controller, api.tree, observer);
+    const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
+    const request = new vscode.TestRunRequest([child(calculator.children, 'adds')]);
+    const cancellation = new vscode.CancellationTokenSource();
+    await runner.run(request, cancellation.token);
+    assert.deepEqual(calls, ['runStarted workspace', 'processStarted 0 workspace', 'processExited 0 0', 'runEnded false']);
+    assert.ok(stdout.some((line) => line.startsWith("##teamcity[testFinished name='adds'")), 'service messages come raw');
+
+    const testo = vscode.workspace.getConfiguration('testo');
+    await testo.update('executable', 'missing/testo', vscode.ConfigurationTarget.Global);
+    calls.length = 0;
+    try {
+      await runner.run(request, cancellation.token);
+    } finally {
+      await testo.update('executable', undefined, vscode.ConfigurationTarget.Global);
+      cancellation.dispose();
+    }
+    assert.equal(calls.length, 3, calls.join('\n'));
+    assert.match(calls[1] ?? '', /^notice workspace true Testo is not found at /);
+    assert.equal(calls[2], 'runEnded false');
   });
 
   it('says it cannot start a testo.php that Node cannot spawn', async function () {

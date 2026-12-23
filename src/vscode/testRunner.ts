@@ -7,6 +7,7 @@ import { buildInvocations } from '../testo/commandLine';
 import { normalizePath, type TestLocation } from '../testo/locationHint';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
 import { workingDirectory } from '../testo/workingDirectory';
+import { silentObserver, type RunObserver } from './runObserver';
 import { readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
 
@@ -18,19 +19,24 @@ export class TestRunner {
   constructor(
     private readonly controller: vscode.TestController,
     private readonly tree: TestTree,
+    private readonly observer: RunObserver = silentObserver,
   ) {}
 
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const run = this.controller.createTestRun(request);
+    const byFolder = this.targetsByFolder(request);
+    const processes = { next: 0 };
+    this.observer.runStarted([...byFolder.keys()].map((folder) => folder.uri.fsPath));
     try {
-      for (const [folder, targets] of this.targetsByFolder(request)) {
+      for (const [folder, targets] of byFolder) {
         if (token.isCancellationRequested) {
           break;
         }
-        await this.runFolder(run, folder, targets, token);
+        await this.runFolder({ run, folder, targets, processes }, token);
       }
     } finally {
       run.end();
+      this.observer.runEnded(token.isCancellationRequested);
     }
   }
 
@@ -56,12 +62,8 @@ export class TestRunner {
     return byFolder;
   }
 
-  private async runFolder(
-    run: vscode.TestRun,
-    folder: vscode.WorkspaceFolder,
-    targets: TestLocation[] | undefined,
-    token: vscode.CancellationToken,
-  ): Promise<void> {
+  private async runFolder(job: FolderJob, token: vscode.CancellationToken): Promise<void> {
+    const { run, folder, targets } = job;
     const settings = readSettings(folder.uri);
     const executable = path.resolve(folder.uri.fsPath, settings.executable);
     const config = settings.config === undefined ? undefined : path.resolve(folder.uri.fsPath, settings.config);
@@ -77,11 +79,14 @@ export class TestRunner {
       ...(config === undefined ? {} : { config }),
     });
     for (const outside of invocations.outside) {
-      run.appendOutput(`Skipped ${outside}: it is outside the working directory ${cwd}.\r\n`);
+      const notice = `Skipped ${outside}: it is outside the working directory ${cwd}.`;
+      run.appendOutput(`${notice}\r\n`);
+      this.observer.notice(folder.uri.fsPath, notice, false);
     }
     if (!existsSync(executable)) {
       const message = `Testo is not found at ${executable}. Install testo/testo with Composer or set testo.executable.`;
       run.appendOutput(`${message}\r\n`);
+      this.observer.notice(folder.uri.fsPath, message, true);
       void vscode.window.showErrorMessage(message);
       return;
     }
@@ -89,36 +94,71 @@ export class TestRunner {
       if (token.isCancellationRequested) {
         return;
       }
-      await runProcess(new RunSession(run, this.tree), settings, [executable, ...testoArguments], cwd, token);
+      const spec = {
+        session: new RunSession(run, this.tree),
+        settings,
+        phpArguments: [executable, ...testoArguments],
+        cwd,
+        folder: folder.uri.fsPath,
+        index: job.processes.next++,
+        observer: this.observer,
+      };
+      await runProcess(spec, token);
     }
   }
 }
 
-function runProcess(
-  session: RunSession,
-  settings: TestoSettings,
-  phpArguments: readonly string[],
-  cwd: string,
-  token: vscode.CancellationToken,
-): Promise<void> {
-  session.output(`> ${[settings.php, ...phpArguments].join(' ')}`);
+/** The part of a run in one workspace folder; `processes` numbers the run's processes across its folders. */
+interface FolderJob {
+  readonly run: vscode.TestRun;
+  readonly folder: vscode.WorkspaceFolder;
+  readonly targets: TestLocation[] | undefined;
+  readonly processes: { next: number };
+}
+
+/** One Testo process to start: what it runs, where, and who hears about it. */
+interface ProcessSpec {
+  readonly session: RunSession;
+  readonly settings: TestoSettings;
+  readonly phpArguments: readonly string[];
+  readonly cwd: string;
+  readonly folder: string;
+  readonly index: number;
+  readonly observer: RunObserver;
+}
+
+function runProcess(spec: ProcessSpec, token: vscode.CancellationToken): Promise<void> {
+  const { session, settings, observer, index } = spec;
+  session.output(`> ${[settings.php, ...spec.phpArguments].join(' ')}`);
+  observer.processStarted(index, spec.folder);
+  let exited = false;
+  const exit = (code: number | null): void => {
+    if (!exited) {
+      exited = true;
+      observer.processExited(index, code);
+    }
+  };
   const cannotStart = (error: unknown): void => {
     const reason = error instanceof Error ? error.message : String(error);
     session.output(`Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`);
+    observer.processFailed(index, reason);
   };
   let child: ChildProcessWithoutNullStreams;
   try {
     // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
-    child = spawn(settings.php, phpArguments, { cwd });
+    child = spawn(settings.php, spec.phpArguments, { cwd: spec.cwd });
   } catch (error) {
     cannotStart(error);
+    exit(null);
     return Promise.resolve();
   }
   const cancel = token.onCancellationRequested(() => child.kill());
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
+    observer.stdout(index, line);
     session.readLine(line);
   });
   readline.createInterface({ input: child.stderr }).on('line', (line) => {
+    observer.stderr(index, line);
     session.output(line);
   });
   return new Promise((resolve) => {
@@ -126,6 +166,7 @@ function runProcess(
     child.on('close', (code) => {
       cancel.dispose();
       session.output(`Testo exited with code ${String(code)}.`);
+      exit(code);
       resolve();
     });
   });
