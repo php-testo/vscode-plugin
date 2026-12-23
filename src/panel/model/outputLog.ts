@@ -63,6 +63,11 @@ export class OutputLog {
     this.chunks.push({ test: RUN_LEVEL, text: `\n⚠ Build problem${named}: ${description}\n`, level: 'stderr', output: true, notice: true });
   }
 
+  /** A line of the process that is no service message: Testo's banner, PHP's warnings (criterion 28). */
+  processLine(line: string, isStderr: boolean): void {
+    this.chunks.push({ test: RUN_LEVEL, text: `${line}\n`, ...(isStderr ? { level: 'stderr' } : {}), output: true });
+  }
+
   /** Why a folder or a process could not run (criterion 7). */
   runError(text: string): void {
     this.chunks.push({ test: RUN_LEVEL, text: `${text}\n`, level: 'stderr', output: true });

@@ -99,13 +99,17 @@ export class RunModel implements RunObserver {
   /** A line Testo process [process] wrote to stdout. */
   stdout(process: number, line: string): void {
     const message = parseServiceMessage(line);
-    if (message !== undefined) {
+    if (message === undefined) {
+      this.log.processLine(line, false);
+    } else {
       this.read(process, message);
     }
   }
 
-  /** Lines on stderr belong to the Output tab, which the model does not build yet. */
-  stderr(): void {}
+  /** A line Testo process [process] wrote to stderr: Output, as stderr (criterion 28). */
+  stderr(_process: number, line: string): void {
+    this.log.processLine(line, true);
+  }
 
   processFailed(_process: number, message: string): void {
     this.runErrors.push(message);

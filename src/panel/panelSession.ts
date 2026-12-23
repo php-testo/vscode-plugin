@@ -65,7 +65,8 @@ export class PanelSession implements RunObserver {
     this.changed();
   }
 
-  stderr(): void {
+  stderr(process: number, line: string): void {
+    this.model.stderr(process, line);
     this.changed();
   }
 
