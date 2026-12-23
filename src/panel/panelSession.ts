@@ -9,8 +9,8 @@ export interface PanelSink {
   post(message: HostMessage): void;
   /** Shows the view without taking the focus. */
   reveal(): void;
-  /** Opens the test a node's `locationHint` names. */
-  open(locationHint: string): void;
+  /** Opens the test a node's `locationHint` and `testType` name. */
+  open(locationHint: string, testType: string | undefined): void;
 }
 
 /** Runs [task] after [delay] milliseconds. */
@@ -98,9 +98,9 @@ export class PanelSession implements RunObserver {
         this.view = { ...this.view, selected: message.nodeId };
         return;
       case 'open': {
-        const hint = this.model.state().nodes[message.nodeId]?.locationHint;
-        if (hint !== undefined) {
-          this.sink.open(hint);
+        const node = this.model.state().nodes[message.nodeId];
+        if (node?.locationHint !== undefined) {
+          this.sink.open(node.locationHint, node.testType);
         }
         return;
       }

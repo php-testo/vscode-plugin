@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseLocationHint, testId, type TestLocation } from '../../src/testo/locationHint';
-import { placeResult, retainedCreated, type CreatedItem, type Placement, type ReportedNode } from '../../src/testo/resultPlacement';
+import { itemsToOpen, placeResult, retainedCreated, type CreatedItem, type Placement, type ReportedNode } from '../../src/testo/resultPlacement';
 import { RunReader } from '../../src/testo/runReader';
 
 const CALC = '/src/tests/CalcTest.php';
@@ -206,5 +206,26 @@ describe('placeResult on a recorded run of one data set', () => {
         parentId: `${cls}::doubles`,
       },
     ]);
+  });
+});
+
+describe('itemsToOpen', () => {
+  const DATA = '/w/tests/DataProviderTest.php';
+  // The hint of a data set as Testo sends it (test/fixtures/output/s2.1-one-data-set.txt).
+  const dataSet = at('php_qn://' + DATA + '::\\Fixture\\Tests\\DataProviderTest::doubles:0:1');
+
+  it('tries the data set of the type, the data set, its provider, then the method', () => {
+    const method = DATA + '::\\Fixture\\Tests\\DataProviderTest::doubles';
+    expect(itemsToOpen(dataSet, 'test')).toEqual([method + ':0:1@test', method + ':0:1', method + ':0', method]);
+  });
+
+  it('tries the test of the type, then the plain test, for a test that is no data set', () => {
+    const adds = at('php_qn://' + CALC + '::\\Calc::adds');
+    expect(itemsToOpen(adds, 'inline')).toEqual([CALC + '::\\Calc::adds@inline', CALC + '::\\Calc::adds']);
+    expect(itemsToOpen(adds, undefined)).toEqual([CALC + '::\\Calc::adds']);
+  });
+
+  it('tries the file item for a hint with no symbol', () => {
+    expect(itemsToOpen({ path: FUNCTIONS }, 'test')).toEqual([FUNCTIONS]);
   });
 });
