@@ -85,6 +85,8 @@ export interface DebugRunHost {
   readonly lock: DebugRunLock;
   /** The port of the session (`testo.debug.port`). */
   readonly port: number;
+  /** The run has the lock and begins: views may show it now. A run refused as busy never begins. */
+  begin(): void;
   /** The `testo.php` of each folder of the run. */
   readonly interpreters: readonly string[];
   /** Whether `xdebug.php-debug` is installed and enabled. */
@@ -114,6 +116,7 @@ export async function runDebug(host: DebugRunHost): Promise<DebugRunEnd> {
     return 'busy';
   }
   try {
+    host.begin();
     return await checkedRun(host);
   } finally {
     host.lock.release();
