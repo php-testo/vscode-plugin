@@ -215,3 +215,27 @@ describe('failureLine', () => {
     expect(failureLine(details, '/w/tests/C.php')).toBeUndefined();
   });
 });
+
+describe('RunReader testoReport (S5 criterion 6)', () => {
+  // Testo 0.10.63 on test/fixtures/workspace, `run --teamcity --log-junit=<abs> --log-html=runtime/rep2`.
+  const JUNIT = "##teamcity[testoReport format='junit' path='C:/scratch/rep/p0/junit.xml' name='JUnit report']";
+  const HTML =
+    "##teamcity[testoReport format='html' path='D:/project/runtime/rep2/index.html' name='HTML report' relativePath='runtime/rep2/index.html']";
+
+  it('reads a report announced outside the working directory, with no relativePath', () => {
+    expect(new RunReader().readLine(JUNIT)).toEqual([{ kind: 'report', format: 'junit', path: 'C:/scratch/rep/p0/junit.xml', name: 'JUnit report' }]);
+  });
+
+  it('reads the relativePath of a report under the working directory', () => {
+    expect(new RunReader().readLine(HTML)).toEqual([
+      { kind: 'report', format: 'html', path: 'D:/project/runtime/rep2/index.html', name: 'HTML report', relativePath: 'runtime/rep2/index.html' },
+    ]);
+  });
+
+  it('names a report with no name «Report», and skips one with no path', () => {
+    expect(new RunReader().readLine("##teamcity[testoReport format='html' path='/p/r.html']")).toEqual([
+      { kind: 'report', format: 'html', path: '/p/r.html', name: 'Report' },
+    ]);
+    expect(new RunReader().readLine("##teamcity[testoReport format='html' name='HTML report']")).toEqual([]);
+  });
+});

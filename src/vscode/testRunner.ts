@@ -208,6 +208,8 @@ class RunSession {
       case 'tooOld':
         this.warnTooOld(event.version);
         return;
+      case 'report':
+        return;
     }
     const item = this.items.get(event.nodeId);
     if (item === undefined) {
