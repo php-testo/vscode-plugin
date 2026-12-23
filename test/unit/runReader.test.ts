@@ -114,6 +114,35 @@ describe('RunReader', () => {
     ]);
   });
 
+  it('reports a problem without an identity once per description', () => {
+    const problems = readAll(
+      [
+        "##teamcity[buildProblem description='Config missing' identity='']",
+        "##teamcity[buildProblem description='Wrong PHP' identity='']",
+        "##teamcity[buildProblem description='Disk full']",
+        "##teamcity[buildProblem description='Disk full']",
+        "##teamcity[buildProblem description='Config missing' identity='testo.config']",
+      ].join('\n'),
+    );
+    expect(problems).toEqual([
+      { kind: 'problem', description: 'Config missing' },
+      { kind: 'problem', description: 'Wrong PHP' },
+      { kind: 'problem', description: 'Disk full' },
+      { kind: 'problem', description: 'Config missing' },
+    ]);
+  });
+
+  it('stops at test output without a node id, once', () => {
+    const events = readAll(
+      [
+        "##teamcity[testStdOut name='t' out='hello']",
+        "##teamcity[testStdErr name='t' out='oops']",
+        "##teamcity[testStarted name='t' nodeId='1' parentNodeId='0']",
+      ].join('\n'),
+    );
+    expect(events).toEqual([{ kind: 'tooOld' }]);
+  });
+
   it('stops at the first test message without a node id and names the Testo version', () => {
     const events = readAll(
       [

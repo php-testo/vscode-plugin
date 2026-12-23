@@ -33,7 +33,7 @@ export type RunEvent =
     }
   | { readonly kind: 'skipped'; readonly nodeId: string; readonly message?: string }
   | { readonly kind: 'output'; readonly nodeId: string; readonly text: string }
-  /** A problem of the run rather than of a test, such as no tests found; reported once per identity. */
+  /** A problem of the run rather than of a test, such as no tests found; reported once per identity, or per description when it has none. */
   | { readonly kind: 'problem'; readonly description: string }
   /** The Testo that runs sends no node ids (before 0.10.39): the reader ignores the rest of its output. */
   | { readonly kind: 'tooOld'; readonly version?: string };
@@ -50,6 +50,8 @@ const NODE_MESSAGES = new Set([
   'testFinished',
   'testFailed',
   'testIgnored',
+  'testStdOut',
+  'testStdErr',
 ]);
 const NOTED_STATUSES = new Set(['flaky', 'risky']);
 // eslint-disable-next-line no-control-regex -- ANSI colour escapes are control characters by definition.
@@ -107,14 +109,14 @@ export class RunReader {
   }
 
   private problem(attributes: Readonly<Record<string, string>>): RunEvent[] {
-    const identity = attributes['identity'];
-    if (identity !== undefined) {
-      if (this.problems.has(identity)) {
-        return [];
-      }
-      this.problems.add(identity);
+    const identity = attributes['identity'] ?? '';
+    const description = attributes['description'] ?? '';
+    const key = identity === '' ? `description:${description}` : `identity:${identity}`;
+    if (this.problems.has(key)) {
+      return [];
     }
-    return [{ kind: 'problem', description: attributes['description'] ?? '' }];
+    this.problems.add(key);
+    return [{ kind: 'problem', description }];
   }
 
   private stop(): RunEvent[] {
