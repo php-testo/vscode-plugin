@@ -16,7 +16,8 @@ export function renderTree(found: FoundTests): string[] {
 
 function renderTest(name: string, test: FoundTest, indent: string): string[] {
   const tags = test.tags.map((tag) => ` #${tag}`).join('');
-  return [`${indent}${name} L${String(test.line + 1)}${tags}`, ...test.children.flatMap((child) => renderChild(child, `${indent}  `))];
+  const from = test.declaredIn === undefined ? '' : ` in ${test.declaredIn}`;
+  return [`${indent}${name} L${String(test.line + 1)}${tags}${from}`, ...test.children.flatMap((child) => renderChild(child, `${indent}  `))];
 }
 
 function renderChild(child: FoundChild, indent: string): string[] {

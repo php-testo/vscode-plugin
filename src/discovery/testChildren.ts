@@ -1,5 +1,5 @@
 import type { DataSetSource } from './dataSets';
-import type { DeclaredAttribute, ProviderRef } from './declarations';
+import type { DeclaredAttribute } from './declarations';
 import type { LiteralKey } from './phpValues';
 import { DATA_ATTRIBUTES, TestoAttributes, type TestKind } from './testoRules';
 
@@ -22,8 +22,8 @@ export interface TestSource {
   readonly endLine: number;
   readonly kinds: readonly TestKind[];
   readonly attributes: readonly DeclaredAttribute[];
-  /** The data sets of a `#[DataProvider]` when its provider is found and they can be counted. */
-  readonly dataSetsOf: (provider: ProviderRef) => readonly DataSetSource[] | undefined;
+  /** The data sets of a `#[DataProvider]` with a provider, when the provider is found and they can be counted. */
+  readonly dataSetsOf: (attribute: DeclaredAttribute) => readonly DataSetSource[] | undefined;
 }
 
 /**
@@ -81,7 +81,7 @@ function dataSetsOfAttribute(attribute: DeclaredAttribute, test: TestSource): re
     return [{ ...linesOf(attribute), key: attribute.dataSetName ?? 0 }];
   }
   if (attribute.name === TestoAttributes.dataProvider && attribute.provider !== undefined) {
-    return test.dataSetsOf(attribute.provider);
+    return test.dataSetsOf(attribute);
   }
   return undefined;
 }
