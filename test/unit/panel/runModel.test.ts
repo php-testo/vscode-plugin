@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RunModel } from '../../../src/panel/model/runModel';
+import { RunModel, type PanelState } from '../../../src/panel/model/runModel';
+import { worstStatus } from '../../../src/panel/model/status';
 
 const FIXTURES = path.join(__dirname, '../../fixtures/teamcity');
 
@@ -58,5 +59,182 @@ describe('RunModel summary', () => {
   it('takes the total as the largest of the summed testCount, the started and the finished tests', () => {
     // fail.txt: testCount 4 and 1, six testStarted, six testFinished.
     expect(runOf('fail.txt').state().progress).toEqual({ finished: 6, total: 6 });
+  });
+});
+
+/** fail.txt cut after failsOnPurpose starts: what a process killed in mid-test leaves. */
+function stoppedLines(): string[] {
+  const lines = fixture('fail.txt');
+  const cut = lines.findIndex((line) => line.includes("testStarted name='failsOnPurpose'"));
+  return lines.slice(0, cut + 1);
+}
+
+interface RunSpec {
+  readonly lines?: readonly string[];
+  readonly exitCode?: number | null;
+  readonly stopped?: boolean;
+  readonly spawnFails?: boolean;
+  readonly notFound?: boolean;
+}
+
+/** A whole run of one folder: its process (unless Testo is not found) and its end. */
+function run(spec: RunSpec): RunModel {
+  const model = new RunModel();
+  model.runStarted(['C:/project']);
+  if (spec.notFound === true) {
+    model.notice('C:/project', 'Testo is not found at C:/project/vendor/bin/testo.', true);
+  } else {
+    model.processStarted(0, 'C:/project');
+    if (spec.spawnFails === true) {
+      model.processFailed(0, 'Could not start php: spawn php ENOENT.');
+    }
+    for (const line of spec.lines ?? []) {
+      model.stdout(0, line);
+    }
+    model.processExited(0, spec.exitCode === undefined ? 0 : spec.exitCode);
+  }
+  model.runEnded(spec.stopped ?? false);
+  return model;
+}
+
+describe('RunModel run lifecycle', () => {
+  it('clears the previous run when a run starts', () => {
+    const model = runOf('fail.txt');
+    model.runStarted(['C:/project']);
+
+    const state = model.state();
+    expect(state.root.children).toEqual([]);
+    expect(state.counters).toEqual([]);
+    expect(state.verdict).toBeUndefined();
+  });
+
+  it('has no verdict while the run goes on', () => {
+    const model = new RunModel();
+    model.runStarted(['C:/project']);
+    model.processStarted(0, 'C:/project');
+
+    expect(model.state().verdict).toBeUndefined();
+  });
+
+  it.each<[string, RunSpec, string]>([
+    ['stopped with a failed test', { lines: fixture('fail.txt'), stopped: true, exitCode: null }, 'failureCancelled'],
+    ['stopped with no failure', { lines: stoppedLines(), stopped: true, exitCode: null }, 'successCancelled'],
+    ['Testo not found', { notFound: true }, 'failure'],
+    ['a failed spawn', { spawnFails: true, exitCode: null }, 'failure'],
+    ['a non-zero exit code over passing tests', { lines: stoppedLines(), exitCode: 255 }, 'failure'],
+    ['exit code 0 over a failed test', { lines: fixture('fail.txt'), exitCode: 0 }, 'success'],
+    ['no exit code and a failed test', { lines: fixture('fail.txt'), exitCode: null }, 'failure'],
+    ['no exit code and no failure', { lines: stoppedLines(), exitCode: null }, 'success'],
+  ])('gives the verdict of the first row that applies: %s', (_name, spec, verdict) => {
+    expect(run(spec).state().verdict).toBe(verdict);
+  });
+
+  it('fails a run in which no process ran', () => {
+    const model = new RunModel();
+    model.runStarted(['C:/project']);
+    model.runEnded(false);
+
+    expect(model.state().verdict).toBe('failure');
+  });
+
+  it('keeps the text of a failed spawn and of a folder that could not run, for the Output tab', () => {
+    expect(run({ spawnFails: true, exitCode: null }).state().runErrors).toEqual(['Could not start php: spawn php ENOENT.']);
+    expect(run({ notFound: true }).state().runErrors).toEqual(['Testo is not found at C:/project/vendor/bin/testo.']);
+  });
+
+  it('marks every unfinished test of a stopped run cancelled and counts it', () => {
+    const state = run({ lines: stoppedLines(), stopped: true, exitCode: null }).state();
+    const failsOnPurpose = Object.values(state.nodes).find((node) => node.name === 'failsOnPurpose');
+
+    expect(failsOnPurpose?.status).toBe('cancelled');
+    expect(state.counters).toEqual([
+      { status: 'passed', count: 1 },
+      { status: 'cancelled', count: 1 },
+    ]);
+  });
+});
+
+describe('RunModel nodes', () => {
+  const started = (nodeId: string, parentNodeId: string, name: string, suite = false): string =>
+    `##teamcity[${suite ? 'testSuiteStarted' : 'testStarted'} name='${name}' nodeId='${nodeId}' parentNodeId='${parentNodeId}']`;
+  const finished = (nodeId: string, duration: number): string =>
+    `##teamcity[testFinished name='t' duration='${String(duration)}' status='passed' nodeId='${nodeId}']`;
+
+  it('puts a node whose parent is not known yet under the root and moves it when the parent arrives', () => {
+    const model = new RunModel();
+    model.stdout(0, started('3', '2', 'early'));
+    expect(model.state().root.children).toEqual(['0:3']);
+
+    model.stdout(0, started('2', '0', 'Suite', true));
+    const state = model.state();
+    expect(state.root.children).toEqual(['0:2']);
+    expect(state.nodes['0:2']?.children).toEqual(['0:3']);
+  });
+
+  it('gives a finished test its duration and a group the sum of its children', () => {
+    const model = new RunModel();
+    for (const line of [started('1', '0', 'Suite', true), started('2', '1', 'a'), finished('2', 107), started('3', '1', 'b'), finished('3', 18)]) {
+      model.stdout(0, line);
+    }
+    const state = model.state();
+
+    expect(state.nodes['0:2']?.duration).toBe(107);
+    expect(state.nodes['0:1']?.duration).toBe(125);
+  });
+
+  it('keeps the description and the location hint of a node', () => {
+    const model = new RunModel();
+    model.stdout(0, "##teamcity[testStarted name='a' metainfo='Adds two numbers' locationHint='php_qn://C:/p/T.php::\\T::a' nodeId='2' parentNodeId='0']");
+
+    expect(model.state().nodes['0:2']).toMatchObject({ description: 'Adds two numbers', locationHint: 'php_qn://C:/p/T.php::\\T::a' });
+  });
+});
+
+describe('RunModel runs of several processes', () => {
+  /** fail.txt fed once per process; [folders] gives each process its folder. */
+  function multi(folders: readonly string[], processFolders: readonly string[]): PanelState {
+    const model = new RunModel();
+    model.runStarted(folders);
+    processFolders.forEach((folder, process) => {
+      model.processStarted(process, folder);
+      for (const line of fixture('fail.txt')) {
+        model.stdout(process, line);
+      }
+      model.processExited(process, 1);
+    });
+    model.runEnded(false);
+    return model.state();
+  }
+
+  it('hangs the top-level suites of every process of one folder under the root, without an id clash', () => {
+    const state = multi(['C:/project'], ['C:/project', 'C:/project']);
+
+    expect(state.root.children.map((id) => state.nodes[id]?.name)).toEqual(['Unit', 'Sources', 'Unit', 'Sources']);
+    expect(new Set(state.root.children).size).toBe(4);
+    expect(state.counters).toContainEqual({ status: 'passed', count: 8 });
+  });
+
+  it('puts one group per folder between the root and the suites when the run spans folders', () => {
+    const state = multi(['C:/a', 'C:/b'], ['C:/a', 'C:/b']);
+    const groups = state.root.children.map((id) => state.nodes[id]);
+
+    expect(groups.map((group) => group?.name)).toEqual(['a', 'b']);
+    expect(groups[0]?.children.map((id) => state.nodes[id]?.name)).toEqual(['Unit', 'Sources']);
+  });
+
+  it('gives a folder group the worst status of its children', () => {
+    const state = multi(['C:/a', 'C:/b'], ['C:/a', 'C:/b']);
+
+    expect(state.nodes[state.root.children[0] ?? '']?.status).toBe('failed');
+  });
+});
+
+describe('worstStatus', () => {
+  it('orders aborted > error > failed > cancelled > risky > flaky > skipped > passed', () => {
+    const order = ['aborted', 'error', 'failed', 'cancelled', 'risky', 'flaky', 'skipped', 'passed'] as const;
+    order.forEach((status, index) => {
+      expect(worstStatus(order.slice(index).reverse())).toBe(status);
+    });
+    expect(worstStatus([])).toBeUndefined();
   });
 });
