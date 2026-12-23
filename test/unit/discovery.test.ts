@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { findTests } from '../../src/discovery/findTests';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Parser } from 'web-tree-sitter';
+import { findTests as findTestsWith } from '../../src/discovery/findTests';
+import { loadPhpParser } from '../../src/discovery/phpParser';
+
+let parser: Parser;
+
+beforeAll(async () => {
+  parser = await loadPhpParser({
+    runtimeDirectory: 'node_modules/web-tree-sitter',
+    grammar: 'node_modules/tree-sitter-php/tree-sitter-php.wasm',
+  });
+});
+
+function findTests(source: string) {
+  return findTestsWith(source, parser);
+}
 
 function names(source: string): string[] {
   const found = findTests(source);
@@ -226,6 +241,25 @@ function free(): void {}
     expect(found.classes[0]).toMatchObject({ line: 3, endLine: 9 });
     expect(found.classes[0]?.methods[0]).toMatchObject({ line: 6, endLine: 8 });
     expect(found.functions[0]).toMatchObject({ line: 12, endLine: 12 });
+  });
+
+  it('still finds the tests around a statement missing its semicolon', () => {
+    const source = `<?php
+use Testo\\Test;
+
+final class EditedTest
+{
+    #[Test]
+    public function halfWritten(): void
+    {
+        $x = foo()
+    }
+
+    #[Test]
+    public function complete(): void {}
+}
+`;
+    expect(names(source)).toEqual(['\\EditedTest', '\\EditedTest::halfWritten', '\\EditedTest::complete']);
   });
 
   it('ignores text outside the PHP tags', () => {

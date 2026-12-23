@@ -1,0 +1,23 @@
+{
+    "name": "testo-vscode/fixture",
+    "description": "A Testo project the extension tests run against.",
+    "type": "project",
+    "require-dev": {
+        "testo/testo": "^0.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "Fixture\\": "src/"
+        },
+        "files": ["src/math.php"]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Fixture\\Tests\\": "tests/"
+        },
+        "files": ["tests/functions.php"]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
