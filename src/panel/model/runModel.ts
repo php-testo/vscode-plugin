@@ -1,4 +1,5 @@
 import { parseServiceMessage, type ServiceMessage } from '../../teamcity/serviceMessage';
+import { NODE_MESSAGES } from '../../testo/runReader';
 import type { RunObserver } from '../../vscode/runObserver';
 import { OutputLog, type OutputChunk } from './outputLog';
 import { ROOT, RunTree, type PanelNode } from './runTree';
@@ -59,6 +60,8 @@ export class RunModel implements RunObserver {
   private assertions: number | undefined;
 
   private started = 0;
+  /** The processes that sent a node message without a node id: their service messages are read no more (39). */
+  private gated = new Set<number>();
 
   /** [now] reads the clock in milliseconds; tests pass their own. */
   constructor(private readonly now: () => number = Date.now) {}
@@ -76,6 +79,7 @@ export class RunModel implements RunObserver {
     this.verdicts = new Map();
     this.assertions = undefined;
     this.started = 0;
+    this.gated = new Set();
     this.testCount = 0;
     this.processes = 0;
     this.runErrors = [];
@@ -153,6 +157,9 @@ export class RunModel implements RunObserver {
   }
 
   private read(process: number, message: ServiceMessage): void {
+    if (this.gated.has(process)) {
+      return;
+    }
     const attributes = message.attributes;
     switch (message.name) {
       case 'testCount':
@@ -167,6 +174,9 @@ export class RunModel implements RunObserver {
     }
     const nodeId = attributes['nodeId'];
     if (nodeId === undefined) {
+      if (NODE_MESSAGES.has(message.name)) {
+        this.gated.add(process);
+      }
       return;
     }
     const id = `${String(process)}:${nodeId}`;

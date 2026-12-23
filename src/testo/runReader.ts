@@ -45,7 +45,8 @@ type Verdict =
   | { readonly kind: 'failed'; readonly event: Omit<FailedEvent, 'duration' | 'status'> }
   | { readonly kind: 'skipped'; readonly message?: string };
 
-const NODE_MESSAGES = new Set([
+/** The service messages that must carry a `nodeId`: one without it means a Testo older than 0.10.39. */
+export const NODE_MESSAGES: ReadonlySet<string> = new Set([
   'testSuiteStarted',
   'testSuiteFinished',
   'testStarted',
