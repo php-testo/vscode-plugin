@@ -2,6 +2,7 @@ import type { HostMessage, ViewState, WebviewMessage } from '../../src/panel/pro
 import type { PanelState } from '../../src/panel/model/runModel';
 import { element } from './dom';
 import { OutputView } from './output';
+import { patchChildren } from './patch';
 import { renderSummary } from './summary';
 import { TreeView } from './tree';
 
@@ -14,7 +15,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
   let state: PanelState | undefined;
   let run: number | undefined;
   let view: ViewState = { filter: null, selected: null, minLevel: 'info' };
-  const summary = element('div', 'summary-slot');
+  const summary = element('div', 'summary');
   const tree = new TreeView({
     select: (nodeId) => {
       view = { ...view, selected: nodeId };
@@ -45,7 +46,8 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
     if (state === undefined) {
       return;
     }
-    summary.replaceChildren(
+    patchChildren(
+      summary,
       renderSummary(state, view.filter, (status) => {
         view = { ...view, filter: status };
         post({ type: 'filter', status });

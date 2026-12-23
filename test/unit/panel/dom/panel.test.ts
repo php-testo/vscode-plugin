@@ -150,4 +150,33 @@ describe('panel page', () => {
     expect(container.querySelector('svg.ring')).not.toBeNull();
     expect(container.querySelector('button.total')?.textContent).toBe('1/4 total');
   });
+
+  it('keeps the rows, counters and time that did not change when the next state arrives', () => {
+    const before = lines.findIndex((line) => line.includes("testStarted name='standaloneFunction'"));
+    show(stateOf(before));
+    const adds = rowNamed('adds');
+    const time = container.querySelector('.time');
+    const total = container.querySelector('button.total');
+
+    show(stateOf(before));
+    expect(container.querySelector('.time')).toBe(time);
+    expect(container.querySelector('button.total')).toBe(total);
+
+    show(stateOf(before + 3));
+    expect(rowNamed('adds')).toBe(adds);
+    expect(adds?.isConnected).toBe(true);
+    expect(rowNamed('standaloneFunction')?.querySelector('.status-passed')).not.toBeNull();
+  });
+
+  it('lands a click on a row that a post arrived under', () => {
+    show(stateOf());
+    const adds = rowNamed('adds');
+    show(stateOf());
+    expect(rowNamed('adds')).toBe(adds);
+
+    adds?.click();
+
+    expect(posted.at(-1)).toMatchObject({ type: 'select' });
+    expect(rowNamed('adds')?.getAttribute('aria-selected')).toBe('true');
+  });
 });

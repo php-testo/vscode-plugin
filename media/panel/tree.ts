@@ -2,6 +2,7 @@ import { visibleNodes } from '../../src/panel/model/filter';
 import type { PanelNode, PanelState } from '../../src/panel/model/runModel';
 import type { TestoStatus } from '../../src/panel/model/status';
 import { element, spinner, statusIcon } from './dom';
+import { patchChildren } from './patch';
 
 export const ROOT_ID = 'root';
 const INDENT = 16;
@@ -51,7 +52,7 @@ export class TreeView {
     this.filter = filter;
     this.selected = selected;
     this.rows = this.buildRows();
-    this.element.replaceChildren(...this.rows.map((row) => this.rowElement(row)));
+    patchChildren(this.element, this.rows.map((row) => this.rowElement(row)));
     const active = this.selected === null ? null : rowId(this.selected);
     if (active === null) {
       this.element.removeAttribute('aria-activedescendant');
@@ -120,6 +121,7 @@ export class TreeView {
     const label = element('span', 'label', row.label);
     const item = element('div', 'row', this.chevron(row), this.iconOf(row), label);
     item.id = rowId(row.id);
+    item.dataset['nodeId'] = row.id;
     item.setAttribute('role', 'treeitem');
     item.setAttribute('aria-level', String(row.depth + 1));
     item.setAttribute('aria-selected', String(row.id === this.selected));

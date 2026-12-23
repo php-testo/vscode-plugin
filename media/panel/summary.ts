@@ -6,14 +6,13 @@ const SVG = 'http://www.w3.org/2000/svg';
 const RING_RADIUS = 6;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-/** The summary row: ring or verdict, total, one counter per status, run time (criteria 3, 4, 6, 9–14). */
+/** The cells of the summary row: ring or verdict, total, one counter per status, run time (criteria 3, 4, 6, 9–14). */
 export function renderSummary(
   state: PanelState,
   filter: TestoStatus | null,
   onFilter: (status: TestoStatus | null) => void,
-): HTMLElement {
-  const row = element('div', 'summary');
-  row.append(state.verdict === undefined ? ring(state.progress) : statusIcon(state.verdict));
+): Node[] {
+  const cells: Node[] = [state.verdict === undefined ? ring(state.progress) : statusIcon(state.verdict)];
 
   const { finished, total } = state.progress;
   const totalText = total === 0 ? `${String(finished)} total` : `${String(finished)}/${String(total)} total`;
@@ -22,7 +21,7 @@ export function renderSummary(
   totalButton.addEventListener('click', () => {
     onFilter(null);
   });
-  row.append(totalButton);
+  cells.push(totalButton);
 
   for (const counter of state.counters) {
     const pressed = filter === counter.status;
@@ -32,10 +31,10 @@ export function renderSummary(
     button.addEventListener('click', () => {
       onFilter(pressed ? null : counter.status);
     });
-    row.append(button);
+    cells.push(button);
   }
-  row.append(timeCell(state.time));
-  return row;
+  cells.push(timeCell(state.time));
+  return cells;
 }
 
 /** The progress ring, filled finished/total; spinning while the total is not known. */

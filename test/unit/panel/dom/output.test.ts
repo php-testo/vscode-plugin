@@ -106,4 +106,24 @@ describe('output tabs', () => {
 
     expect(posted).toContainEqual({ type: 'setLevel', level: 'debug' });
   });
+
+  it('keeps the tab strip, the picker and the text that did not change when the next state arrives', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+    const tab = tabs()[0];
+    const picker = container.querySelector('select.level-picker');
+    const first = content().firstElementChild;
+
+    show({ selected: idOf('CalculatorTest [test]') });
+
+    expect(tabs()[0]).toBe(tab);
+    expect(container.querySelector('select.level-picker')).toBe(picker);
+    expect(content().firstElementChild).toBe(first);
+  });
+
+  it('shows the level the host sends in the picker', () => {
+    show();
+    show({ minLevel: 'debug' });
+
+    expect(container.querySelector<HTMLSelectElement>('select.level-picker')?.value).toBe('debug');
+  });
 });
