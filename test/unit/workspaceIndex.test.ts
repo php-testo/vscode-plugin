@@ -1,0 +1,93 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Parser } from 'web-tree-sitter';
+import { loadPhpParser } from '../../src/discovery/phpParser';
+import { WorkspaceIndex } from '../../src/discovery/workspaceIndex';
+import { renderTree } from './foundTree';
+
+const FIXTURE = 'test/fixtures/inheritance';
+
+let parser: Parser;
+
+beforeAll(async () => {
+  parser = await loadPhpParser({
+    runtimeDirectory: 'node_modules/web-tree-sitter',
+    grammar: 'node_modules/tree-sitter-php/tree-sitter-php.wasm',
+  });
+});
+
+/** An index of every file of `test/fixtures/inheritance/`, keyed by `/ws/<file>`. */
+function fixtureIndex(): WorkspaceIndex {
+  const index = new WorkspaceIndex(parser);
+  for (const file of readdirSync(FIXTURE)) {
+    index.set(`/ws/${file}`, readFileSync(`${FIXTURE}/${file}`, 'utf8'));
+  }
+  return index;
+}
+
+function treeOf(index: WorkspaceIndex, file: string): string[] {
+  return renderTree(index.testsOf(`/ws/${file}`, () => ({})));
+}
+
+describe('WorkspaceIndex: inherited tests (spec S2, criteria 19-21, 25)', () => {
+  it('applies a class-level #[Test] of an ancestor at any depth or of a used trait (19)', () => {
+    expect(treeOf(fixtureIndex(), 'ClassLevel.php')).toEqual([
+      '\\Tests\\Fixture\\ClassLevelGrandchild L17',
+      '  runs L19',
+      '\\Tests\\Fixture\\UsesMarkingTrait L27',
+      '  alsoRuns L31',
+    ]);
+  });
+
+  it('takes a method whose parent or interface method carries #[Test], and leaves out an overridden hook (20)', () => {
+    expect(treeOf(fixtureIndex(), 'Prototypes.php')).toEqual([
+      '\\Tests\\Fixture\\ImplementsChecks L16',
+      '  check L18',
+      '\\Tests\\Fixture\\Overrides L31',
+      '  overridden L33',
+      '  works L37',
+    ]);
+  });
+
+  it('lists inherited tests under the concrete class with the declaring file and lines (21)', () => {
+    // Testo's own fixture: plugin/filter/tests/Unit/Fixture/InheritedName{Base,Child}.php.
+    expect(treeOf(fixtureIndex(), 'InheritedNameChild.php')).toEqual([
+      '\\Tests\\Fixture\\InheritedNameChild L9',
+      '  childName L12',
+      '  inheritedName L12 in /ws/InheritedNameBase.php',
+      '  alsoInheritedName L15 in /ws/InheritedNameBase.php',
+    ]);
+  });
+
+  it('adds the groups of the overridden method, the class, its parent and the trait (25)', () => {
+    // Testo's InheritedGroupFilterTest: inherited() own, proto, child, base; fromTrait() trait-group, child, base;
+    // childOnly() child, base.
+    expect(treeOf(fixtureIndex(), 'InheritedGroupTest.php')).toEqual([
+      '\\Tests\\Fixture\\InheritedGroupTest L12',
+      '  inherited L17 #own #proto #child #base',
+      '  childOnly L19 #child #base',
+      '  fromTrait L12 #trait-group #child #base in /ws/TaggedTrait.php',
+    ]);
+  });
+
+  it('takes the data sets of an inherited test from a provider of the concrete class, at the attribute', () => {
+    expect(treeOf(fixtureIndex(), 'ProvidedChild.php')).toEqual([
+      '\\Tests\\Fixture\\ProvidedChild L7',
+      '  sums L14 in /ws/ProvidedBase.php',
+      '    :0:0@test "Dataset #0 [0]" L13',
+      '    :0:1@test "Dataset #1 [two]" L13',
+    ]);
+  });
+
+  it('reads providers in other files: a static method of another class and a function (6)', () => {
+    expect(treeOf(fixtureIndex(), 'UsesExternalProviders.php')).toEqual([
+      '\\Tests\\Fixture\\UsesExternalProviders L10',
+      '  compares L15',
+      `    :0 "DataProvider([Cases::class, 'pairs'])" L13`,
+      '      :0:0@test "Dataset #0 [0]" L13',
+      `    :1 "DataProvider('Tests\\Fixture\\moreCases')" L14`,
+      '      :1:0@test "Dataset #0 [0]" L14',
+      '      :1:1@test "Dataset #1 [1]" L14',
+    ]);
+  });
+});

@@ -1,6 +1,14 @@
 import type { Parser } from 'web-tree-sitter';
 import type { DataSetSource } from './dataSets';
-import { readDeclarations, type DeclaredCallable, type DeclaredClass, type FileDeclarations, type ProviderRef } from './declarations';
+import {
+  readDeclarations,
+  type DeclaredAttribute,
+  type DeclaredCallable,
+  type DeclaredClass,
+  type FileDeclarations,
+  type ProviderRef,
+} from './declarations';
+import { classAttributes, methodAttributes, methodOf, methodsOf } from './hierarchy';
 import { symbolsOf, type SymbolTable } from './symbols';
 import { testChildren, type FoundChild } from './testChildren';
 import { isRectorCase, kindsOfFunction, kindsOfMethod, type Declaration, type DiscoveryRules, type MethodDeclaration, type TestKind } from './testoRules';
@@ -19,6 +27,8 @@ export interface FoundDeclaration {
 export interface FoundTest extends FoundDeclaration {
   readonly tags: readonly string[];
   readonly children: readonly FoundChild[];
+  /** The file that declares it, when it is not the file of its class: an inherited method or one of a trait. */
+  readonly declaredIn?: string;
 }
 
 export interface FoundClass extends FoundDeclaration {
@@ -42,83 +52,121 @@ export interface FoundTests {
 
 /**
  * Finds the Testo tests of a PHP file under Testo's rules (spec S2, criteria 1-12), without loading other files: a
- * class is never followed to its parents.
+ * class is followed only to the parents, traits and interfaces the same file declares.
  */
 export function findTests(source: string, parser: Parser, rules: DiscoveryRules = {}): FoundTests {
   const file = readDeclarations(source, parser);
-  return testsOf(file, symbolsOf([file]), rules);
+  return testsOf(file, symbolsOf([['', file]]), rules);
 }
 
-/** The tests of the classes and functions [file] declares, with providers looked up in [symbols]. */
+/**
+ * The tests of the classes and functions [file] declares, with parents, traits, interfaces and providers looked up in
+ * [symbols] (spec S2, criteria 19-21, 25).
+ */
 export function testsOf(file: FileDeclarations, symbols: SymbolTable, rules: DiscoveryRules): FoundTests {
   const classes = file.classes.flatMap((cls) => {
     const found = cls.kind === 'class' ? classTests(cls, symbols, rules) : undefined;
     return found === undefined ? [] : [found];
   });
   const functions = file.functions.flatMap((fn) => {
-    const kinds = fn.broken ? [] : kindsOfFunction(declarationOf(fn), rules);
-    return kinds.length === 0 ? [] : [{ ...test(fn, kinds, [], symbols, undefined), fqn: fn.fqn }];
+    const kinds = fn.broken ? [] : kindsOfFunction(declarationOf(fn, fn.attributes), rules);
+    const where = { file: symbols.fileOf(fn), attributes: fn.attributes, owner: undefined };
+    return kinds.length === 0 ? [] : [{ ...test(fn, kinds, [], symbols, where), fqn: fn.fqn }];
   });
   return { classes, functions };
 }
 
 function classTests(cls: DeclaredClass, symbols: SymbolTable, rules: DiscoveryRules): FoundClass | undefined {
-  const declaration = declarationOf(cls);
   const header = { name: cls.name, fqn: cls.fqn, line: cls.line, endLine: cls.endLine };
-  if (isRectorCase(declaration, rules)) {
+  if (isRectorCase(declarationOf(cls, cls.attributes), rules)) {
     return { ...header, methods: [], runType: 'rector-fixture' };
   }
-  const classTags = cls.attributes.flatMap((attribute) => attribute.groups);
-  const methods = cls.methods.flatMap((method) => {
-    const kinds = method.broken ? [] : kindsOfMethod(methodDeclarationOf(method), declaration, rules);
-    return kinds.length === 0 ? [] : [test(method, kinds, classTags, symbols, cls)];
+  const inherited = classAttributes(cls, symbols);
+  const declaration = declarationOf(cls, inherited);
+  const classTags = inherited.flatMap((attribute) => attribute.groups);
+  const classFile = symbols.fileOf(cls);
+  const methods = methodsOf(cls, symbols).flatMap((entry) => {
+    const { method } = entry;
+    const attributes = methodAttributes(cls, entry, symbols);
+    const kinds = method.broken ? [] : kindsOfMethod(methodDeclarationOf(method, attributes), declaration, rules);
+    if (kinds.length === 0) {
+      return [];
+    }
+    const file = symbols.fileOf(entry.declaredBy);
+    const found = test(method, kinds, classTags, symbols, { file, attributes, owner: cls });
+    return [file === undefined || file === classFile ? found : { ...found, declaredIn: file }];
   });
   return methods.length > 0 ? { ...header, methods } : undefined;
 }
 
-/** A method of the class [owner], or a free function when [owner] is undefined. */
+/** Where a test is read: the file declaring it, its attributes with its prototypes', and the class it runs in. */
+interface TestPlace {
+  readonly file: string | undefined;
+  readonly attributes: readonly DeclaredAttribute[];
+  readonly owner: DeclaredClass | undefined;
+}
+
+/** A method of the class `place.owner`, or a free function when it is undefined. */
 function test(
   callable: DeclaredCallable,
   kinds: readonly TestKind[],
   ownerTags: readonly string[],
   symbols: SymbolTable,
-  owner: DeclaredClass | undefined,
+  place: TestPlace,
 ): FoundTest {
-  const { name, line, endLine, attributes } = callable;
+  const { name, line, endLine } = callable;
   const children = testChildren({
     line,
     endLine,
     kinds,
-    attributes,
-    dataSetsOf: (provider) => providerOf(provider, owner, symbols),
+    // Testo reads the data attributes of the method itself, not of its prototypes.
+    attributes: callable.attributes,
+    dataSetsOf: (attribute) => providerDataSets(attribute, place, symbols),
   });
-  const tags = [...new Set([...attributes.flatMap((attribute) => attribute.groups), ...ownerTags])];
+  const tags = [...new Set([...place.attributes.flatMap((attribute) => attribute.groups), ...ownerTags])];
   return { name, line, endLine, tags, children };
 }
 
 /**
- * The data sets of a provider (spec S2, criterion 6): `'name'` is a method of [owner], static or not, else a
- * function; `[X::class, 'name']` is a static method of X.
+ * The data sets of a `#[DataProvider]` (spec S2, criterion 6): `'name'` is a method of the class the test runs in,
+ * declared or inherited, static or not, else a function; `[X::class, 'name']` is a static method of X. A provider in
+ * another file than the test puts its data sets at the attribute.
  */
-function providerOf(provider: ProviderRef, owner: DeclaredClass | undefined, symbols: SymbolTable): readonly DataSetSource[] | undefined {
+function providerDataSets(attribute: DeclaredAttribute, place: TestPlace, symbols: SymbolTable): readonly DataSetSource[] | undefined {
+  const found = providerOf(attribute.provider, place.owner, symbols);
+  if (found?.provider.dataSets === undefined) {
+    return undefined;
+  }
+  const { line, endLine } = attribute;
+  return found.file === place.file ? found.provider.dataSets : found.provider.dataSets.map(({ key }) => (key === undefined ? { line, endLine } : { line, endLine, key }));
+}
+
+function providerOf(
+  provider: ProviderRef | undefined,
+  owner: DeclaredClass | undefined,
+  symbols: SymbolTable,
+): { provider: DeclaredCallable; file: string | undefined } | undefined {
+  if (provider === undefined) {
+    return undefined;
+  }
   if (provider.kind === 'name') {
-    const method = owner === undefined ? undefined : methodOf(owner, provider.name);
-    return (method ?? symbols.functionOf(`\\${provider.name.replace(/^\\/, '')}`))?.dataSets;
+    const method = owner === undefined ? undefined : methodOf(owner, provider.name, symbols);
+    if (method !== undefined) {
+      return { provider: method.method, file: symbols.fileOf(method.declaredBy) };
+    }
+    const fn = symbols.functionOf(`\\${provider.name.replace(/^\\/, '')}`);
+    return fn === undefined ? undefined : { provider: fn, file: symbols.fileOf(fn) };
   }
   const cls = symbols.classOf(provider.owner);
-  const method = cls === undefined ? undefined : methodOf(cls, provider.method);
-  return method?.modifiers.has('static') === true ? method.dataSets : undefined;
+  const method = cls === undefined ? undefined : methodOf(cls, provider.method, symbols);
+  return method?.method.modifiers.has('static') === true ? { provider: method.method, file: symbols.fileOf(method.declaredBy) } : undefined;
 }
 
-function methodOf(cls: DeclaredClass, name: string): DeclaredCallable | undefined {
-  return cls.methods.find((method) => method.name.toLowerCase() === name.toLowerCase());
+function declarationOf(declared: DeclaredClass | DeclaredCallable, attributes: readonly DeclaredAttribute[]): Declaration {
+  return { name: declared.name, attributes: attributes.map((attribute) => attribute.name), modifiers: declared.modifiers };
 }
 
-function declarationOf(declared: DeclaredClass | DeclaredCallable): Declaration {
-  return { name: declared.name, attributes: declared.attributes.map((attribute) => attribute.name), modifiers: declared.modifiers };
-}
-
-function methodDeclarationOf(method: DeclaredCallable): MethodDeclaration {
-  const declaration = declarationOf(method);
+function methodDeclarationOf(method: DeclaredCallable, attributes: readonly DeclaredAttribute[]): MethodDeclaration {
+  const declaration = declarationOf(method, attributes);
   return method.returnType === undefined ? declaration : { ...declaration, returnType: method.returnType };
 }
