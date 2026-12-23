@@ -1,0 +1,44 @@
+name: 🐛 Bug report
+description: The extension does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: A minimal test file, the Testo config, or the steps in VS Code that show the problem.
+      render: php
+  - type: input
+    id: extension
+    attributes:
+      label: Extension version
+      placeholder: e.g. 0.0.1
+    validations:
+      required: true
+  - type: input
+    id: vscode
+    attributes:
+      label: VS Code version and OS
+      placeholder: e.g. 1.100.0 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: testo
+    attributes:
+      label: Testo and PHP versions
+      placeholder: e.g. testo/testo 0.10.63, PHP 8.4.10
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: The test's output from the Test Results view, or the Testo panel, if relevant.
+      render: shell

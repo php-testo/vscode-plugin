@@ -1,3 +1,25 @@
+<p align="center">
+    <a href="#features"
+><img alt="TESTO"
+         src="https://github.com/php-testo/.github/blob/1.x/resources/logo-full.svg?raw=true"
+         style="width: 2in; display: block"
+    /></a>
+</p>
+
+<p align="center">Testo PHP testing framework support for Visual Studio Code</p>
+
+<div align="center">
+
+[![Documentation](https://img.shields.io/badge/Documentation-blue?style=for-the-badge&logo=gitbook&logoColor=white)](https://php-testo.github.io)
+[![Support on Boosty](https://img.shields.io/static/v1?style=for-the-badge&label=&message=Sponsorship&logo=Boosty&logoColor=white&color=%23F15F2C)](https://boosty.to/roxblnfk)
+
+[![CI](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml?query=branch%3Amain)
+[![License](https://img.shields.io/github/license/php-testo/vscode-plugin.svg?style=flat-square)](LICENSE)
+
+</div>
+
+<br />
+
 # Testo for VS Code
 
 Run [Testo](https://php-testo.github.io) PHP tests from the VS Code Test Explorer.
