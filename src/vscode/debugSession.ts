@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { DebugSessionConfiguration } from '../testo/debugLaunch';
+import { PHP_DEBUG_EXTENSION, type DebugSessionConfiguration } from '../testo/debugLaunch';
 import { isStopRequest, type DebugSessionHandle } from '../testo/debugRun';
 
 /**
@@ -83,4 +83,19 @@ export async function startDebugSession(
       await vscode.debug.stopDebugging(session);
     },
   };
+}
+
+/** Whether PHP Debug is installed and enabled: VS Code hands out no disabled extension. */
+export function phpDebugInstalled(): boolean {
+  return vscode.extensions.getExtension(PHP_DEBUG_EXTENSION) !== undefined;
+}
+
+/** Shows an error of a debug run; [offersPhpDebug] adds a button that opens PHP Debug in the Extensions view. */
+export function showDebugError(message: string, offersPhpDebug: boolean): void {
+  const button = 'Show PHP Debug';
+  void vscode.window.showErrorMessage(message, ...(offersPhpDebug ? [button] : [])).then((picked) => {
+    if (picked === button) {
+      void vscode.commands.executeCommand('extension.open', PHP_DEBUG_EXTENSION);
+    }
+  });
 }

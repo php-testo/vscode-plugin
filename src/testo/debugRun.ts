@@ -56,10 +56,42 @@ export interface DebugSessionHandle {
   stop(): Promise<void>;
 }
 
+/** What `<php> --ri xdebug` told: Xdebug is loaded, it is not, or the interpreter could not be started. */
+export type XdebugCheck = 'loaded' | 'missing' | 'cannotStart';
+
+/** Lets one debug run in at a time. */
+export class DebugRunLock {
+  private held = false;
+
+  /** Takes the lock; false when a debug run holds it. */
+  take(): boolean {
+    if (this.held) {
+      return false;
+    }
+    this.held = true;
+    return true;
+  }
+
+  release(): void {
+    this.held = false;
+  }
+}
+
 /** What a debug run needs from the editor and the runner. */
 export interface DebugRunHost {
   /** The user's cancel of the test run. */
   readonly cancel: StopToken;
+  /** The extension's lock shared by all its debug runs. */
+  readonly lock: DebugRunLock;
+  /** The port of the session (`testo.debug.port`). */
+  readonly port: number;
+  /** The `testo.php` of each folder of the run. */
+  readonly interpreters: readonly string[];
+  /** Whether `xdebug.php-debug` is installed and enabled. */
+  phpDebugInstalled(): boolean;
+  checkXdebug(php: string): Promise<XdebugCheck>;
+  /** Shows an error; [offersPhpDebug] adds a button that opens PHP Debug in the Extensions view. */
+  showError(message: string, offersPhpDebug: boolean): void;
   /** Starts the run's session; undefined when it did not start. */
   startSession(): Promise<DebugSessionHandle | undefined>;
   /** Runs the run's Testo processes one after another, starting none and killing the running one once [stop] is requested. */
@@ -69,7 +101,7 @@ export interface DebugRunHost {
 }
 
 /** How a debug run ended. */
-export type DebugRunEnd = 'finished' | 'cancelled' | 'sessionStopped' | 'sessionFailed';
+export type DebugRunEnd = 'finished' | 'cancelled' | 'sessionStopped' | 'sessionFailed' | 'checkFailed' | 'busy';
 
 /**
  * A debug run: one session for all of the run's processes, started before the first and stopped after the last.
@@ -77,18 +109,65 @@ export type DebugRunEnd = 'finished' | 'cancelled' | 'sessionStopped' | 'session
  * first stays a cancel.
  */
 export async function runDebug(host: DebugRunHost): Promise<DebugRunEnd> {
-  if (host.cancel.isCancellationRequested) {
+  if (!host.lock.take()) {
+    host.showError('A Testo debug run is already in progress.', false);
+    return 'busy';
+  }
+  try {
+    return await checkedRun(host);
+  } finally {
+    host.lock.release();
+  }
+}
+
+async function checkedRun(host: DebugRunHost): Promise<DebugRunEnd> {
+  // A function, not the property: the checks below await, and the user may cancel meanwhile.
+  const cancelled = (): boolean => host.cancel.isCancellationRequested;
+  if (cancelled()) {
+    return 'cancelled';
+  }
+  if (!host.phpDebugInstalled()) {
+    host.showError('Debugging Testo tests needs the PHP Debug extension (xdebug.php-debug). Install or enable it.', true);
+    return 'checkFailed';
+  }
+  for (const php of new Set(host.interpreters)) {
+    const problem = xdebugProblem(php, await host.checkXdebug(php));
+    if (problem !== undefined) {
+      host.showError(problem, false);
+      return 'checkFailed';
+    }
+  }
+  if (cancelled()) {
     return 'cancelled';
   }
   const session = await host.startSession();
   if (session === undefined) {
+    host.showError(
+      `The PHP Debug session could not listen on port ${String(host.port)}. Close the program that uses it or set testo.debug.port to a free port.`,
+      false,
+    );
     return 'sessionFailed';
   }
   // VS Code tells a cancel listener added after the cancel only on the next macrotask: too late to keep a process out.
-  if (cancelledDuring(host)) {
+  if (cancelled()) {
     await session.stop().catch(() => undefined);
     return 'cancelled';
   }
+  return runUnder(host, session);
+}
+
+function xdebugProblem(php: string, check: XdebugCheck): string | undefined {
+  switch (check) {
+    case 'loaded':
+      return undefined;
+    case 'missing':
+      return `Xdebug is not loaded in ${php}.`;
+    case 'cannotStart':
+      return `Could not start ${php}. Set testo.php to the PHP interpreter.`;
+  }
+}
+
+async function runUnder(host: DebugRunHost, session: DebugSessionHandle): Promise<DebugRunEnd> {
   const stop = new StopSource();
   let end: 'cancelled' | 'sessionStopped' | undefined;
   let over = false;
@@ -111,11 +190,6 @@ export async function runDebug(host: DebugRunHost): Promise<DebugRunEnd> {
     host.markStopped(STOPPED_BY_SESSION);
   }
   return end ?? 'finished';
-}
-
-/** Whether the user cancelled while an await was pending; a function, so the compiler keeps the property unnarrowed. */
-function cancelledDuring(host: DebugRunHost): boolean {
-  return host.cancel.isCancellationRequested;
 }
 
 /** The tests of a run that started and have no outcome yet. */

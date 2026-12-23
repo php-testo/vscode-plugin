@@ -64,6 +64,8 @@ VS Code allows.
   the run in VS Code's debugger, and the results still arrive in the Testing view. The extension starts its own PHP
   Debug session, listening on `127.0.0.1` at `testo.debug.port`, and stops it when the run ends. Stop in the debug
   toolbar ends the run and marks the interrupted test errored. PHP Debug's defaults apply: `launch.json` is not read.
+  Before the session starts, the run checks that PHP Debug is enabled and that `testo.php` loads Xdebug
+  (`php --ri xdebug`), and it names the port when the session cannot listen. One debug run goes at a time.
 
 | Testo status | Test Explorer |
 |---|---|
