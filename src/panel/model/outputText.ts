@@ -24,12 +24,12 @@ const INTERNAL_FUNCTION = '[internal function]:';
 const TEST_CALL = /\w+\\\w+.*\(/;
 const FRAME_CALL = /^#\d+ (.*)$/;
 
-const PATH = String.raw`((?:[A-Za-z]:)?[/\\][^\s:()]+)`;
-const FILE_REFERENCES = [
-  new RegExp(String.raw`${PATH}\((\d+)\)`, 'g'),
-  new RegExp(String.raw`${PATH}:(\d+)`, 'g'),
-  new RegExp(String.raw`${PATH} on line (\d+)`, 'g'),
-];
+// testo-plugin's pattern is `((?:[A-Za-z]:)?[/\\][^\s:()]+)` followed by one of these. A path ends only where its run of
+// `[^\s:()]` ends, since every suffix starts outside that class; so each run is scanned once instead of backtracking.
+const PATH_RUN = /[^\s:()]+/g;
+const SLASH = /[/\\]/;
+const DRIVE_LETTER = /^[A-Za-z]$/;
+const LINE_SUFFIXES = [/\((\d+)\)/y, /:(\d+)/y, / on line (\d+)/y];
 
 type Folding = 'internal' | 'repeated';
 
@@ -74,18 +74,14 @@ export function fileLinks(line: string): LinePart[] {
   if (!line.includes('/') && !line.includes('\\')) {
     return [line];
   }
-  const found = FILE_REFERENCES.flatMap((pattern) =>
-    [...line.matchAll(pattern)].map((match) => ({
-      start: match.index,
-      link: { text: match[0], path: match[1] ?? '', line: Number(match[2]) },
-    })),
-  ).sort((a, b) => a.start - b.start);
   const parts: LinePart[] = [];
   let end = 0;
-  for (const { start, link } of found) {
-    if (start < end) {
+  for (const run of line.matchAll(PATH_RUN)) {
+    const found = referenceIn(line, run.index, run.index + run[0].length);
+    if (found === undefined || found.start < end) {
       continue;
     }
+    const { start, link } = found;
     if (start > end) {
       parts.push(line.slice(end, start));
     }
@@ -96,6 +92,25 @@ export function fileLinks(line: string): LinePart[] {
     parts.push(line.slice(end));
   }
   return parts;
+}
+
+/** The reference whose path is the run of [line] from [runStart] to [runEnd], if it has a slash and a line suffix. */
+function referenceIn(line: string, runStart: number, runEnd: number): { start: number; link: FileLink } | undefined {
+  const slash = line.slice(runStart, runEnd).search(SLASH);
+  if (slash === -1 || runStart + slash + 1 === runEnd) {
+    return undefined;
+  }
+  const hasDrive = slash === 0 && line[runStart - 1] === ':' && DRIVE_LETTER.test(line[runStart - 2] ?? '');
+  const start = hasDrive ? runStart - 2 : runStart + slash;
+  for (const suffix of LINE_SUFFIXES) {
+    suffix.lastIndex = runEnd;
+    const match = suffix.exec(line);
+    if (match !== null) {
+      const path = line.slice(start, runEnd);
+      return { start, link: { text: path + match[0], path, line: Number(match[1]) } };
+    }
+  }
+  return undefined;
 }
 
 function fold(folding: Folding, lines: readonly string[]): OutputLine {

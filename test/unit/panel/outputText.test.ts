@@ -97,4 +97,33 @@ describe('fileLinks (criterion 43)', () => {
   it('leaves a line with no path as one text', () => {
     expect(fileLinks('Failed assertion: expected 5, got 4 (line 3)')).toEqual(['Failed assertion: expected 5, got 4 (line 3)']);
   });
+
+  it('starts a path at its first slash, or at the drive just before it', () => {
+    expect(fileLinks('see src/a.php:3, at D:/b.php(4)')).toEqual([
+      'see src',
+      { text: '/a.php:3', path: '/a.php', line: 3 },
+      ', at ',
+      { text: 'D:/b.php(4)', path: 'D:/b.php', line: 4 },
+    ]);
+  });
+
+  it('takes a reference right after the digits of the one before', () => {
+    expect(fileLinks('/a.php:12/b.php:5')).toEqual([
+      { text: '/a.php:12', path: '/a.php', line: 12 },
+      { text: '/b.php:5', path: '/b.php', line: 5 },
+    ]);
+  });
+
+  it('does not link a slash with nothing after it', () => {
+    expect(fileLinks('a/ :1 b\\(2)')).toEqual(['a/ :1 b\\(2)']);
+  });
+
+  it('cuts a 100 KB line without separators in linear time', () => {
+    const line = 'A/'.repeat(50_000);
+    const started = performance.now();
+
+    expect(fileLinks(`${line}:7`)).toEqual(['A', { text: `${line.slice(1)}:7`, path: line.slice(1), line: 7 }]);
+    expect(fileLinks(line)).toEqual([line]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });
