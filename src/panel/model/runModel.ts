@@ -1,7 +1,7 @@
 import { parseServiceMessage, type ServiceMessage } from '../../teamcity/serviceMessage';
 import { NODE_MESSAGES } from '../../testo/runReader';
 import type { RunObserver } from '../../vscode/runObserver';
-import { OutputLog, type OutputChunk } from './outputLog';
+import { OutputLog, type ChannelHints, type OutputChunk } from './outputLog';
 import { ROOT, RunTree, type PanelNode } from './runTree';
 import { TESTO_STATUSES, toStatus, type TestoStatus } from './status';
 import { formatElapsed, RunTimings, timeTooltip, totalTooltip, type TooltipLine } from './timings';
@@ -33,6 +33,8 @@ export interface PanelState {
   readonly totalTooltip: string;
   /** Every output message of the run, in arrival order. */
   readonly output: readonly OutputChunk[];
+  /** The `icon=` and `color=` hints by channel. */
+  readonly channelHints: Readonly<Record<string, ChannelHints>>;
 }
 
 const PROBLEMS: ReadonlySet<TestoStatus> = new Set(['failed', 'error', 'aborted']);
@@ -153,6 +155,7 @@ export class RunModel implements RunObserver {
       time: { text: formatElapsed(spans.totalMs), tooltip: timeTooltip(spans) },
       totalTooltip: totalTooltip(progress.finished, progress.total, this.assertions),
       output: this.log.snapshot(),
+      channelHints: this.log.channelHints(),
     };
   }
 

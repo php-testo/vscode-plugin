@@ -251,6 +251,19 @@ describe('RunModel output', () => {
     });
   });
 
+  it('keeps the first non-blank icon and color hint of each channel (criteria 40, 41)', () => {
+    const model = new RunModel();
+    model.runStarted(['C:/project']);
+    model.processStarted(0, 'C:/project');
+    model.stdout(0, "##teamcity[testStarted name='t' nodeId='1' parentNodeId='0']");
+    model.stdout(0, "##teamcity[testStdOut name='t' out='a' channel='sql' icon='' color='red' nodeId='1']");
+    model.stdout(0, "##teamcity[testStdOut name='t' out='b' channel='sql' icon='database' color='blue' nodeId='1']");
+    model.stdout(0, "##teamcity[testStdOut name='t' out='c' channel='plain' nodeId='1']");
+    model.stdout(0, "##teamcity[testStdOut name='t' out='d' icon='bench' nodeId='1']");
+
+    expect(model.state().channelHints).toEqual({ sql: { icon: 'database', color: 'red' } });
+  });
+
   it('puts a failure into Output and All as stderr, message then details (criterion 28)', () => {
     const failure = output()[2];
 

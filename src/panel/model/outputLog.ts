@@ -9,6 +9,12 @@ export interface OutputChunk extends Chunk {
   readonly notice?: boolean;
 }
 
+/** The `icon=` and `color=` hints of a channel: the first non-blank of each that its messages carried. */
+export interface ChannelHints {
+  readonly icon?: string;
+  readonly color?: string;
+}
+
 /** The {@link Chunk.test} of a message that belongs to no test: the run's own. */
 export const RUN_LEVEL = '';
 
@@ -17,6 +23,7 @@ export class OutputLog {
   private readonly chunks: OutputChunk[] = [];
   /** The build problems shown so far, by identity, else by description. */
   private readonly problems = new Set<string>();
+  private readonly hints: Record<string, ChannelHints> = {};
 
   /** `testStdOut` or `testStdErr` of node [test]. */
   std(test: string, attributes: Readonly<Record<string, string>>): void {
@@ -30,6 +37,9 @@ export class OutputLog {
       ...(parsed === undefined ? {} : { channel: parsed.name, flags: parsed.flags }),
       output: parsed === undefined,
     });
+    if (parsed !== undefined) {
+      this.hint(parsed.name, attributes);
+    }
   }
 
   /** `testFailed` of node [test]: its message and details, as stderr (criterion 28). */
@@ -76,6 +86,20 @@ export class OutputLog {
   snapshot(): OutputChunk[] {
     return [...this.chunks];
   }
+
+  /** The hints of every channel that carried one (criteria 40, 41). */
+  channelHints(): Record<string, ChannelHints> {
+    return { ...this.hints };
+  }
+
+  private hint(channel: string, attributes: Readonly<Record<string, string>>): void {
+    const known = this.hints[channel] ?? {};
+    const icon = known.icon ?? nonBlank(attributes['icon']);
+    const color = known.color ?? nonBlank(attributes['color']);
+    if (icon !== undefined || color !== undefined) {
+      this.hints[channel] = { ...(icon === undefined ? {} : { icon }), ...(color === undefined ? {} : { color }) };
+    }
+  }
 }
 
 /** The expected and actual values of a comparison failure, in the IntelliJ console form; empty for other failures. */
@@ -83,4 +107,8 @@ function comparison(attributes: Readonly<Record<string, string>>): string {
   const expected = attributes['expected'];
   const actual = attributes['actual'];
   return expected === undefined && actual === undefined ? '' : `\nExpected :${expected ?? ''}\nActual   :${actual ?? ''}`;
+}
+
+function nonBlank(value: string | undefined): string | undefined {
+  return value === undefined || value.trim() === '' ? undefined : value;
 }
