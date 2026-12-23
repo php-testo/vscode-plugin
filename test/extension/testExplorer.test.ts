@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
+import { normalizePath } from '../../src/testo/locationHint';
 import type { RunObserver } from '../../src/vscode/runObserver';
 import { TestRunner } from '../../src/vscode/testRunner';
 
@@ -231,6 +232,26 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(tops, ['Sources', 'Unit'], 'the Testo suites hang under the root');
   });
 
+  it('opens the method of a data set the user opens in the Testo panel', async () => {
+    await api.run(new vscode.TestRunRequest());
+    const state = api.panelState();
+    const dataSet = Object.values(state.nodes).find((node) => node.name === 'Dataset #1 [two]');
+    assert.ok(dataSet !== undefined, Object.values(state.nodes).map((node) => node.name).join(', '));
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+    api.panelMessage({ type: 'open', nodeId: dataSet.id });
+
+    const file = path.join(workspaceRoot(), 'tests', 'DataProviderTest.php');
+    const method = api.tree.itemById(`${normalizePath(file)}::\\Fixture\\Tests\\DataProviderTest::doubles`);
+    assert.ok(method?.range !== undefined, 'the discovered method has a range');
+    const editor = (): vscode.TextEditor | undefined => vscode.window.activeTextEditor;
+    await waitFor(
+      () => editor()?.document.uri.fsPath.toLowerCase() === file.toLowerCase(),
+      () => `active editor: ${editor()?.document.uri.fsPath ?? 'none'}`,
+    );
+    assert.equal(editor()?.selection.start.line, method.range.start.line);
+  });
+
   it('says it cannot start a testo.php that Node cannot spawn', async function () {
     if (process.platform !== 'win32') {
       this.skip();
@@ -277,6 +298,12 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
   });
 });
+
+function workspaceRoot(): string {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder !== undefined, 'the fixture workspace is open');
+  return folder.uri.fsPath;
+}
 
 async function editDocument(change: (edit: vscode.WorkspaceEdit) => void): Promise<void> {
   const edit = new vscode.WorkspaceEdit();

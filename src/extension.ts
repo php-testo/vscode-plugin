@@ -16,6 +16,8 @@ export interface TestoExtensionApi {
   run(request: vscode.TestRunRequest): Promise<void>;
   /** The latest run as the Testo panel shows it. */
   panelState(): PanelState;
+  /** Hands [message] to the panel as if its webview had posted it. */
+  panelMessage(message: unknown): void;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
@@ -45,7 +47,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
   );
   const discovered = tree.discoverAll();
-  return { controller, tree, discovered, run: (request) => runRequest(runner, request), panelState: () => panel.session.state() };
+  return {
+    controller,
+    tree,
+    discovered,
+    run: (request) => runRequest(runner, request),
+    panelState: () => panel.session.state(),
+    panelMessage: (message) => { panel.receive(message); },
+  };
 }
 
 /** Runs the tests in files and directories picked in the Explorer. */
