@@ -64,12 +64,18 @@ export class RunTree {
     }
   }
 
-  /** Gives [status] to every test that has none yet. */
+  /**
+   * Gives [status] to every test that has none yet, then each open group the worst status of its children, or
+   * [status] when it holds none.
+   */
   settleUnfinished(status: TestoStatus): void {
     for (const node of this.nodes.values()) {
       if (!node.start.isSuite && node.status === undefined) {
         node.status = status;
       }
+    }
+    for (const id of this.rootChildren) {
+      this.settleGroup(id, status);
     }
   }
 
@@ -100,6 +106,19 @@ export class RunTree {
       };
     }
     return nodes;
+  }
+
+  /** Settles the open groups under [id], children first, and returns the status [id] ends with. */
+  private settleGroup(id: string, empty: TestoStatus): TestoStatus | undefined {
+    const node = this.nodes.get(id);
+    if (node === undefined) {
+      return undefined;
+    }
+    const children = node.children.map((child) => this.settleGroup(child, empty)).filter((status) => status !== undefined);
+    if (node.start.isSuite && node.start.isFolder !== true && node.status === undefined) {
+      node.status = worstStatus(children) ?? empty;
+    }
+    return this.statusOf(id);
   }
 
   private statusOf(id: string): TestoStatus | undefined {
