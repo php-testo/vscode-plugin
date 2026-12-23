@@ -26,6 +26,19 @@ describe('RunModel tree', () => {
     expect(state.root.children.map((id) => state.nodes[id]?.name)).toEqual(['Unit', 'Sources']);
   });
 
+  it('stops reading the service messages of a process after a node message without a node id (criterion 39)', () => {
+    const model = new RunModel();
+    model.runStarted(['C:/project']);
+    model.processStarted(0, 'C:/project');
+    model.processStarted(1, 'C:/project');
+    model.stdout(0, "##teamcity[testStdOut name='t' out='hello']");
+    model.stdout(0, "##teamcity[testStarted name='old' nodeId='1' parentNodeId='0']");
+    model.stdout(1, "##teamcity[testStarted name='new' nodeId='1' parentNodeId='0']");
+    const state = model.state();
+
+    expect(Object.values(state.nodes).map((node) => node.name)).toEqual(['new']);
+  });
+
   it('places a node under its parentNodeId', () => {
     const state = runOf('fail.txt').state();
     const unit = state.nodes[state.root.children[0] ?? ''];
