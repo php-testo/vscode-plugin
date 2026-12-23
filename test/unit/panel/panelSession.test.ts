@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PanelSession, type PanelSink } from '../../../src/panel/panelSession';
 import type { HostMessage } from '../../../src/panel/protocol';
 
-const STARTED = "##teamcity[testStarted name='a' locationHint='php_qn://C:/p/T.php::\\T::a' nodeId='1' parentNodeId='0']";
+const STARTED = "##teamcity[testStarted name='a' locationHint='php_qn://C:/p/T.php::\\T::a' testType='test' nodeId='1' parentNodeId='0']";
 const SECOND = "##teamcity[testStarted name='b' nodeId='2' parentNodeId='0']";
 
 class FakeSink implements PanelSink {
   resolved = true;
   readonly posted: HostMessage[] = [];
   reveals = 0;
-  opened: string[] = [];
+  opened: [string, string | undefined][] = [];
 
   post(message: HostMessage): void {
     this.posted.push(message);
@@ -19,8 +19,8 @@ class FakeSink implements PanelSink {
     this.reveals++;
   }
 
-  open(locationHint: string): void {
-    this.opened.push(locationHint);
+  open(locationHint: string, testType: string | undefined): void {
+    this.opened.push([locationHint, testType]);
   }
 }
 
@@ -127,14 +127,14 @@ describe('PanelSession', () => {
     expect(states().at(-1)?.view).toEqual({ filter: 'passed', selected: '0:1' });
   });
 
-  it('opens the location hint of the node the webview names', () => {
+  it('opens the location hint and the test type of the node the webview names', () => {
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
     session.stdout(0, STARTED);
     session.receive({ type: 'open', nodeId: '0:1' });
     session.receive({ type: 'open', nodeId: 'unknown' });
 
-    expect(sink.opened).toEqual(['php_qn://C:/p/T.php::\\T::a']);
+    expect(sink.opened).toEqual([['php_qn://C:/p/T.php::\\T::a', 'test']]);
   });
 
   it('passes Expand All and Collapse All on to the webview', () => {

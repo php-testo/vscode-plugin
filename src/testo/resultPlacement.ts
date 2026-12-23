@@ -89,3 +89,21 @@ export function retainedCreated(created: readonly CreatedItem[], exists: (id: st
     return true;
   });
 }
+
+/**
+ * The item ids a panel node's location may open, best first (S4 criterion 20): the test of its type, the plain test,
+ * then for a data set its provider child and the method, so a data set with no item of its own still opens its method.
+ */
+export function itemsToOpen(location: TestLocation, testType: string | undefined): string[] {
+  const plain = withoutKind(location);
+  if (plain.symbol === undefined) {
+    return [testId(plain)];
+  }
+  const ids = [testType === undefined ? undefined : testId({ ...plain, kind: testType }), testId(plain)];
+  if (plain.coordinates !== undefined) {
+    const method = { ...plain };
+    delete method.coordinates;
+    ids.push(providerOf(plain), testId(method));
+  }
+  return [...new Set(ids.filter((id) => id !== undefined))];
+}

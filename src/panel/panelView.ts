@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { normalizePath, parseLocationHint, type TestLocation } from '../testo/locationHint';
+import { itemsToOpen } from '../testo/resultPlacement';
 import type { TestTree } from '../vscode/testTree';
 import { newNonce, panelHtml } from './html';
 import { PanelSession, type PanelSink } from './panelSession';
@@ -55,12 +56,14 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
   }
 
   /** Opens the discovered test the hint names, or the hint's file at the top when none matches (criterion 20). */
-  open(locationHint: string): void {
+  open(locationHint: string, testType: string | undefined): void {
     const location = locationOf(locationHint);
     if (location === undefined) {
       return;
     }
-    const item = this.tree.findItem(location);
+    const item = itemsToOpen(location, testType)
+      .map((id) => this.tree.itemById(id))
+      .find((found) => found !== undefined);
     const uri = item?.uri ?? vscode.Uri.file(location.path);
     const range = item?.uri === undefined ? undefined : item.range;
     void vscode.window.showTextDocument(uri, range === undefined ? {} : { selection: new vscode.Range(range.start, range.start) });

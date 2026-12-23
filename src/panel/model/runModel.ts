@@ -167,6 +167,7 @@ export class RunModel implements RunObserver {
           isSuite: message.name === 'testSuiteStarted',
           ...optional('description', attributes['metainfo']),
           ...optional('locationHint', attributes['locationHint']),
+          ...optional('testType', attributes['testType']),
         });
         if (message.name === 'testStarted') {
           this.started++;

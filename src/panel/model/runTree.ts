@@ -13,6 +13,8 @@ export interface PanelNode {
   /** The PHPDoc summary Testo sends as `metainfo`. */
   readonly description?: string;
   readonly locationHint?: string;
+  /** The Testo `testType`, which tells apart items of one hint (`test`, `inline` …). */
+  readonly testType?: string;
 }
 
 /** What a node message says about a node when it starts. */
@@ -23,6 +25,8 @@ export interface NodeStart {
   readonly isSuite: boolean;
   readonly description?: string;
   readonly locationHint?: string;
+  /** The Testo `testType`, which tells apart items of one hint (`test`, `inline` …). */
+  readonly testType?: string;
   /** A folder group: no Testo node, its status is the worst of its children's. */
   readonly isFolder?: boolean;
 }
@@ -102,6 +106,7 @@ export class RunTree {
         isSuite: start.isSuite,
         ...(start.description === undefined ? {} : { description: start.description }),
         ...(start.locationHint === undefined ? {} : { locationHint: start.locationHint }),
+        ...(start.testType === undefined ? {} : { testType: start.testType }),
         children: [...node.children],
         ...(status === undefined ? {} : { status }),
         ...(duration === undefined ? {} : { duration }),
