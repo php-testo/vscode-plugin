@@ -1,0 +1,7 @@
+# LF in every checkout, whatever core.autocrlf says, as .editorconfig asks: Windows runners default to CRLF, and the
+# tests and the VSIX read these files byte for byte.
+* text=auto eol=lf
+
+*.png binary
+*.wasm binary
+*.vsix binary
