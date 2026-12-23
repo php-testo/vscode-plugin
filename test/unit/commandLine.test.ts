@@ -1,5 +1,15 @@
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildInvocations, filterOf, SELECTOR_BUDGET, testTypeOf, type CommandOptions } from '../../src/testo/commandLine';
+import {
+  buildInvocations,
+  filterOf,
+  htmlNeedsNewerTesto,
+  reportArguments,
+  SELECTOR_BUDGET,
+  testTypeOf,
+  type CommandOptions,
+  type ReportPlan,
+} from '../../src/testo/commandLine';
 
 // testo-plugin testData/baseline/command-run.txt: `run -q -n --teamcity` with the default runner options.
 const OPTIONS: CommandOptions = { runnerOptions: ['-q', '-n', '--teamcity'] };
@@ -201,5 +211,41 @@ describe('filterOf', () => {
       'App\\CalcTest::median:0:1',
     );
     expect(filterOf({ path: '/p/f.php', symbol: '\\App\\medianOf', coordinates: '0:0' })).toBe('App\\medianOf:0:0');
+  });
+});
+
+describe('reportArguments (S5 criteria 1–4)', () => {
+  const FOLDER = path.join('storage', 'runs', 'r1', 'p2');
+  const BOTH: ReportPlan = { html: true, junit: true, testoVersion: '0.10.63' };
+
+  it('writes both reports into the process folder of the run, p<N> for process N', () => {
+    expect(reportArguments(['-q'], BOTH, FOLDER)).toEqual([
+      `--log-html=${path.join(FOLDER, 'report.html')}`,
+      `--log-junit=${path.join(FOLDER, 'junit.xml')}`,
+    ]);
+  });
+
+  it('leaves out a report whose setting is off', () => {
+    expect(reportArguments([], { ...BOTH, html: false }, FOLDER)).toEqual([`--log-junit=${path.join(FOLDER, 'junit.xml')}`]);
+    expect(reportArguments([], { ...BOTH, junit: false }, FOLDER)).toEqual([`--log-html=${path.join(FOLDER, 'report.html')}`]);
+  });
+
+  it('adds no flag the user passed, bare or with a value', () => {
+    expect(reportArguments(['--log-html=x'], BOTH, FOLDER)).toEqual([`--log-junit=${path.join(FOLDER, 'junit.xml')}`]);
+    expect(reportArguments(['--log-html', '--log-junit=j.xml'], BOTH, FOLDER)).toEqual([]);
+  });
+
+  it('adds no --log-html for Testo 0.10.40 or an unknown version, and says so', () => {
+    for (const testoVersion of ['0.10.40', undefined]) {
+      const plan: ReportPlan = testoVersion === undefined ? { html: true, junit: true } : { html: true, junit: true, testoVersion };
+      expect(reportArguments([], plan, FOLDER)).toEqual([`--log-junit=${path.join(FOLDER, 'junit.xml')}`]);
+      expect(htmlNeedsNewerTesto([], plan)).toBe(true);
+    }
+  });
+
+  it('says nothing of the version with the HTML report off, a user flag, or Testo 0.10.41', () => {
+    expect(htmlNeedsNewerTesto([], { html: false, junit: true })).toBe(false);
+    expect(htmlNeedsNewerTesto(['--log-html=x'], { html: true, junit: true })).toBe(false);
+    expect(htmlNeedsNewerTesto([], { html: true, junit: true, testoVersion: '0.10.41' })).toBe(false);
   });
 });
