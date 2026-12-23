@@ -1,5 +1,5 @@
 import type { RunObserver } from '../vscode/runObserver';
-import { RunModel } from './model/runModel';
+import { RunModel, type PanelState } from './model/runModel';
 import type { HostMessage, ViewState, WebviewMessage } from './protocol';
 
 /** What the session needs from the webview view: the VS Code side, or a fake in tests. */
@@ -105,6 +105,11 @@ export class PanelSession implements RunObserver {
         return;
       }
     }
+  }
+
+  /** The latest run as the panel shows it. */
+  state(): PanelState {
+    return this.model.state();
   }
 
   expandAll(): void {

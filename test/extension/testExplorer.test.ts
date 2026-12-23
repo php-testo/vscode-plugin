@@ -215,6 +215,22 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(calls.slice(3), ['processExited 0 null', 'runEnded false'], 'a process that never started has no exit code');
   });
 
+  it('shows the latest run in the Testo panel', async () => {
+    await vscode.commands.executeCommand('testo.panel.focus');
+    await api.run(new vscode.TestRunRequest());
+    const state = api.panelState();
+    // The fixture run recorded in test/fixtures/teamcity/fail.txt: 4 passed, 1 failed, 1 skipped.
+    assert.equal(state.verdict, 'failure');
+    assert.deepEqual(state.counters, [
+      { status: 'passed', count: 4 },
+      { status: 'failed', count: 1 },
+      { status: 'skipped', count: 1 },
+    ]);
+    assert.deepEqual(state.progress, { finished: 6, total: 6 });
+    const tops = state.root.children.map((id) => state.nodes[id]?.name).sort();
+    assert.deepEqual(tops, ['Sources', 'Unit'], 'the Testo suites hang under the root');
+  });
+
   it('says it cannot start a testo.php that Node cannot spawn', async function () {
     if (process.platform !== 'win32') {
       this.skip();

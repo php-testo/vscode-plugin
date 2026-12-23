@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { loadPhpParser } from './discovery/phpParser';
+import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import { TestRunner } from './vscode/testRunner';
 import { TestTree } from './vscode/testTree';
@@ -13,6 +14,8 @@ export interface TestoExtensionApi {
   readonly discovered: Promise<void>;
   /** Runs a request the way the Run profile does, settling when the run ends. */
   run(request: vscode.TestRunRequest): Promise<void>;
+  /** The latest run as the Testo panel shows it. */
+  panelState(): PanelState;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
@@ -42,7 +45,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
   );
   const discovered = tree.discoverAll();
-  return { controller, tree, discovered, run: (request) => runRequest(runner, request) };
+  return { controller, tree, discovered, run: (request) => runRequest(runner, request), panelState: () => panel.session.state() };
 }
 
 /** Runs the tests in files and directories picked in the Explorer. */
