@@ -109,6 +109,7 @@ export class RunModel implements RunObserver {
 
   processFailed(_process: number, message: string): void {
     this.runErrors.push(message);
+    this.log.runError(message);
   }
 
   processExited(process: number, code: number | null): void {
@@ -119,6 +120,7 @@ export class RunModel implements RunObserver {
   notice(_folder: string, text: string, isError: boolean): void {
     if (isError) {
       this.runErrors.push(text);
+      this.log.runError(text);
     }
   }
 
@@ -148,9 +150,16 @@ export class RunModel implements RunObserver {
 
   private read(process: number, message: ServiceMessage): void {
     const attributes = message.attributes;
-    if (message.name === 'testCount') {
-      this.testCount += Number(attributes['count'] ?? 0) || 0;
-      return;
+    switch (message.name) {
+      case 'testCount':
+        this.testCount += Number(attributes['count'] ?? 0) || 0;
+        return;
+      case 'message':
+        this.log.standalone(attributes);
+        return;
+      case 'buildProblem':
+        this.log.buildProblem(attributes);
+        return;
     }
     const nodeId = attributes['nodeId'];
     if (nodeId === undefined) {
