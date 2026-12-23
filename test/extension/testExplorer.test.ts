@@ -219,14 +219,14 @@ describe('Testo in the Test Explorer', () => {
     await vscode.commands.executeCommand('testo.panel.focus');
     await api.run(new vscode.TestRunRequest());
     const state = api.panelState();
-    // The fixture run recorded in test/fixtures/teamcity/fail.txt: 4 passed, 1 failed, 1 skipped.
+    // A testo run --teamcity of the fixture workspace (with DataProviderTest.php): 6 passed, 1 failed, 1 skipped.
     assert.equal(state.verdict, 'failure');
     assert.deepEqual(state.counters, [
-      { status: 'passed', count: 4 },
+      { status: 'passed', count: 6 },
       { status: 'failed', count: 1 },
       { status: 'skipped', count: 1 },
     ]);
-    assert.deepEqual(state.progress, { finished: 6, total: 6 });
+    assert.deepEqual(state.progress, { finished: 8, total: 8 });
     const tops = state.root.children.map((id) => state.nodes[id]?.name).sort();
     assert.deepEqual(tops, ['Sources', 'Unit'], 'the Testo suites hang under the root');
   });
