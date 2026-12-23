@@ -10,6 +10,12 @@ export interface CommandOptions {
 
 const TEAMCITY = '--teamcity';
 
+/**
+ * The most characters of `--path` and `--filter` arguments one process gets. Windows refuses a command line over
+ * 32 767 characters; the PHP path, the script and the options come on top of the selectors.
+ */
+export const SELECTOR_BUDGET = 8000;
+
 /** The Testo processes one run needs, and the targets it cannot run because they lie outside the working directory. */
 export interface Invocations {
   /** One argument list per Testo process, each after the script path. */
@@ -52,10 +58,30 @@ export function buildInvocations(
       filtered.push({ path, filter });
     }
   }
-  const argumentLists = [whole, filtered]
-    .filter((selectors) => selectors.length > 0)
+  // The working directory as a target already covers every other whole target.
+  const wholeGroups = whole.some((selector) => selector.path === '') ? [{ path: '' }] : whole;
+  const argumentLists = [wholeGroups, filtered]
+    .flatMap((selectors) => withinBudget(selectors))
     .map((selectors) => [...base, ...selectorArguments(selectors)]);
   return { argumentLists, outside };
+}
+
+/** [selectors] in groups whose arguments stay within {@link SELECTOR_BUDGET}; one group per process. */
+function withinBudget(selectors: readonly Selector[]): Selector[][] {
+  const groups: Selector[][] = [];
+  let group: Selector[] = [];
+  let used = 0;
+  for (const selector of selectors) {
+    const cost = selectorArguments([selector]).join(' ').length + 1;
+    if (group.length > 0 && used + cost > SELECTOR_BUDGET) {
+      groups.push(group);
+      group = [];
+      used = 0;
+    }
+    group.push(selector);
+    used += cost;
+  }
+  return group.length > 0 ? [...groups, group] : groups;
 }
 
 /** One target as Testo selects it: a path relative to the working directory ('' for all of it) and a filter. */
