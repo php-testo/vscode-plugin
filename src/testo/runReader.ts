@@ -11,8 +11,16 @@ export type RunEvent =
       /** A suite groups tests (a suite, a file, a class, a method with data sets); it gets no outcome of its own. */
       readonly isSuite: boolean;
       readonly location?: TestLocation;
+      /** The PHPDoc summary of the test (`metainfo`). */
+      readonly summary?: string;
     }
-  | { readonly kind: 'passed'; readonly nodeId: string; readonly duration?: number }
+  | {
+      readonly kind: 'passed';
+      readonly nodeId: string;
+      readonly duration?: number;
+      /** The Testo status when it is finer than passed: `flaky` or `risky`. */
+      readonly note?: string;
+    }
   | {
       readonly kind: 'failed';
       readonly nodeId: string;
@@ -24,10 +32,28 @@ export type RunEvent =
       readonly status: 'failed' | 'error' | 'aborted';
     }
   | { readonly kind: 'skipped'; readonly nodeId: string; readonly message?: string }
-  | { readonly kind: 'output'; readonly nodeId: string; readonly text: string };
+  | { readonly kind: 'output'; readonly nodeId: string; readonly text: string }
+  /** A problem of the run rather than of a test, such as no tests found; reported once per identity. */
+  | { readonly kind: 'problem'; readonly description: string }
+  /** The Testo that runs sends no node ids (before 0.10.39): the reader ignores the rest of its output. */
+  | { readonly kind: 'tooOld'; readonly version?: string };
 
 type FailedEvent = Extract<RunEvent, { kind: 'failed' }>;
-type Verdict = { readonly kind: 'failed'; readonly event: Omit<FailedEvent, 'duration' | 'status'> } | { readonly kind: 'skipped'; readonly message?: string };
+type Verdict =
+  | { readonly kind: 'failed'; readonly event: Omit<FailedEvent, 'duration' | 'status'> }
+  | { readonly kind: 'skipped'; readonly message?: string };
+
+const NODE_MESSAGES = new Set([
+  'testSuiteStarted',
+  'testSuiteFinished',
+  'testStarted',
+  'testFinished',
+  'testFailed',
+  'testIgnored',
+]);
+const NOTED_STATUSES = new Set(['flaky', 'risky']);
+// eslint-disable-next-line no-control-regex -- ANSI colour escapes are control characters by definition.
+const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
 
 /**
  * Turns Testo's `--teamcity` output into {@link RunEvent}s. A test's outcome is reported once, when it finishes:
@@ -35,17 +61,28 @@ type Verdict = { readonly kind: 'failed'; readonly event: Omit<FailedEvent, 'dur
  */
 export class RunReader {
   private readonly verdicts = new Map<string, Verdict>();
+  private readonly problems = new Set<string>();
+  private stopped = false;
+  /** The Testo version from the banner, once it was read. */
+  version: string | undefined;
 
   readLine(line: string): RunEvent[] {
+    if (this.stopped) {
+      return [];
+    }
+    this.version ??= /\bTesto\s+v?(\d[\w.+-]*)/.exec(line.replace(ANSI_ESCAPE, ''))?.[1];
     const message = parseServiceMessage(line);
     return message === undefined ? [] : this.read(message);
   }
 
   private read(message: ServiceMessage): RunEvent[] {
     const attributes = message.attributes;
+    if (message.name === 'buildProblem') {
+      return this.problem(attributes);
+    }
     const nodeId = attributes['nodeId'];
     if (nodeId === undefined) {
-      return [];
+      return NODE_MESSAGES.has(message.name) ? this.stop() : [];
     }
     switch (message.name) {
       case 'testSuiteStarted':
@@ -69,6 +106,22 @@ export class RunReader {
     }
   }
 
+  private problem(attributes: Readonly<Record<string, string>>): RunEvent[] {
+    const identity = attributes['identity'];
+    if (identity !== undefined) {
+      if (this.problems.has(identity)) {
+        return [];
+      }
+      this.problems.add(identity);
+    }
+    return [{ kind: 'problem', description: attributes['description'] ?? '' }];
+  }
+
+  private stop(): RunEvent[] {
+    this.stopped = true;
+    return [withOptional({ kind: 'tooOld' as const }, 'version', this.version)];
+  }
+
   private finish(nodeId: string, attributes: Readonly<Record<string, string>>): RunEvent {
     const verdict = this.verdicts.get(nodeId);
     this.verdicts.delete(nodeId);
@@ -84,8 +137,10 @@ export class RunReader {
       case 'skipped':
       case 'cancelled':
         return withOptional({ kind: 'skipped', nodeId }, 'message', verdict?.kind === 'skipped' ? verdict.message : undefined);
-      default:
-        return withOptional({ kind: 'passed', nodeId }, 'duration', duration);
+      default: {
+        const passed = withOptional({ kind: 'passed' as const, nodeId }, 'duration', duration);
+        return withOptional(passed, 'note', NOTED_STATUSES.has(status) ? status : undefined);
+      }
     }
   }
 }
@@ -97,7 +152,8 @@ function verdictStatus(verdict: Verdict | undefined): string {
 function started(nodeId: string, attributes: Readonly<Record<string, string>>, isSuite: boolean): RunEvent {
   const event = { kind: 'started' as const, nodeId, name: attributes['name'] ?? '', isSuite };
   const withParent = withOptional(event, 'parentNodeId', attributes['parentNodeId']);
-  return withOptional(withParent, 'location', locationOf(attributes['locationHint']));
+  const withLocation = withOptional(withParent, 'location', locationOf(attributes['locationHint']));
+  return withOptional(withLocation, 'summary', attributes['metainfo']);
 }
 
 function failure(nodeId: string, attributes: Readonly<Record<string, string>>): Omit<FailedEvent, 'duration' | 'status'> {
@@ -129,14 +185,30 @@ function withOptional<T extends object, K extends string, V>(target: T, key: K, 
   return value === undefined ? target : { ...target, [key]: value };
 }
 
+/** One frame of a PHP stack trace: the call, and where it was made when that is a file. */
+export interface StackFrame {
+  readonly label: string;
+  readonly path?: string;
+  /** Zero-based. */
+  readonly line?: number;
+}
+
+/** The `#N …` frames of a PHP stack trace in [details], in order. */
+export function stackFrames(details: string): StackFrame[] {
+  const frames: StackFrame[] = [];
+  for (const [, frame] of details.matchAll(/^#\d+ (.+)$/gm)) {
+    const located = frame === undefined ? null : /^(.+)\((\d+)\): (.*)$/.exec(frame);
+    if (located?.[1] !== undefined && located[2] !== undefined && located[3] !== undefined) {
+      frames.push({ label: located[3], path: located[1], line: Number(located[2]) - 1 });
+    } else if (frame !== undefined) {
+      frames.push({ label: frame.replace(/^\[internal function\]: /, '') });
+    }
+  }
+  return frames;
+}
+
 /** The zero-based line of the first stack frame of [details] that lies in [path]; undefined when none does. */
 export function failureLine(details: string, path: string): number | undefined {
   const file = normalizePath(path);
-  for (const match of details.matchAll(/^#\d+ (.+)\((\d+)\): /gm)) {
-    const [, framePath, line] = match;
-    if (framePath !== undefined && line !== undefined && normalizePath(framePath) === file) {
-      return Number(line) - 1;
-    }
-  }
-  return undefined;
+  return stackFrames(details).find((frame) => frame.path !== undefined && normalizePath(frame.path) === file)?.line;
 }

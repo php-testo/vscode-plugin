@@ -55,12 +55,17 @@ export function isTestFunction(fn: Declaration): boolean {
 }
 
 /**
- * A class goes into the tree when it is concrete and has test methods, is marked `#[Test]`, or is a case of its own
- * (`#[TestRectorFixtures]`). An abstract class is left out: Testo runs only its concrete descendants.
+ * A class goes into the tree when it is concrete and is named `*Test` or `*TestBase`, has test methods, carries
+ * `#[Test]` or `#[TestInline]`, or is a case of its own (`#[TestRectorFixtures]`). An abstract class is left out: Testo
+ * runs only its concrete descendants, and finding those needs the other files.
  */
-export function isTestClass(cls: Declaration, testMethodCount: number): boolean {
+export function isTestClass(cls: NamedDeclaration, testMethodCount: number): boolean {
   if (cls.modifiers.has('abstract')) {
     return false;
   }
-  return testMethodCount > 0 || hasAny(cls, [TestoAttributes.test, TestoAttributes.rectorTestFixtures]);
+  return (
+    /(Test|TestBase)$/.test(cls.found.name) ||
+    testMethodCount > 0 ||
+    hasAny(cls, [...TEST_ATTRIBUTES, TestoAttributes.rectorTestFixtures])
+  );
 }

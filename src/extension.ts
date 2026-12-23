@@ -1,0 +1,76 @@
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { loadPhpParser } from './discovery/phpParser';
+import { TestRunner } from './vscode/testRunner';
+import { TestTree } from './vscode/testTree';
+
+/** What the extension hands to its tests: the controller and tree it built. */
+export interface TestoExtensionApi {
+  readonly controller: vscode.TestController;
+  readonly tree: TestTree;
+  /** Settles once the first discovery of the workspace is done. */
+  readonly discovered: Promise<void>;
+  /** Runs a request the way the Run profile does, settling when the run ends. */
+  run(request: vscode.TestRunRequest): Promise<void>;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
+  const distDirectory = path.join(context.extensionPath, 'dist');
+  const parser = await loadPhpParser({
+    runtimeDirectory: distDirectory,
+    grammar: path.join(distDirectory, 'tree-sitter-php.wasm'),
+  });
+  const controller = vscode.tests.createTestController('testo', 'Testo');
+  const tree = new TestTree(controller, parser);
+  const runner = new TestRunner(controller, tree);
+  controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
+  controller.refreshHandler = () => tree.discoverAll();
+  tree.watch();
+  context.subscriptions.push(
+    controller,
+    tree,
+    { dispose: () => { parser.delete(); } },
+    vscode.commands.registerCommand('testo.refresh', () => tree.discoverAll()),
+    vscode.commands.registerCommand('testo.runPath', (clicked?: vscode.Uri, selected?: vscode.Uri[]) =>
+      runPaths(runner, tree, selected ?? (clicked === undefined ? [] : [clicked])),
+    ),
+    vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
+  );
+  const discovered = tree.discoverAll();
+  return { controller, tree, discovered, run: (request) => runRequest(runner, request) };
+}
+
+/** Runs the tests in files and directories picked in the Explorer. */
+async function runPaths(runner: TestRunner, tree: TestTree, uris: readonly vscode.Uri[]): Promise<void> {
+  const items = uris.flatMap((uri) => tree.itemsUnder(uri));
+  if (items.length === 0) {
+    void vscode.window.showInformationMessage('No Testo tests found there.');
+    return;
+  }
+  await runRequest(runner, new vscode.TestRunRequest(items));
+}
+
+/** Runs a request started outside the Test Explorer's own buttons. */
+async function runRequest(runner: TestRunner, request: vscode.TestRunRequest): Promise<void> {
+  const cancellation = new vscode.CancellationTokenSource();
+  try {
+    await runner.run(request, cancellation.token);
+  } finally {
+    cancellation.dispose();
+  }
+}
+
+/** The Testo side bar view shows only its welcome text, which links to the Test Explorer. */
+class EmptyView implements vscode.TreeDataProvider<never> {
+  getTreeItem(element: never): vscode.TreeItem {
+    return element;
+  }
+
+  getChildren(): never[] {
+    return [];
+  }
+}
+
+export function deactivate(): void {
+  // Everything is released through the extension context's subscriptions.
+}

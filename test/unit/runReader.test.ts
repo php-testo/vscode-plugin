@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failureLine, RunReader, type RunEvent } from '../../src/testo/runReader';
+import { failureLine, RunReader, stackFrames, type RunEvent } from '../../src/testo/runReader';
 
 // Lines of a real `testo run -q -n --teamcity` on test/fixtures/workspace, the project path shortened to /w.
 const RUN = `Testo v0.10.62
@@ -88,6 +88,51 @@ describe('RunReader', () => {
     ]);
   });
 
+  it('names a Testo status the Test Explorer has no state for', () => {
+    const passed = readAll("##teamcity[testFinished name='t' status='flaky' nodeId='1']");
+    expect(passed).toEqual([{ kind: 'passed', nodeId: '1', note: 'flaky' }]);
+    const plain = readAll("##teamcity[testFinished name='t' status='passed' nodeId='1']");
+    expect(plain).toEqual([{ kind: 'passed', nodeId: '1' }]);
+  });
+
+  it('carries the PHPDoc summary of a test', () => {
+    const started = readAll("##teamcity[testStarted name='t' metainfo='Adds two numbers.' nodeId='1' parentNodeId='0']");
+    expect(started[0]).toMatchObject({ kind: 'started', summary: 'Adds two numbers.' });
+  });
+
+  it('reports a problem of the run once per identity', () => {
+    const problems = readAll(
+      [
+        "##teamcity[buildProblem description='No tests found' identity='testo.noTests']",
+        "##teamcity[buildProblem description='No tests found' identity='testo.noTests']",
+        "##teamcity[buildProblem description='Other']",
+      ].join('\n'),
+    );
+    expect(problems).toEqual([
+      { kind: 'problem', description: 'No tests found' },
+      { kind: 'problem', description: 'Other' },
+    ]);
+  });
+
+  it('stops at the first test message without a node id and names the Testo version', () => {
+    const events = readAll(
+      [
+        'Testo v0.10.30',
+        "##teamcity[testSuiteStarted name='Unit' locationHint='php_qn:///w/a.php']",
+        "##teamcity[testStarted name='t' nodeId='1' parentNodeId='0']",
+      ].join('\n'),
+    );
+    expect(events).toEqual([{ kind: 'tooOld', version: '0.10.30' }]);
+  });
+});
+
+describe('RunReader.version', () => {
+  it('reads the version off the banner, colour escapes and all', () => {
+    const reader = new RunReader();
+    reader.readLine('\u001b[1mTesto\u001b[0m\u001b[2m v0.10.62\u001b[0m');
+    expect(reader.version).toBe('0.10.62');
+  });
+
   it('falls back to the closing message when a test has no status', () => {
     const failed = readAll(
       "##teamcity[testFailed name='t' message='boom' nodeId='1']\n##teamcity[testFinished name='t' nodeId='1']",
@@ -100,6 +145,17 @@ describe('RunReader', () => {
       "##teamcity[testFailed name='t' message='m' type='comparisonFailure' expected='5' actual='4' nodeId='1']\n##teamcity[testFinished name='t' status='failed' nodeId='1']",
     );
     expect(failed[0]).toMatchObject({ expected: '5', actual: '4' });
+  });
+});
+
+describe('stackFrames', () => {
+  it('reads each frame with its file and zero-based line', () => {
+    const details = 'X: m\n\nStack trace:\n#0 /w/tests/A.php(22): Testo\\Assert::same()\n#1 [internal function]: A->t()\n#2 {main}';
+    expect(stackFrames(details)).toEqual([
+      { label: 'Testo\\Assert::same()', path: '/w/tests/A.php', line: 21 },
+      { label: 'A->t()' },
+      { label: '{main}' },
+    ]);
   });
 });
 

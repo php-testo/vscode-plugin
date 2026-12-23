@@ -6,13 +6,13 @@ export interface ServiceMessage {
 
 const PREFIX = '##teamcity[';
 
+/** The escapes that stand for another character; any other `|c` is `c` itself. */
 const ESCAPES: Readonly<Record<string, string>> = {
-  "'": "'",
   n: '\n',
   r: '\r',
-  '|': '|',
-  '[': '[',
-  ']': ']',
+  x: '\u0085',
+  l: '\u2028',
+  p: '\u2029',
 };
 
 /**

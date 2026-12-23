@@ -23,6 +23,13 @@
     "onLanguage:php"
   ],
   "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Running tests executes the workspace's PHP code."
+    },
+    "virtualWorkspaces": false
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -53,31 +60,68 @@
         "title": "Refresh Tests",
         "category": "Testo",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "testo.runPath",
+        "title": "Run Testo Tests",
+        "category": "Testo",
+        "icon": "$(run)"
       }
     ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "testo.runPath",
+          "when": "explorerResourceIsFolder || resourceExtname == .php",
+          "group": "testo@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "testo.runPath",
+          "when": "false"
+        }
+      ]
+    },
     "configuration": {
       "title": "Testo",
       "properties": {
-        "testo.phpExecutable": {
+        "testo.php": {
           "type": "string",
           "default": "php",
           "scope": "resource",
-          "description": "The PHP interpreter that runs Testo."
+          "markdownDescription": "The PHP interpreter that runs Testo. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file."
         },
         "testo.executable": {
           "type": "string",
           "default": "vendor/bin/testo",
           "scope": "resource",
-          "description": "The Testo script, relative to the workspace folder or absolute."
+          "description": "The Testo script, relative to the workspace folder or absolute. It is always run through the PHP interpreter."
         },
-        "testo.additionalArguments": {
+        "testo.config": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The Testo configuration file passed as `--config`, relative to the workspace folder or absolute. Empty: Testo reads `testo.php` from the working directory."
+        },
+        "testo.cwd": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The directory Testo runs in. Empty: the directory of `testo.config` when it is named `testo.php`, else the nearest folder above the Testo script that holds `testo.php` or `composer.json`, else the workspace folder."
+        },
+        "testo.runnerOptions": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "default": [],
+          "default": [
+            "-q",
+            "-n",
+            "--teamcity"
+          ],
           "scope": "resource",
-          "description": "Extra Testo command-line arguments added to every run."
+          "markdownDescription": "Options passed after `run`. `--teamcity` is always added, since the results are read from it."
         },
         "testo.include": {
           "type": "string",

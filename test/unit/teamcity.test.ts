@@ -31,6 +31,10 @@ describe('parseServiceMessage', () => {
     });
   });
 
+  it('unescapes the next-line and separator escapes', () => {
+    expect(parseServiceMessage("##teamcity[x v='a|xb|lc|pd|qe']")?.attributes['v']).toBe('a\u0085b\u2028c\u2029dqe');
+  });
+
   it('unescapes a unicode escape', () => {
     expect(parseServiceMessage("##teamcity[x v='|0x00e9']")?.attributes['v']).toBe('é');
   });

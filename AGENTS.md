@@ -1,0 +1,44 @@
+# AGENTS.md
+
+A VS Code extension for the Testo PHP testing framework. The target is the behaviour of the Testo plugin for PhpStorm
+(`testo-plugin`, Kotlin), as far as the VS Code API allows.
+
+## Commands
+
+```bash
+npm install
+npm run typecheck        # must be clean
+npm run lint             # must be clean
+npm test                 # vitest unit tests, must pass
+npm run build            # esbuild bundle and the two WASM files into dist/
+npm run test:extension   # a real VS Code on test/fixtures/workspace
+```
+
+- `test:extension` needs `composer install --working-dir=test/fixtures/workspace` first.
+- It uses PHP from `TESTO_PHP`, or `php` from the `PATH` when `TESTO_PHP` is not set.
+
+## Layout
+
+| Path | Holds | Imports `vscode` |
+|---|---|---|
+| `src/discovery/` | PHP parsing with web-tree-sitter (`tree-sitter-php` WASM) and the Testo test rules | no |
+| `src/teamcity/` | TeamCity service message parsing | no |
+| `src/testo/` | the Testo contract: `php_qn` locations, command line, working directory, reading a run's output | no |
+| `src/vscode/` | the Test Explorer tree, the runner and the settings | yes |
+| `src/extension.ts` | activation | yes |
+| `test/unit/` | vitest tests of the modules that do not import `vscode` | |
+| `test/extension/` | mocha tests that run inside VS Code | |
+| `test/fixtures/workspace/` | a Testo project used by the extension tests | |
+| `resources/icons/` | SVGs copied from the PhpStorm plugin | |
+
+## Rules
+
+- Keep logic out of `src/vscode/`. Put it in a module without `vscode` and test it with vitest. `src/vscode/` only
+  translates between those modules and the VS Code API.
+- Strict TypeScript. No `any`. Settings and process output are checked where they enter.
+- Write a failing test first. A bug fix starts with a test that reproduces the bug.
+- Expected values come from Testo's real output or from the PhpStorm plugin's baselines
+  (`testo-plugin/src/test/testData/baseline/`). Never recompute them the way the code does.
+- Repository text (code, comments, docs, commit messages) is in English.
+- The feature map, with every IDEA feature, its VS Code counterpart and the build order, is on harnsy item #484
+  (`feature-map.md`).
