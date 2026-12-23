@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+import { isAtLeast } from './installedVersion';
 import { normalizePath, type TestLocation } from './locationHint';
 
 /** How every Testo process of a run is started, apart from what it selects. */
@@ -9,6 +11,43 @@ export interface CommandOptions {
 }
 
 const TEAMCITY = '--teamcity';
+const LOG_HTML = '--log-html';
+const LOG_JUNIT = '--log-junit';
+
+/** The first Testo with `--log-html` and the `testoReport` message. */
+export const HTML_REPORT_TESTO = '0.10.41';
+
+/** The reports the settings ask of each Testo process, and the Testo version they depend on. */
+export interface ReportPlan {
+  readonly html: boolean;
+  readonly junit: boolean;
+  /** The installed Testo version; undefined when unknown, which counts as too old for `--log-html`. */
+  readonly testoVersion?: string;
+}
+
+/**
+ * The extension's own report flags for one process (S5 criteria 1–3): the HTML and JUnit reports into [processFolder],
+ * each only when its setting is on and the user's [runnerOptions] do not already name it; HTML only for Testo
+ * {@link HTML_REPORT_TESTO} or later.
+ */
+export function reportArguments(runnerOptions: readonly string[], plan: ReportPlan, processFolder: string): string[] {
+  const html = plan.html && !passes(runnerOptions, LOG_HTML) && isAtLeast(plan.testoVersion, HTML_REPORT_TESTO);
+  const junit = plan.junit && !passes(runnerOptions, LOG_JUNIT);
+  return [
+    ...(html ? [`${LOG_HTML}=${path.join(processFolder, 'report.html')}`] : []),
+    ...(junit ? [`${LOG_JUNIT}=${path.join(processFolder, 'junit.xml')}`] : []),
+  ];
+}
+
+/** Whether the HTML report is asked for but left out because the Testo version is older or unknown (criterion 4). */
+export function htmlNeedsNewerTesto(runnerOptions: readonly string[], plan: ReportPlan): boolean {
+  return plan.html && !passes(runnerOptions, LOG_HTML) && !isAtLeast(plan.testoVersion, HTML_REPORT_TESTO);
+}
+
+/** Whether [options] hold [flag], bare or as `flag=value`. */
+function passes(options: readonly string[], flag: string): boolean {
+  return options.some((option) => option === flag || option.startsWith(`${flag}=`));
+}
 
 /**
  * The most characters of `--path` and `--filter` arguments one process gets. Windows refuses a command line over
