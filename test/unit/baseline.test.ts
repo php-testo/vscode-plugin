@@ -1,15 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
-import { findTests, type DiscoveryRules } from '../../src/discovery/findTests';
+import type { DiscoveryRules } from '../../src/discovery/findTests';
 import { loadPhpParser } from '../../src/discovery/phpParser';
+import { WorkspaceIndex } from '../../src/discovery/workspaceIndex';
 import { renderTree } from './foundTree';
 
 /**
  * The project of the IDEA plugin's baseline tests (`test/fixtures/baseline/`). Lines are those of the plugin's gutter
  * baseline (`testData/baseline/gutter.txt`). Where the items differ from IDEA's, Testo's rules decided (spec S2, Q1):
- * `test*` methods count only under `NamingConventionPlugin`, a `#[DataProvider]` alone makes no test, and abstract
- * classes and inherited tests wait for the workspace index (S2.3).
+ * `test*` methods count only under `NamingConventionPlugin`, and a `#[DataProvider]` alone makes no test.
  */
 const DEFAULT: Record<string, string[]> = {
   'tests/CalcTest.php': [
@@ -36,8 +36,12 @@ const DEFAULT: Record<string, string[]> = {
   'tests/CaseTest.php': ['\\App\\CaseTest L5', '  itWorks L7', '  benchIt L10', '    @test "test" L10', '    @bench "bench" L9'],
   // A Rector case needs `RectorTestingPlugin` in the suite.
   'tests/Rector/SomeRector.php': [],
-  'tests/Base/AbstractBaseTest.php': [],
-  'tests/Base/ConcreteTest.php': [],
+  // IDEA marks the abstract class and its method (gutter.txt:8-10), and the concrete class it runs in (:12).
+  'tests/Base/AbstractBaseTest.php': [
+    '\\App\\Base\\AbstractBaseTest L4 abstract',
+    '  inherited L7 runs in tests/Base/ConcreteTest.php::\\App\\Base\\ConcreteTest',
+  ],
+  'tests/Base/ConcreteTest.php': ['\\App\\Base\\ConcreteTest L4', '  inherited L7 in tests/Base/AbstractBaseTest.php'],
   'tests/functions.php': ['\\App\\medianOf L5', '\\App\\groupedFunction L9 #fn'],
   'tests/UserTest.php': [],
   'tests/PhpUnitStyleTest.php': [],
@@ -63,17 +67,26 @@ const PLUGINS: DiscoveryRules = {
   rectorFixtures: true,
 };
 
-let parser: Parser;
+const ROOT = 'test/fixtures/baseline';
+
+let index: WorkspaceIndex;
 
 beforeAll(async () => {
-  parser = await loadPhpParser({
+  const parser: Parser = await loadPhpParser({
     runtimeDirectory: 'node_modules/web-tree-sitter',
     grammar: 'node_modules/tree-sitter-php/tree-sitter-php.wasm',
   });
+  index = new WorkspaceIndex(parser);
+  for (const path of readdirSync(ROOT, { recursive: true, encoding: 'utf8' })) {
+    if (path.endsWith('.php')) {
+      index.set(path.replaceAll('\\', '/'), readFileSync(`${ROOT}/${path}`, 'utf8'));
+    }
+  }
 });
 
-function treeOf(path: string, rules?: DiscoveryRules): string[] {
-  return renderTree(findTests(readFileSync(`test/fixtures/baseline/${path}`, 'utf8'), parser, rules));
+/** The items of [path] in an index of the whole project, every file under the same [rules]. */
+function treeOf(path: string, rules: DiscoveryRules = {}): string[] {
+  return renderTree(index.testsOf(path, () => rules));
 }
 
 describe('the IDEA plugin baseline project', () => {
