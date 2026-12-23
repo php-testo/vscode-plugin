@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
+import { DebugRunLock } from '../../src/testo/debugRun';
 import type { RunObserver } from '../../src/vscode/runObserver';
 import { TestRunner } from '../../src/vscode/testRunner';
 
@@ -185,6 +186,30 @@ describe('Testo in the Test Explorer', () => {
     assert.equal(reported.outcomes.get('failsOnPurpose'), 'failed');
     assert.equal(reported.outcomes.get('standaloneFunction'), 'passed');
     assert.equal(reported.outcomes.get('Dataset #0 [0]'), 'passed', 'the other files still run whole');
+  });
+
+  it('leaves the views of the debug run in progress alone when it refuses a second one', async () => {
+    const calls: string[] = [];
+    const observer: RunObserver = {
+      runStarted: () => calls.push('runStarted'),
+      processStarted: () => calls.push('processStarted'),
+      stdout: () => undefined,
+      stderr: () => undefined,
+      processFailed: () => calls.push('processFailed'),
+      processExited: () => calls.push('processExited'),
+      notice: () => calls.push('notice'),
+      runEnded: () => calls.push('runEnded'),
+    };
+    const lock = new DebugRunLock();
+    assert.ok(lock.take(), 'a debug run is in progress');
+    const reported = recordRuns(api.controller);
+    const runner = new TestRunner(api.controller, api.tree, observer, undefined, lock);
+    const cancellation = new vscode.CancellationTokenSource();
+    await runner.debug(new vscode.TestRunRequest(), cancellation.token);
+    cancellation.dispose();
+    assert.deepEqual(calls, [], 'the panel hears nothing of the refused run');
+    assert.deepEqual(reported.runs, { created: 1, ended: 1 });
+    assert.ok(reported.output.some((text) => text.includes('A Testo debug run is already in progress.')));
   });
 
   it('tells an observer about the run, its processes and their raw output', async () => {

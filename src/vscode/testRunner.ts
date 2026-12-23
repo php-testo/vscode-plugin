@@ -19,17 +19,18 @@ import type { TestTree } from './testTree';
 
 /** Runs Testo for a Test Explorer request and reports what it says back onto the tree. */
 export class TestRunner {
-  private readonly debugLock = new DebugRunLock();
-
   constructor(
     private readonly controller: vscode.TestController,
     private readonly tree: TestTree,
     private readonly observer: RunObserver = silentObserver,
     private readonly reports?: ReportService,
+    /** Lets one debug run in at a time; given only by tests. */
+    private readonly debugLock: DebugRunLock = new DebugRunLock(),
   ) {}
 
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const job = this.startJob(request, undefined);
+    this.begin(job);
     try {
       await this.runFolders(job, token);
     } finally {
@@ -46,6 +47,10 @@ export class TestRunner {
       end = await runDebug({
         cancel: token,
         lock: this.debugLock,
+        // A run refused as busy must not reset the views or the reports of the debug run in progress.
+        begin: () => {
+          this.begin(job);
+        },
         port,
         interpreters: [...job.byFolder.keys()].map((folder) => readSettings(folder.uri).php),
         phpDebugInstalled,
@@ -68,18 +73,23 @@ export class TestRunner {
   }
 
   private startJob(request: vscode.TestRunRequest, debugPort: number | undefined): RunJob {
-    const byFolder = this.targetsByFolder(request);
-    const folders = [...byFolder.keys()].map((folder) => folder.uri.fsPath);
-    const job: RunJob = {
+    return {
       run: this.controller.createTestRun(request),
-      byFolder,
+      byFolder: this.targetsByFolder(request),
       started: new StartedTests(),
       processes: { next: 0 },
-      reports: this.reports?.startRun(debugPort === undefined ? 'run' : 'debug', folders),
+      reports: undefined,
+      began: false,
       ...(debugPort === undefined ? {} : { debugPort }),
     };
+  }
+
+  /** The run begins: its reports folder is made and the views hear of it. */
+  private begin(job: RunJob): void {
+    const folders = [...job.byFolder.keys()].map((folder) => folder.uri.fsPath);
+    job.reports = this.reports?.startRun(job.debugPort === undefined ? 'run' : 'debug', folders);
+    job.began = true;
     this.observer.runStarted(folders);
-    return job;
   }
 
   private endJob(job: RunJob, stopped: boolean): void {
@@ -88,7 +98,9 @@ export class TestRunner {
       this.observer.notice(line.folder, line.text, false);
     }
     job.run.end();
-    this.observer.runEnded(stopped);
+    if (job.began) {
+      this.observer.runEnded(stopped);
+    }
   }
 
   private async runFolders(job: RunJob, stop: StopToken): Promise<void> {
@@ -189,7 +201,9 @@ interface RunJob {
   readonly byFolder: Map<vscode.WorkspaceFolder, TestLocation[] | undefined>;
   readonly started: StartedTests<vscode.TestItem>;
   readonly processes: { next: number };
-  readonly reports: ReportRun | undefined;
+  /** Set when the run begins. */
+  reports: ReportRun | undefined;
+  began: boolean;
   /** The Xdebug port of a debug run; absent in a plain run. */
   readonly debugPort?: number;
 }

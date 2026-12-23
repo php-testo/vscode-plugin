@@ -102,6 +102,10 @@ class FakeHost implements DebugRunHost {
     private readonly processCount: number,
   ) {}
 
+  begin(): void {
+    this.log.push('begin');
+  }
+
   phpDebugInstalled(): boolean {
     return this.phpDebug;
   }
@@ -160,7 +164,7 @@ describe('runDebug', () => {
     const session = new FakeSession();
     const host = new FakeHost(session, 1);
     expect(await runDebug(host)).toBe('finished');
-    expect(host.log).toEqual(['session', 'process 0']);
+    expect(host.log).toEqual(['begin', 'session', 'process 0']);
     expect(session.stopped).toBe(1);
     expect(host.marked).toBeUndefined();
   });
@@ -169,7 +173,7 @@ describe('runDebug', () => {
     const session = new FakeSession();
     const host = new FakeHost(session, 3);
     expect(await runDebug(host)).toBe('finished');
-    expect(host.log).toEqual(['session', 'process 0', 'process 1', 'process 2']);
+    expect(host.log).toEqual(['begin', 'session', 'process 0', 'process 1', 'process 2']);
     expect(session.stopped).toBe(1);
   });
 
@@ -184,7 +188,7 @@ describe('runDebug', () => {
     const host = new FakeHost(new FakeSession(), 1);
     host.cancelSource.stop();
     expect(await runDebug(host)).toBe('cancelled');
-    expect(host.log).toEqual([]);
+    expect(host.log).toEqual(['begin']);
   });
 
   it('starts no process for a run cancelled while its session started, and stops the session', async () => {
@@ -196,14 +200,14 @@ describe('runDebug', () => {
       return start();
     };
     expect(await runDebug(host)).toBe('cancelled');
-    expect(host.log).toEqual(['session']);
+    expect(host.log).toEqual(['begin', 'session']);
     expect(session.stopped).toBe(1);
   });
 
   it('starts no process when the session did not start', async () => {
     const host = new FakeHost(undefined, 2);
     expect(await runDebug(host)).toBe('sessionFailed');
-    expect(host.log).toEqual(['session']);
+    expect(host.log).toEqual(['begin', 'session']);
   });
 
   it('kills the process and stops the session on a cancel, without marking tests', async () => {
@@ -213,7 +217,7 @@ describe('runDebug', () => {
       host.cancelSource.stop();
     };
     expect(await runDebug(host)).toBe('cancelled');
-    expect(host.log).toEqual(['session', 'process 0', 'kill 0']);
+    expect(host.log).toEqual(['begin', 'session', 'process 0', 'kill 0']);
     expect(session.stopped).toBe(1);
     expect(host.marked).toBeUndefined();
   });
@@ -237,7 +241,7 @@ describe('runDebug', () => {
       session.startStopping();
     };
     expect(await runDebug(host)).toBe('sessionStopped');
-    expect(host.log).toEqual(['session', 'process 0']);
+    expect(host.log).toEqual(['begin', 'session', 'process 0']);
     expect(host.marked).toBe(STOPPED_BY_SESSION);
   });
 
@@ -248,7 +252,7 @@ describe('runDebug', () => {
       session.startStopping();
     };
     expect(await runDebug(host)).toBe('sessionStopped');
-    expect(host.log).toEqual(['session', 'process 0', 'kill 0']);
+    expect(host.log).toEqual(['begin', 'session', 'process 0', 'kill 0']);
     expect(host.marked).toBe('Stopped: the debug session ended');
     expect(session.stopped).toBe(1);
   });
@@ -332,7 +336,7 @@ describe('runDebug checks before a run', () => {
         offersPhpDebug: true,
       },
     ]);
-    expect(host.log).toEqual([]);
+    expect(host.log).toEqual(['begin']);
     expect(host.checked).toEqual([]);
   });
 
@@ -350,7 +354,7 @@ describe('runDebug checks before a run', () => {
     host.xdebug = { 'C:\\php\\php.exe': 'missing' };
     expect(await runDebug(host)).toBe('checkFailed');
     expect(host.errors).toEqual([{ message: 'Xdebug is not loaded in C:\\php\\php.exe.', offersPhpDebug: false }]);
-    expect(host.log).toEqual([]);
+    expect(host.log).toEqual(['begin']);
   });
 
   it('names an interpreter that cannot be started and starts nothing', async () => {
@@ -361,7 +365,7 @@ describe('runDebug checks before a run', () => {
     expect(host.errors).toEqual([
       { message: 'Could not start php8. Set testo.php to the PHP interpreter.', offersPhpDebug: false },
     ]);
-    expect(host.log).toEqual([]);
+    expect(host.log).toEqual(['begin']);
   });
 
   it('names the port and the setting when the session does not start', async () => {
@@ -375,7 +379,7 @@ describe('runDebug checks before a run', () => {
         offersPhpDebug: false,
       },
     ]);
-    expect(host.log).toEqual(['session']);
+    expect(host.log).toEqual(['begin', 'session']);
   });
 
   it('refuses a second debug run while one is in progress, and takes the next after it', async () => {
@@ -399,6 +403,15 @@ describe('runDebug checks before a run', () => {
     expect(await runDebug(third)).toBe('finished');
   });
 
+  it('never begins a run refused as busy, so views keep the run in progress', async () => {
+    const lock = new DebugRunLock();
+    expect(lock.take()).toBe(true);
+    const refused = new FakeHost(new FakeSession(), 1);
+    refused.lock = lock;
+    expect(await runDebug(refused)).toBe('busy');
+    expect(refused.log).toEqual([]);
+  });
+
   it('lets the next debug run in after a run whose checks failed', async () => {
     const lock = new DebugRunLock();
     const failing = new FakeHost(new FakeSession(), 1);
@@ -420,6 +433,6 @@ describe('runDebug cancelled during the checks', () => {
       return check(php);
     };
     expect(await runDebug(host)).toBe('cancelled');
-    expect(host.log).toEqual([]);
+    expect(host.log).toEqual(['begin']);
   });
 });
