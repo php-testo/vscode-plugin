@@ -1,10 +1,12 @@
 import { parseServiceMessage, type ServiceMessage } from '../../teamcity/serviceMessage';
 import type { RunObserver } from '../../vscode/runObserver';
+import { OutputLog, type OutputChunk } from './outputLog';
 import { ROOT, RunTree, type PanelNode } from './runTree';
 import { TESTO_STATUSES, toStatus, type TestoStatus } from './status';
 import { formatElapsed, RunTimings, timeTooltip, totalTooltip, type TooltipLine } from './timings';
 
 export type { PanelNode } from './runTree';
+export type { OutputChunk } from './outputLog';
 
 export interface Counter {
   readonly status: TestoStatus;
@@ -28,6 +30,8 @@ export interface PanelState {
   readonly time: { readonly text: string; readonly tooltip: readonly TooltipLine[] };
   /** The total's tooltip (criterion 14). */
   readonly totalTooltip: string;
+  /** Every output message of the run, in arrival order. */
+  readonly output: readonly OutputChunk[];
 }
 
 const PROBLEMS: ReadonlySet<TestoStatus> = new Set(['failed', 'error', 'aborted']);
@@ -48,6 +52,7 @@ export class RunModel implements RunObserver {
   private tops: string[] = [];
   private groupFolders = false;
   private timings = new RunTimings();
+  private log = new OutputLog();
   /** The sum of the `assertions` attributes; undefined while none arrived. */
   private assertions: number | undefined;
 
@@ -65,6 +70,7 @@ export class RunModel implements RunObserver {
   runStarted(folders: readonly string[]): void {
     this.tree = new RunTree();
     this.timings = new RunTimings();
+    this.log = new OutputLog();
     this.assertions = undefined;
     this.started = 0;
     this.testCount = 0;
@@ -134,6 +140,7 @@ export class RunModel implements RunObserver {
       ...(verdict === undefined ? {} : { verdict }),
       time: { text: formatElapsed(spans.totalMs), tooltip: timeTooltip(spans) },
       totalTooltip: totalTooltip(progress.finished, progress.total, this.assertions),
+      output: this.log.snapshot(),
     };
   }
 
@@ -166,6 +173,13 @@ export class RunModel implements RunObserver {
         return;
       case 'testFinished':
         this.finishTest(id, attributes);
+        return;
+      case 'testStdOut':
+      case 'testStdErr':
+        this.log.std(id, attributes);
+        return;
+      case 'testFailed':
+        this.log.failed(id, attributes);
         return;
       case 'testSuiteFinished':
         this.tree.finish(id, toStatus(attributes['status']), undefined);

@@ -175,6 +175,42 @@ describe('RunModel run lifecycle', () => {
   });
 });
 
+describe('RunModel output', () => {
+  // fail.txt: 5 testStdOut on channel assert-history, 1 testFailed, 2 testStdErr of suites, in this order.
+  const output = (): PanelState['output'] => runOf('fail.txt').state().output;
+
+  it('keeps every output message in arrival order, each under its node', () => {
+    expect(output().map((chunk) => chunk.test)).toEqual(['0:3', '0:4', '0:4', '0:2', '0:7', '0:1', '0:11', '0:12']);
+  });
+
+  it('files a channel message under its channel, with its level, outside the Output tab', () => {
+    expect(output()[0]).toEqual({
+      test: '0:3',
+      text: 'Assertion history:\n  ✓ Successful assertion that `2` is the same.',
+      level: 'info',
+      channel: 'assert-history',
+      flags: { separation: 'default', card: false, testOnly: false },
+      output: false,
+    });
+  });
+
+  it('puts a failure into Output and All as stderr, message then details (criterion 28)', () => {
+    const failure = output()[2];
+
+    expect(failure?.output).toBe(true);
+    expect(failure?.level).toBe('stderr');
+    expect(failure?.channel).toBeUndefined();
+    expect(failure?.text.startsWith('\nFailed assertion that `4` is the same as `5`: expected `5`, got `4`.\nTesto\\Assert\\State')).toBe(
+      true,
+    );
+    expect(failure?.text.endsWith('\n')).toBe(true);
+  });
+
+  it('puts output with no channel into the Output tab', () => {
+    expect(output()[3]).toEqual({ test: '0:2', text: 'Test case failed: 1 test(s) failed', output: true });
+  });
+});
+
 describe('RunModel nodes', () => {
   const started = (nodeId: string, parentNodeId: string, name: string, suite = false): string =>
     `##teamcity[${suite ? 'testSuiteStarted' : 'testStarted'} name='${name}' nodeId='${nodeId}' parentNodeId='${parentNodeId}']`;
