@@ -37,14 +37,19 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
       styles: [uri('dist', 'codicon.css'), uri('media', 'panel', 'panel.css')],
     });
     webview.onDidReceiveMessage((value: unknown) => {
-      const message = parseWebviewMessage(value);
-      if (message !== undefined) {
-        this.session.receive(message);
-      }
+      this.receive(value);
     });
     view.onDidDispose(() => {
       this.view = undefined;
     });
+  }
+
+  /** A message the webview posted: checked, then handed to the session. */
+  receive(value: unknown): void {
+    const message = parseWebviewMessage(value);
+    if (message !== undefined) {
+      this.session.receive(message);
+    }
   }
 
   post(message: HostMessage): void {
