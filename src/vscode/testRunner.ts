@@ -5,19 +5,22 @@ import * as readline from 'node:readline';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
 import { debugEnvironment, debugPhpArguments, debugSessionConfiguration } from '../testo/debugLaunch';
-import { runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
+import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
+import { checkXdebug } from '../testo/xdebugCheck';
 import { selectTests, withoutCovered } from '../testo/selection';
 import type { ReportRun, ReportService } from './reports';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
 import { silentObserver, type RunObserver } from './runObserver';
-import { startDebugSession } from './debugSession';
+import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
 import { readDebugPort, readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
 
 /** Runs Testo for a Test Explorer request and reports what it says back onto the tree. */
 export class TestRunner {
+  private readonly debugLock = new DebugRunLock();
+
   constructor(
     private readonly controller: vscode.TestController,
     private readonly tree: TestTree,
@@ -42,6 +45,15 @@ export class TestRunner {
     try {
       end = await runDebug({
         cancel: token,
+        lock: this.debugLock,
+        port,
+        interpreters: [...job.byFolder.keys()].map((folder) => readSettings(folder.uri).php),
+        phpDebugInstalled,
+        checkXdebug: (php) => checkXdebug(php),
+        showError: (message, offersPhpDebug) => {
+          job.run.appendOutput(`${message}\r\n`);
+          showDebugError(message, offersPhpDebug);
+        },
         startSession: () => startDebugSession(debugSessionConfiguration(randomUUID(), port), job.run),
         runProcesses: (stop) => this.runFolders(job, stop),
         markStopped: (message) => {

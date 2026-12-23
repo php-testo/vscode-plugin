@@ -1,3 +1,6 @@
+/** The extension that runs the debug session. */
+export const PHP_DEBUG_EXTENSION = 'xdebug.php-debug';
+
 /** The port PHP Debug and Xdebug 3 use when `testo.debug.port` holds no valid port. */
 export const DEFAULT_DEBUG_PORT = 9003;
 

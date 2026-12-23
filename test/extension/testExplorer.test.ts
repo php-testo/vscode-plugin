@@ -107,6 +107,23 @@ describe('Testo in the Test Explorer', () => {
     assert.equal(api.debugProfile.label, 'Debug');
   });
 
+  it('names PHP Debug and starts no process when a debug run finds it missing', async () => {
+    // The test VS Code runs with --disable-extensions, so PHP Debug is absent.
+    assert.equal(vscode.extensions.getExtension('xdebug.php-debug'), undefined);
+    const reported = recordRuns(api.controller);
+    const adds = child(child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest').children, 'adds');
+    const cancellation = new vscode.CancellationTokenSource();
+    await api.debugProfile.runHandler(new vscode.TestRunRequest([adds]), cancellation.token);
+    cancellation.dispose();
+    assert.deepEqual(reported.runs, { created: 1, ended: 1 });
+    assert.deepEqual(reported.started, [], 'no test starts');
+    assert.ok(
+      reported.output.some((text) => text.includes('PHP Debug extension (xdebug.php-debug)')),
+      reported.output.join(''),
+    );
+    assert.ok(!reported.output.some((text) => text.startsWith('> ')), 'no Testo process starts');
+  });
+
   it('puts a Testo view container with the Testo icon on the activity bar', async () => {
     const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
     assert.ok(extension);

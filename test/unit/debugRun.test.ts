@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DebugRunLock,
   isStopRequest,
   runDebug,
   StartedTests,
@@ -8,6 +9,7 @@ import {
   type DebugRunHost,
   type DebugSessionHandle,
   type StopToken,
+  type XdebugCheck,
 } from '../../src/testo/debugRun';
 
 /** A PHP Debug session the test drives by hand. */
@@ -83,6 +85,13 @@ class FakeHost implements DebugRunHost {
   readonly cancelSource = new VsCodeLikeCancel();
   readonly cancel: StopToken = this.cancelSource.token;
   marked: string | undefined;
+  readonly errors: { message: string; offersPhpDebug: boolean }[] = [];
+  port = 9003;
+  lock = new DebugRunLock();
+  phpDebug = true;
+  interpreters: readonly string[] = ['php'];
+  xdebug: Record<string, XdebugCheck> = {};
+  readonly checked: string[] = [];
   /** Called when a process starts, so a test can act while it runs. */
   onProcess: (process: FakeProcess, index: number) => void = (process) => {
     process.exit();
@@ -92,6 +101,19 @@ class FakeHost implements DebugRunHost {
     readonly session: FakeSession | undefined,
     private readonly processCount: number,
   ) {}
+
+  phpDebugInstalled(): boolean {
+    return this.phpDebug;
+  }
+
+  checkXdebug(php: string): Promise<XdebugCheck> {
+    this.checked.push(php);
+    return Promise.resolve(this.xdebug[php] ?? 'loaded');
+  }
+
+  showError(message: string, offersPhpDebug: boolean): void {
+    this.errors.push({ message, offersPhpDebug });
+  }
 
   startSession(): Promise<DebugSessionHandle | undefined> {
     this.log.push('session');
@@ -296,5 +318,108 @@ describe('isStopRequest', () => {
     [undefined, false],
   ])('reads %j as a stop: %s', (message, stop) => {
     expect(isStopRequest(message)).toBe(stop);
+  });
+});
+
+describe('runDebug checks before a run', () => {
+  it('names PHP Debug and offers to open it when it is missing, starting nothing', async () => {
+    const host = new FakeHost(new FakeSession(), 1);
+    host.phpDebug = false;
+    expect(await runDebug(host)).toBe('checkFailed');
+    expect(host.errors).toEqual([
+      {
+        message: 'Debugging Testo tests needs the PHP Debug extension (xdebug.php-debug). Install or enable it.',
+        offersPhpDebug: true,
+      },
+    ]);
+    expect(host.log).toEqual([]);
+    expect(host.checked).toEqual([]);
+  });
+
+  it('checks Xdebug once per distinct interpreter before the session', async () => {
+    const host = new FakeHost(new FakeSession(), 1);
+    host.interpreters = ['php', '/usr/bin/php8.4', 'php'];
+    expect(await runDebug(host)).toBe('finished');
+    expect(host.checked).toEqual(['php', '/usr/bin/php8.4']);
+    expect(host.errors).toEqual([]);
+  });
+
+  it('names the interpreter without Xdebug and starts nothing', async () => {
+    const host = new FakeHost(new FakeSession(), 1);
+    host.interpreters = ['php', 'C:\\php\\php.exe'];
+    host.xdebug = { 'C:\\php\\php.exe': 'missing' };
+    expect(await runDebug(host)).toBe('checkFailed');
+    expect(host.errors).toEqual([{ message: 'Xdebug is not loaded in C:\\php\\php.exe.', offersPhpDebug: false }]);
+    expect(host.log).toEqual([]);
+  });
+
+  it('names an interpreter that cannot be started and starts nothing', async () => {
+    const host = new FakeHost(new FakeSession(), 1);
+    host.interpreters = ['php8'];
+    host.xdebug = { php8: 'cannotStart' };
+    expect(await runDebug(host)).toBe('checkFailed');
+    expect(host.errors).toEqual([
+      { message: 'Could not start php8. Set testo.php to the PHP interpreter.', offersPhpDebug: false },
+    ]);
+    expect(host.log).toEqual([]);
+  });
+
+  it('names the port and the setting when the session does not start', async () => {
+    const host = new FakeHost(undefined, 1);
+    host.port = 9100;
+    expect(await runDebug(host)).toBe('sessionFailed');
+    expect(host.errors).toEqual([
+      {
+        message:
+          'The PHP Debug session could not listen on port 9100. Close the program that uses it or set testo.debug.port to a free port.',
+        offersPhpDebug: false,
+      },
+    ]);
+    expect(host.log).toEqual(['session']);
+  });
+
+  it('refuses a second debug run while one is in progress, and takes the next after it', async () => {
+    const lock = new DebugRunLock();
+    const session = new FakeSession();
+    const first = new FakeHost(session, 1);
+    first.lock = lock;
+    const second = new FakeHost(new FakeSession(), 1);
+    second.lock = lock;
+    let refused: Promise<string> | undefined;
+    first.onProcess = (process) => {
+      refused = runDebug(second);
+      process.exit();
+    };
+    expect(await runDebug(first)).toBe('finished');
+    expect(await refused).toBe('busy');
+    expect(second.errors).toEqual([{ message: 'A Testo debug run is already in progress.', offersPhpDebug: false }]);
+    expect(second.log).toEqual([]);
+    const third = new FakeHost(new FakeSession(), 1);
+    third.lock = lock;
+    expect(await runDebug(third)).toBe('finished');
+  });
+
+  it('lets the next debug run in after a run whose checks failed', async () => {
+    const lock = new DebugRunLock();
+    const failing = new FakeHost(new FakeSession(), 1);
+    failing.lock = lock;
+    failing.phpDebug = false;
+    expect(await runDebug(failing)).toBe('checkFailed');
+    const next = new FakeHost(new FakeSession(), 1);
+    next.lock = lock;
+    expect(await runDebug(next)).toBe('finished');
+  });
+});
+
+describe('runDebug cancelled during the checks', () => {
+  it('starts no session when the user cancels while Xdebug is checked', async () => {
+    const host = new FakeHost(new FakeSession(), 1);
+    const check = host.checkXdebug.bind(host);
+    host.checkXdebug = (php) => {
+      host.cancelSource.stop();
+      return check(php);
+    };
+    expect(await runDebug(host)).toBe('cancelled');
+    expect(host.log).toEqual([]);
   });
 });
