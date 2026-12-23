@@ -17,6 +17,9 @@ const context = await esbuild.context({
   target: 'node20',
   outfile: 'dist/extension.js',
   external: ['vscode'],
+  // web-tree-sitter is an ES module and reads import.meta.url, which a CommonJS bundle leaves empty.
+  banner: { js: 'const __importMetaUrl = require("node:url").pathToFileURL(__filename).href;' },
+  define: { 'import.meta.url': '__importMetaUrl' },
   sourcemap: !production,
   minify: production,
   logLevel: 'info',
