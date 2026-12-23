@@ -43,6 +43,8 @@ describe('WorkspaceIndex: inherited tests (spec S2, criteria 19-21, 25)', () => 
     expect(treeOf(fixtureIndex(), 'Prototypes.php')).toEqual([
       '\\Tests\\Fixture\\ImplementsChecks L16',
       '  check L18',
+      '\\Tests\\Fixture\\Overridden L21 abstract',
+      '  overridden L24 runs in /ws/Prototypes.php::\\Tests\\Fixture\\Overrides',
       '\\Tests\\Fixture\\Overrides L31',
       '  overridden L33',
       '  works L37',
@@ -88,6 +90,30 @@ describe('WorkspaceIndex: inherited tests (spec S2, criteria 19-21, 25)', () => 
       `    :1 "DataProvider('Tests\\Fixture\\moreCases')" L14`,
       '      :1:0@test "Dataset #0 [0]" L14',
       '      :1:1@test "Dataset #1 [1]" L14',
+    ]);
+  });
+});
+
+describe('WorkspaceIndex: abstract classes (spec S2, criterion 23)', () => {
+  it('lists the methods that are tests in at least one concrete subclass, with the subclasses they run in', () => {
+    expect(treeOf(fixtureIndex(), 'AbstractShared.php')).toEqual([
+      '\\Tests\\Fixture\\AbstractShared L9 abstract',
+      '  everywhere L12 runs in /ws/SharedOne.php::\\Tests\\Fixture\\SharedOne, /ws/SharedTwo.php::\\Tests\\Fixture\\SharedTwo',
+      '  onlyClassLevel L14 runs in /ws/SharedTwo.php::\\Tests\\Fixture\\SharedTwo',
+    ]);
+  });
+
+  it('follows a subclass at any depth and takes the rules of its own file', () => {
+    const index = fixtureIndex();
+    const outsideForTwo = (path: string) => (path === '/ws/SharedTwo.php' ? undefined : {});
+    expect(renderTree(index.testsOf('/ws/AbstractShared.php', outsideForTwo))).toEqual([
+      '\\Tests\\Fixture\\AbstractShared L9 abstract',
+      '  everywhere L12 runs in /ws/SharedOne.php::\\Tests\\Fixture\\SharedOne',
+    ]);
+    expect(treeOf(index, 'InheritedNameBase.php')).toEqual([
+      '\\Tests\\Fixture\\InheritedNameBase L9 abstract',
+      '  inheritedName L12 runs in /ws/InheritedNameChild.php::\\Tests\\Fixture\\InheritedNameChild',
+      '  alsoInheritedName L15 runs in /ws/InheritedNameChild.php::\\Tests\\Fixture\\InheritedNameChild',
     ]);
   });
 });

@@ -8,7 +8,7 @@ import {
   type FileDeclarations,
   type ProviderRef,
 } from './declarations';
-import { classAttributes, methodAttributes, methodOf, methodsOf } from './hierarchy';
+import { classAttributes, methodAttributes, methodOf, methodsOf, type ClassMethod } from './hierarchy';
 import { symbolsOf, type SymbolTable } from './symbols';
 import { testChildren, type FoundChild } from './testChildren';
 import { isRectorCase, kindsOfFunction, kindsOfMethod, type Declaration, type DiscoveryRules, type MethodDeclaration, type TestKind } from './testoRules';
@@ -29,6 +29,16 @@ export interface FoundTest extends FoundDeclaration {
   readonly children: readonly FoundChild[];
   /** The file that declares it, when it is not the file of its class: an inherited method or one of a trait. */
   readonly declaredIn?: string;
+  /** For a method of an abstract class: the concrete subclasses it is a test in, where Testo runs it. */
+  readonly runsIn?: readonly TestCopy[];
+}
+
+/** A concrete class a test of an abstract class runs in. */
+export interface TestCopy {
+  /** The file that declares the class. */
+  readonly path: string;
+  /** Fully qualified, with the leading backslash. */
+  readonly fqn: string;
 }
 
 export interface FoundClass extends FoundDeclaration {
@@ -37,6 +47,8 @@ export interface FoundClass extends FoundDeclaration {
   readonly methods: readonly FoundTest[];
   /** The `--type` the class runs with when it is a case of its own: `rector-fixture`. */
   readonly runType?: string;
+  /** Set for an abstract class: Testo runs its tests only in its subclasses. */
+  readonly abstract?: true;
 }
 
 export interface FoundFunction extends FoundTest {
@@ -63,9 +75,17 @@ export function findTests(source: string, parser: Parser, rules: DiscoveryRules 
  * The tests of the classes and functions [file] declares, with parents, traits, interfaces and providers looked up in
  * [symbols] (spec S2, criteria 19-21, 25).
  */
-export function testsOf(file: FileDeclarations, symbols: SymbolTable, rules: DiscoveryRules): FoundTests {
+export function testsOf(
+  file: FileDeclarations,
+  symbols: SymbolTable,
+  rules: DiscoveryRules,
+  subclassesOf: (cls: DeclaredClass) => readonly Subclass[] = () => [],
+): FoundTests {
   const classes = file.classes.flatMap((cls) => {
-    const found = cls.kind === 'class' ? classTests(cls, symbols, rules) : undefined;
+    let found: FoundClass | undefined;
+    if (cls.kind === 'class') {
+      found = cls.modifiers.has('abstract') ? abstractTests(cls, subclassesOf(cls), symbols) : classTests(cls, symbols, rules);
+    }
     return found === undefined ? [] : [found];
   });
   const functions = file.functions.flatMap((fn) => {
@@ -86,17 +106,66 @@ function classTests(cls: DeclaredClass, symbols: SymbolTable, rules: DiscoveryRu
   const classTags = inherited.flatMap((attribute) => attribute.groups);
   const classFile = symbols.fileOf(cls);
   const methods = methodsOf(cls, symbols).flatMap((entry) => {
-    const { method } = entry;
-    const attributes = methodAttributes(cls, entry, symbols);
-    const kinds = method.broken ? [] : kindsOfMethod(methodDeclarationOf(method, attributes), declaration, rules);
+    const kinds = methodKinds(cls, declaration, entry, symbols, rules);
     if (kinds.length === 0) {
       return [];
     }
     const file = symbols.fileOf(entry.declaredBy);
-    const found = test(method, kinds, classTags, symbols, { file, attributes, owner: cls });
+    const attributes = methodAttributes(cls, entry, symbols);
+    const found = test(entry.method, kinds, classTags, symbols, { file, attributes, owner: cls });
     return [file === undefined || file === classFile ? found : { ...found, declaredIn: file }];
   });
   return methods.length > 0 ? { ...header, methods } : undefined;
+}
+
+/** The kinds a method of [cls] is a test of, with the attributes of its prototypes and of [owner]'s ancestors. */
+function methodKinds(cls: DeclaredClass, owner: Declaration, entry: ClassMethod, symbols: SymbolTable, rules: DiscoveryRules): TestKind[] {
+  const attributes = methodAttributes(cls, entry, symbols);
+  return entry.method.broken ? [] : kindsOfMethod(methodDeclarationOf(entry.method, attributes), owner, rules);
+}
+
+/** A concrete class under an abstract one, with the rules of its file. */
+export interface Subclass {
+  readonly cls: DeclaredClass;
+  readonly rules: DiscoveryRules;
+}
+
+/**
+ * An abstract class with the methods that are tests in at least one of [subclasses], each with the subclasses it runs
+ * in (spec S2, criterion 23); its kinds are those of the first subclass.
+ */
+function abstractTests(cls: DeclaredClass, subclasses: readonly Subclass[], symbols: SymbolTable): FoundClass | undefined {
+  const copies = new Map<string, { kinds: readonly TestKind[]; runsIn: TestCopy[] }>();
+  for (const sub of subclasses) {
+    const path = symbols.fileOf(sub.cls);
+    if (path === undefined) {
+      continue;
+    }
+    const owner = declarationOf(sub.cls, classAttributes(sub.cls, symbols));
+    for (const entry of methodsOf(sub.cls, symbols)) {
+      const kinds = methodKinds(sub.cls, owner, entry, symbols, sub.rules);
+      if (kinds.length === 0) {
+        continue;
+      }
+      const key = entry.method.name.toLowerCase();
+      const known = copies.get(key) ?? { kinds, runsIn: [] };
+      known.runsIn.push({ path, fqn: sub.cls.fqn });
+      copies.set(key, known);
+    }
+  }
+  const classTags = classAttributes(cls, symbols).flatMap((attribute) => attribute.groups);
+  const classFile = symbols.fileOf(cls);
+  const methods = methodsOf(cls, symbols).flatMap((entry) => {
+    const copy = copies.get(entry.method.name.toLowerCase());
+    if (copy === undefined) {
+      return [];
+    }
+    const file = symbols.fileOf(entry.declaredBy);
+    const attributes = methodAttributes(cls, entry, symbols);
+    const found = { ...test(entry.method, copy.kinds, classTags, symbols, { file, attributes, owner: cls }), runsIn: copy.runsIn };
+    return [file === undefined || file === classFile ? found : { ...found, declaredIn: file }];
+  });
+  return methods.length > 0 ? { name: cls.name, fqn: cls.fqn, line: cls.line, endLine: cls.endLine, methods, abstract: true } : undefined;
 }
 
 /** Where a test is read: the file declaring it, its attributes with its prototypes', and the class it runs in. */
