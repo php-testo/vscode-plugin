@@ -11,6 +11,11 @@ export interface TestLocation {
   readonly member?: string;
   /** The data set pointer Testo appends to a test name (`3:0`): attribute index, then data set index. */
   readonly coordinates?: string;
+  /**
+   * The Testo test type (`test`, `inline`, `bench` …) an item stands for when one tail serves several: Testo sends the
+   * same tail for each and tells them apart only by `testType`. Part of the id, never of the filter.
+   */
+  readonly kind?: string;
 }
 
 const SCHEME = 'php_qn://';
@@ -58,6 +63,9 @@ export function testId(location: TestLocation): string {
   }
   if (location.coordinates !== undefined) {
     id += `:${location.coordinates}`;
+  }
+  if (location.kind !== undefined) {
+    id += `@${location.kind}`;
   }
   return id;
 }

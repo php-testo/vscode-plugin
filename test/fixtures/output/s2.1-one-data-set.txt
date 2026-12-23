@@ -1,0 +1,16 @@
+[1mTesto[0m[2m v0.10.63[0m
+##teamcity[blockOpened name='Environment']
+[36;1mPHP:[0m 8.4.23 NTS (cli, memory: 2G)
+  [36;1mXDebug:[0m 3.4.0[2m (develop)[0m
+  [36;1mOPcache:[0m [2moff[0m
+##teamcity[blockClosed name='Environment']
+##teamcity[testCount count='1']
+##teamcity[testSuiteStarted name='Unit' testSuite='Unit' nodeId='1' parentNodeId='0']
+##teamcity[testSuiteStarted name='DataProviderTest |[test|]' locationHint='php_qn:///w/tests/DataProviderTest.php::\Fixture\Tests\DataProviderTest' testSuite='Unit' testType='test' nodeId='2' parentNodeId='1']
+##teamcity[testSuiteStarted name='doubles' locationHint='php_qn:///w/tests/DataProviderTest.php::\Fixture\Tests\DataProviderTest::doubles' testSuite='Unit' testType='test' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testStarted name='Dataset #1 |[two|]' locationHint='php_qn:///w/tests/DataProviderTest.php::\Fixture\Tests\DataProviderTest::doubles:0:1' testSuite='Unit' testType='test' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #1 |[two|]' out='Assertion history:|n  ✓ Successful assertion that `4` is the same.' channel='assert-history' level='info' time='1798047738.5943' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testFinished name='Dataset #1 |[two|]' duration='1' assertions='1' status='passed' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testSuiteFinished name='doubles' status='passed' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testSuiteFinished name='DataProviderTest |[test|]' status='passed' nodeId='2' parentNodeId='1']
+##teamcity[testSuiteFinished name='Unit' status='passed' nodeId='1' parentNodeId='0']

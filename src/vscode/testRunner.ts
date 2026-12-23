@@ -6,7 +6,8 @@ import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
 import { normalizePath, type TestLocation } from '../testo/locationHint';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
-import { selectTests } from '../testo/selection';
+import { placeResult } from '../testo/resultPlacement';
+import { selectTests, withoutCovered } from '../testo/selection';
 import { workingDirectory } from '../testo/workingDirectory';
 import { silentObserver, type RunObserver } from './runObserver';
 import { readSettings, type TestoSettings } from './settings';
@@ -51,8 +52,8 @@ export class TestRunner {
       }
       return byFolder;
     }
-    const requested = request.include ?? this.tree.roots();
-    const items = excluded.size === 0 ? requested : selectTests(requested, excluded, (item) => this.tree.selectableChildren(item));
+    const requested = withoutCovered(request.include ?? this.tree.roots(), (item) => item.parent);
+    const items = excluded.size === 0 ? requested : selectTests(requested, excluded, (item) => this.tree.childrenOf(item));
     for (const item of items) {
       const location = this.tree.locationOf(item);
       const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
@@ -60,7 +61,7 @@ export class TestRunner {
         continue;
       }
       const targets = byFolder.get(folder) ?? [];
-      targets.push(withoutDataSet(location));
+      targets.push(location);
       byFolder.set(folder, targets);
     }
     return byFolder;
@@ -252,10 +253,22 @@ class RunSession {
     if (location === undefined) {
       return;
     }
-    let item = this.tree.findItem(location);
-    if (item !== undefined && location.coordinates !== undefined) {
-      item = this.tree.dataSetItem(item, location, event.name);
-    }
+    const node = {
+      location,
+      name: event.name,
+      ...(event.testType === undefined ? {} : { testType: event.testType }),
+      ...(event.parentNodeId === undefined ? {} : { parentNodeId: event.parentNodeId }),
+    };
+    const placement = placeResult(node, {
+      has: (id) => this.tree.itemById(id) !== undefined,
+      idOfNode: (nodeId) => this.items.get(nodeId)?.id,
+    });
+    const item =
+      placement.kind === 'existing'
+        ? this.tree.itemById(placement.id)
+        : placement.kind === 'file'
+          ? this.tree.fileItem(location.path)
+          : this.tree.addCreated(placement);
     if (item === undefined) {
       return;
     }
@@ -308,11 +321,3 @@ function messageLocation(item: vscode.TestItem, details: string | undefined): vs
   return item.range === undefined ? undefined : new vscode.Location(item.uri, item.range);
 }
 
-/** A data set runs through its method or function: Testo selects tests by name, not by data set. */
-function withoutDataSet(location: TestLocation): TestLocation {
-  return {
-    path: location.path,
-    ...(location.symbol === undefined ? {} : { symbol: location.symbol }),
-    ...(location.member === undefined ? {} : { member: location.member }),
-  };
-}

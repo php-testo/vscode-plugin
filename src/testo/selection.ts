@@ -13,3 +13,17 @@ export function selectTests<T>(roots: readonly T[], excluded: ReadonlySet<T>, ch
   };
   return roots.flatMap(select);
 }
+
+/** [items] without those whose ancestor is among them: a selected ancestor already runs them. */
+export function withoutCovered<T>(items: readonly T[], parentOf: (item: T) => T | undefined): T[] {
+  const selected = new Set(items);
+  const covered = (item: T): boolean => {
+    for (let parent = parentOf(item); parent !== undefined; parent = parentOf(parent)) {
+      if (selected.has(parent)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return items.filter((item) => !covered(item));
+}
