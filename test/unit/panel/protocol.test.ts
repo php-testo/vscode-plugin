@@ -9,6 +9,7 @@ describe('parseWebviewMessage', () => {
     [{ type: 'select', nodeId: '0:3' }],
     [{ type: 'select', nodeId: null }],
     [{ type: 'open', nodeId: '0:3' }],
+    [{ type: 'setLevel', level: 'debug' }],
   ])('accepts %j', (message) => {
     expect(parseWebviewMessage(message)).toEqual(message);
   });
@@ -22,6 +23,9 @@ describe('parseWebviewMessage', () => {
     [{ type: 'filter' }],
     [{ type: 'select', nodeId: 3 }],
     [{ type: 'open' }],
+    [{ type: 'setLevel', level: 'loud' }],
+    [{ type: 'setLevel', level: 'Debug' }],
+    [{ type: 'setLevel' }],
   ])('rejects %j', (message) => {
     expect(parseWebviewMessage(message)).toBeUndefined();
   });

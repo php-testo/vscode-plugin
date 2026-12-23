@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { normalizePath, parseLocationHint, type TestLocation } from '../testo/locationHint';
 import { itemsToOpen } from '../testo/resultPlacement';
+import { storeMinLogLevel } from '../vscode/settings';
 import type { TestTree } from '../vscode/testTree';
+import type { LogLevel } from './model/logLevel';
 import { newNonce, panelHtml } from './html';
 import { PanelSession, type PanelSink } from './panelSession';
 import { parseWebviewMessage, type HostMessage } from './protocol';
@@ -54,6 +56,10 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
 
   post(message: HostMessage): void {
     void this.view?.webview.postMessage(message);
+  }
+
+  storeLevel(level: LogLevel): void {
+    void storeMinLogLevel(level);
   }
 
   reveal(): void {
