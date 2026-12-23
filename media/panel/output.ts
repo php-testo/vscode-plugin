@@ -6,6 +6,7 @@ import { tabChunks, tabScope, type PanelTabScope } from '../../src/panel/model/t
 import { preferredTab, tabsFor, type OutputTab } from '../../src/panel/model/tabs';
 import type { ViewState } from '../../src/panel/protocol';
 import { element, spinner, statusIcon } from './dom';
+import { patchChildren } from './patch';
 
 export interface OutputActions {
   select(nodeId: string): void;
@@ -27,7 +28,9 @@ const LEVEL_GROUPS: Readonly<Record<string, string>> = {
 
 /** The output area under the tree: the tab strip, the level picker and the open tab (criteria 23–37). */
 export class OutputView {
-  readonly element = element('div', 'output');
+  private readonly bar = element('div', 'output-bar');
+  private readonly content = element('div', 'output-content');
+  readonly element = element('div', 'output', this.bar, this.content);
   private current: string | undefined;
   private last: { state: PanelState; view: ViewState } | undefined;
 
@@ -39,12 +42,9 @@ export class OutputView {
     const tabs = tabsFor(scope, state.output, view.minLevel);
     this.current = preferredTab(tabs, this.current);
     const tab = tabs.find((each) => each.title === this.current) ?? tabs[0];
-    const bar = element('div', 'output-bar', this.strip(tabs), this.picker(view.minLevel));
-    const content = element('div', 'output-content');
-    if (tab !== undefined) {
-      content.append(...(tab.kind === 'output' ? this.plain(state, scope, view.minLevel) : this.cards(state, tab, scope, view.minLevel)));
-    }
-    this.element.replaceChildren(bar, content);
+    patchChildren(this.bar, [this.strip(tabs), this.picker(view.minLevel)]);
+    const blocks = tab === undefined ? [] : tab.kind === 'output' ? this.plain(state, scope, view.minLevel) : this.cards(state, tab, scope, view.minLevel);
+    patchChildren(this.content, blocks);
   }
 
   private strip(tabs: readonly OutputTab[]): HTMLElement {
@@ -72,9 +72,12 @@ export class OutputView {
     for (const level of LOG_LEVELS) {
       const option = element('option', '', `${capitalise(level)} +`);
       option.value = level;
-      option.selected = level === minLevel;
+      if (level === minLevel) {
+        option.setAttribute('selected', '');
+      }
       select.append(option);
     }
+    select.value = minLevel;
     select.addEventListener('change', () => {
       const level = LOG_LEVELS.find((each) => each === select.value);
       if (level !== undefined) {
@@ -137,6 +140,7 @@ export class OutputView {
   private link(nodeId: string, name: string): HTMLElement {
     const link = element('a', 'test-link', name);
     link.setAttribute('href', '#');
+    link.dataset['nodeId'] = nodeId;
     link.addEventListener('click', (event) => {
       event.preventDefault();
       this.actions.select(nodeId);
