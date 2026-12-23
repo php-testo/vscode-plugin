@@ -11,13 +11,13 @@ export interface PanelTabScope extends TabScope {
 }
 
 /**
- * What the tabs of [selected] show: undefined with nothing selected (criterion 23); otherwise the tests under it, only
- * those of the pressed counter [filter] (10a), and the groups between, whose own output counts too. A group or the root
- * is aggregated, a test is not.
+ * What the tabs of [selected] show: undefined with nothing selected and no counter pressed, the whole run (criterion 23);
+ * otherwise the tests under it, or under the root with nothing selected, only those of the pressed counter [filter] (10a),
+ * and the groups between, whose own output counts too. A group or the root is aggregated, a test is not.
  */
 export function tabScope(state: PanelState, selected: string | null, filter: TestoStatus | null): PanelTabScope | undefined {
   if (selected === null) {
-    return undefined;
+    return filter === null ? undefined : tabScope(state, ROOT, filter);
   }
   const root = selected === ROOT;
   const node = root ? undefined : state.nodes[selected];

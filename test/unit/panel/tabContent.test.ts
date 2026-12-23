@@ -41,6 +41,12 @@ describe('tabScope', () => {
     expect([...(scope?.tests ?? [])].map((id) => run.nodes[id]?.name)).toEqual(['Unit', 'CalculatorTest [test]', 'failsOnPurpose']);
   });
 
+  it('takes the whole run\'s tests of the pressed counter while nothing is selected (criterion 10a)', () => {
+    const run = state();
+
+    expect(tabScope(run, null, 'failed')).toEqual(tabScope(run, 'root', 'failed'));
+  });
+
   it('takes the selected test alone, not aggregated', () => {
     const run = state();
     const scope = tabScope(run, idOf(run, 'adds'), 'failed');
