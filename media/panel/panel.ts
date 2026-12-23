@@ -1,0 +1,64 @@
+import type { HostMessage, ViewState, WebviewMessage } from '../../src/panel/protocol';
+import type { PanelState } from '../../src/panel/model/runModel';
+import { element } from './dom';
+import { renderSummary } from './summary';
+import { TreeView } from './tree';
+
+/** The page: summary row above the tree. It renders what the host sends and posts what the user does. */
+export interface Panel {
+  receive(message: HostMessage): void;
+}
+
+export function createPanel(container: HTMLElement, post: (message: WebviewMessage) => void): Panel {
+  let state: PanelState | undefined;
+  let run: number | undefined;
+  let view: ViewState = { filter: null, selected: null };
+  const summary = element('div', 'summary-slot');
+  const tree = new TreeView({
+    select: (nodeId) => {
+      view = { ...view, selected: nodeId };
+      post({ type: 'select', nodeId });
+    },
+    open: (nodeId) => {
+      post({ type: 'open', nodeId });
+    },
+  });
+  container.replaceChildren(summary, element('div', 'body', tree.element));
+
+  const render = (): void => {
+    if (state === undefined) {
+      return;
+    }
+    summary.replaceChildren(
+      renderSummary(state, view.filter, (status) => {
+        view = { ...view, filter: status };
+        post({ type: 'filter', status });
+        render();
+      }),
+    );
+    tree.render(state, view.filter, view.selected);
+  };
+
+  post({ type: 'ready' });
+  return {
+    receive(message: HostMessage): void {
+      switch (message.type) {
+        case 'state':
+          if (message.run !== run) {
+            run = message.run;
+            tree.reset();
+          }
+          state = message.state;
+          view = message.view;
+          render();
+          return;
+        case 'expand':
+          tree.expandAll();
+          return;
+        case 'collapse':
+          tree.collapseAll();
+          return;
+      }
+    },
+  };
+}
