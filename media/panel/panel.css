@@ -274,10 +274,11 @@ body {
   font: inherit;
 }
 
+/* No top padding: a sticky card header sticks at the padding edge, and text would show through the gap above it. */
 .output-content {
   flex: 1;
   overflow: auto;
-  padding: 4px 8px;
+  padding: 0 8px 4px;
 }
 
 .output-text,
@@ -320,7 +321,10 @@ body {
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
-  background: var(--vscode-sideBarSectionHeader-background);
+  /* The header colour is see-through in some themes: lay it over the opaque panel colour. */
+  background:
+    linear-gradient(var(--vscode-sideBarSectionHeader-background), var(--vscode-sideBarSectionHeader-background)),
+    var(--vscode-panel-background);
   color: var(--vscode-descriptionForeground);
 }
 

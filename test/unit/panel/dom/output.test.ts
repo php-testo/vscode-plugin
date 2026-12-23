@@ -159,4 +159,18 @@ describe('output tabs', () => {
 
     expect(posted).toContainEqual({ type: 'openFile', path: 'C:\\project\\tests\\CalculatorTest.php', line: 22 });
   });
+
+  it('opens a new selection or tab at the top and keeps the scroll while they stay', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+    content().scrollTop = 50;
+    show({ selected: idOf('CalculatorTest [test]') });
+    expect(content().scrollTop).toBe(50);
+
+    show({ selected: idOf('failsOnPurpose') });
+    expect(content().scrollTop).toBe(0);
+
+    content().scrollTop = 50;
+    tabs().find((tab) => tab.textContent === 'All')?.click();
+    expect(content().scrollTop).toBe(0);
+  });
 });
