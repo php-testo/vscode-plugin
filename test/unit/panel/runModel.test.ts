@@ -250,8 +250,56 @@ describe('RunModel output', () => {
     expect(failure?.text.endsWith('\n')).toBe(true);
   });
 
+  it('ends a comparison failure with its expected and actual values, in the IntelliJ console form', () => {
+    // fail.txt: failsOnPurpose fails with expected='5' actual='4'.
+    expect(output()[2]?.text.endsWith('\nExpected :5\nActual   :4\n')).toBe(true);
+  });
+
   it('puts output with no channel into the Output tab', () => {
     expect(output()[3]).toEqual({ test: '0:2', text: 'Test case failed: 1 test(s) failed', output: true });
+  });
+
+  /** The run-level messages a run of one process gives, in arrival order. */
+  function runLevel(lines: readonly string[]): PanelState['output'] {
+    return run({ lines }).state().output.filter((chunk) => chunk.test === '');
+  }
+
+  it('puts a standalone message into Output, an ERROR one as stderr (criterion 28)', () => {
+    // Testo's Formatter::message: text and status NORMAL or ERROR, no nodeId.
+    expect(
+      runLevel([
+        "##teamcity[message text='Bootstrap failed' status='ERROR']",
+        "##teamcity[message text='Listener note' status='NORMAL']",
+      ]),
+    ).toEqual([
+      { test: '', text: 'Bootstrap failed', level: 'stderr', output: true },
+      { test: '', text: 'Listener note', output: true },
+    ]);
+  });
+
+  it('shows a build problem once per identity in Output and All, as testo-plugin writes it (criterion 38)', () => {
+    const problem = "##teamcity[buildProblem description='No tests were executed' identity='empty-run']";
+    const line = '\n⚠ Build problem [empty-run]: No tests were executed\n';
+
+    expect(runLevel([problem, problem])).toEqual([{ test: '', text: line, level: 'stderr', output: true, notice: true }]);
+  });
+
+  it('dedups a build problem with no identity by its description and writes no brackets', () => {
+    const problem = "##teamcity[buildProblem description='No tests were executed']";
+
+    expect(runLevel([problem, problem, "##teamcity[buildProblem description='Other']"]).map((chunk) => chunk.text)).toEqual([
+      '\n⚠ Build problem: No tests were executed\n',
+      '\n⚠ Build problem: Other\n',
+    ]);
+  });
+
+  it('puts the text of a folder that could not run or a failed spawn into Output as stderr (criterion 7)', () => {
+    expect(run({ notFound: true }).state().output).toEqual([
+      { test: '', text: 'Testo is not found at C:/project/vendor/bin/testo.\n', level: 'stderr', output: true },
+    ]);
+    expect(run({ spawnFails: true, exitCode: null }).state().output).toEqual([
+      { test: '', text: 'Could not start php: spawn php ENOENT.\n', level: 'stderr', output: true },
+    ]);
   });
 });
 
