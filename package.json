@@ -1,0 +1,122 @@
+{
+  "name": "testo-vscode",
+  "displayName": "Testo PHP",
+  "description": "Run and debug Testo PHP tests from the VS Code Test Explorer.",
+  "version": "0.0.1",
+  "publisher": "xepozz",
+  "license": "BSD-3-Clause",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Testing"
+  ],
+  "keywords": [
+    "php",
+    "testo",
+    "test",
+    "testing"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/vendor/bin/testo",
+    "workspaceContains:**/testo.php",
+    "onLanguage:php"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "testo",
+          "title": "Testo",
+          "icon": "resources/icons/testo/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "testo": [
+        {
+          "id": "testo.actions",
+          "name": "Testo"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "testo.actions",
+        "contents": "Testo tests of this workspace are in the Test Explorer.\n[Show Test Explorer](command:workbench.view.testing.focus)\n[Run All Tests](command:testing.runAll)\n[Refresh Tests](command:testo.refresh)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "testo.refresh",
+        "title": "Refresh Tests",
+        "category": "Testo",
+        "icon": "$(refresh)"
+      }
+    ],
+    "configuration": {
+      "title": "Testo",
+      "properties": {
+        "testo.phpExecutable": {
+          "type": "string",
+          "default": "php",
+          "scope": "resource",
+          "description": "The PHP interpreter that runs Testo."
+        },
+        "testo.executable": {
+          "type": "string",
+          "default": "vendor/bin/testo",
+          "scope": "resource",
+          "description": "The Testo script, relative to the workspace folder or absolute."
+        },
+        "testo.additionalArguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Extra Testo command-line arguments added to every run."
+        },
+        "testo.include": {
+          "type": "string",
+          "default": "**/*.php",
+          "scope": "resource",
+          "description": "Glob of the files searched for Testo tests."
+        },
+        "testo.exclude": {
+          "type": "string",
+          "default": "{**/vendor/**,**/node_modules/**,**/.git/**}",
+          "scope": "resource",
+          "description": "Glob of the files never searched for Testo tests."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "package": "node esbuild.mjs --production",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:extension": "npm run build && tsc -p test/extension && vscode-test",
+    "vscode:prepublish": "npm run package"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.8",
+    "@types/vscode": "~1.100.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^4.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "mocha": "^12.0.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
