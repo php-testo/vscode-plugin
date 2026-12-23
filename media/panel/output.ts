@@ -1,4 +1,5 @@
 import { buildCards, type Card } from '../../src/panel/model/cards';
+import { channelIcon, channelTint, type Tint } from '../../src/panel/model/channelLook';
 import { isLevelVisible, LOG_LEVELS, type LogLevel } from '../../src/panel/model/logLevel';
 import { RUN_LEVEL, type OutputChunk } from '../../src/panel/model/outputLog';
 import type { PanelState } from '../../src/panel/model/runModel';
@@ -7,10 +8,12 @@ import { preferredTab, tabsFor, type OutputTab } from '../../src/panel/model/tab
 import type { ViewState } from '../../src/panel/protocol';
 import { element, spinner, statusIcon } from './dom';
 import { patchChildren } from './patch';
+import { renderText, type TextActions } from './text';
 
 export interface OutputActions {
   select(nodeId: string): void;
   setLevel(level: LogLevel): void;
+  openFile(path: string, line: number): void;
 }
 
 /** The colour group of a level label (criterion 31); the style sheet maps each to its theme variable. */
@@ -33,8 +36,26 @@ export class OutputView {
   readonly element = element('div', 'output', this.bar, this.content);
   private current: string | undefined;
   private last: { state: PanelState; view: ViewState } | undefined;
+  private readonly unfolded = new Set<string>();
+  private readonly text: TextActions;
 
-  constructor(private readonly actions: OutputActions) {}
+  constructor(private readonly actions: OutputActions) {
+    this.text = {
+      openFile: (path, line) => {
+        actions.openFile(path, line);
+      },
+      isUnfolded: (key) => this.unfolded.has(key),
+      unfold: (key) => {
+        this.unfolded.add(key);
+        this.rerender();
+      },
+    };
+  }
+
+  /** A new run folds every stack trace again. */
+  reset(): void {
+    this.unfolded.clear();
+  }
 
   render(state: PanelState, view: ViewState): void {
     this.last = { state, view };
@@ -42,23 +63,30 @@ export class OutputView {
     const tabs = tabsFor(scope, state.output, view.minLevel);
     this.current = preferredTab(tabs, this.current);
     const tab = tabs.find((each) => each.title === this.current) ?? tabs[0];
-    patchChildren(this.bar, [this.strip(tabs), this.picker(view.minLevel)]);
+    patchChildren(this.bar, [this.strip(state, tabs, scope), this.picker(view.minLevel)]);
     const blocks = tab === undefined ? [] : tab.kind === 'output' ? this.plain(state, scope, view.minLevel) : this.cards(state, tab, scope, view.minLevel);
     patchChildren(this.content, blocks);
   }
 
-  private strip(tabs: readonly OutputTab[]): HTMLElement {
+  private rerender(): void {
+    if (this.last !== undefined) {
+      this.render(this.last.state, this.last.view);
+    }
+  }
+
+  private strip(state: PanelState, tabs: readonly OutputTab[], scope: PanelTabScope | undefined): HTMLElement {
     const strip = element('div', 'tabs');
     strip.setAttribute('role', 'tablist');
     for (const tab of tabs) {
       const button = element('button', 'tab', tab.title);
+      if (tab.kind === 'channel') {
+        button.prepend(tabIcon(tab.channel, state, tabChunks(state.output, tab, scope)));
+      }
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', String(tab.title === this.current));
       button.addEventListener('click', () => {
         this.current = tab.title;
-        if (this.last !== undefined) {
-          this.render(this.last.state, this.last.view);
-        }
+        this.rerender();
       });
       strip.append(button);
     }
@@ -90,6 +118,7 @@ export class OutputView {
   /** The Output tab: plain text; under a group each test's text starts with its icon and its name as a link (29). */
   private plain(state: PanelState, scope: PanelTabScope | undefined, minLevel: LogLevel): HTMLElement[] {
     const chunks = visibleOf(tabChunks(state.output, { kind: 'output', title: 'Output' }, scope), scope, minLevel);
+    const position = new Map(state.output.map((chunk, index) => [chunk, index]));
     const aggregate = scope?.aggregate ?? true;
     const blocks: HTMLElement[] = [];
     let previous: string | undefined;
@@ -99,7 +128,8 @@ export class OutputView {
         blocks.push(element('div', 'output-test', node?.status === undefined ? spinner() : statusIcon(node.status), this.link(chunk.test, node?.name ?? chunk.test)));
       }
       previous = chunk.test;
-      blocks.push(element('pre', `output-text${chunk.level === 'stderr' ? ' stderr' : ''}`, withoutAnsi(chunk.text)));
+      const key = String(position.get(chunk) ?? -1);
+      blocks.push(element('pre', `output-text${chunk.level === 'stderr' ? ' stderr' : ''}`, ...renderText(withoutAnsi(chunk.text), key, true, this.text)));
     }
     return blocks;
   }
@@ -134,7 +164,7 @@ export class OutputView {
       void navigator.clipboard.writeText(card.text);
     });
     header.append(copy);
-    return element('div', 'card', header, element('pre', 'card-text', card.text));
+    return element('div', 'card', header, element('pre', 'card-text', ...renderText(card.text, '', false, this.text)));
   }
 
   private link(nodeId: string, name: string): HTMLElement {
@@ -153,6 +183,31 @@ export class OutputView {
 function visibleOf(chunks: readonly OutputChunk[], scope: PanelTabScope | undefined, minLevel: LogLevel): OutputChunk[] {
   const aggregate = scope?.aggregate ?? true;
   return chunks.filter((chunk) => chunk.text !== '' && isLevelVisible(chunk.level, minLevel) && !(aggregate && chunk.flags?.testOnly === true));
+}
+
+/** A channel tab's icon in its tint; the style sheet picks the light or the dark tint by the theme (criteria 40, 41). */
+function tabIcon(channel: string, state: PanelState, chunks: readonly OutputChunk[]): HTMLElement {
+  const hints = state.channelHints[channel];
+  const look = channelIcon(channel, hints?.icon);
+  const icon = element('span', look.kind === 'dot' ? 'channel-icon channel-dot' : `channel-icon codicon codicon-${look.name}`);
+  icon.setAttribute('aria-hidden', 'true');
+  const [light, dark] = tintColours(channelTint(channel, hints?.color, chunks));
+  icon.style.setProperty('--tint-light', light);
+  icon.style.setProperty('--tint-dark', dark);
+  return icon;
+}
+
+function tintColours(tint: Tint): [string, string] {
+  switch (tint.kind) {
+    case 'rgb':
+      return [tint.value, tint.value];
+    case 'ansi': {
+      const colour = `var(--vscode-terminal-ansi${capitalise(tint.colour)})`;
+      return [colour, colour];
+    }
+    case 'hue':
+      return [tint.light, tint.dark];
+  }
 }
 
 function capitalise(text: string): string {

@@ -39,6 +39,9 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       post({ type: 'setLevel', level });
       render();
     },
+    openFile: (path, line) => {
+      post({ type: 'openFile', path, line });
+    },
   });
   container.replaceChildren(summary, element('div', 'body', tree.element), output.element);
 
@@ -66,6 +69,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
           if (message.run !== run) {
             run = message.run;
             tree.reset();
+            output.reset();
           }
           state = message.state;
           view = message.view;

@@ -24,7 +24,9 @@ export type WebviewMessage =
   | { readonly type: 'filter'; readonly status: TestoStatus | null }
   | { readonly type: 'select'; readonly nodeId: string | null }
   | { readonly type: 'open'; readonly nodeId: string }
-  | { readonly type: 'setLevel'; readonly level: LogLevel };
+  | { readonly type: 'setLevel'; readonly level: LogLevel }
+  /** A `path:N`-style reference clicked in an output tab (criterion 43); [line] counts from 1. */
+  | { readonly type: 'openFile'; readonly path: string; readonly line: number };
 
 /** The message the webview posted, checked; undefined when it is not one the protocol knows. */
 export function parseWebviewMessage(value: unknown): WebviewMessage | undefined {
@@ -54,6 +56,12 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
     case 'setLevel': {
       const level = LOG_LEVELS.find((each) => each === message['level']);
       return level === undefined ? undefined : { type: 'setLevel', level };
+    }
+    case 'openFile': {
+      const path = message['path'];
+      const line = message['line'];
+      const valid = typeof path === 'string' && path !== '' && typeof line === 'number' && Number.isInteger(line) && line > 0;
+      return valid ? { type: 'openFile', path, line } : undefined;
     }
     default:
       return undefined;

@@ -79,6 +79,15 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
     const range = item?.uri === undefined ? undefined : item.range;
     void vscode.window.showTextDocument(uri, range === undefined ? {} : { selection: new vscode.Range(range.start, range.start) });
   }
+
+  openFile(path: string, line: number): void {
+    const uri = vscode.Uri.file(path);
+    const at = new vscode.Position(line - 1, 0);
+    void Promise.resolve(vscode.workspace.fs.stat(uri)).then(
+      () => vscode.window.showTextDocument(uri, { selection: new vscode.Range(at, at) }),
+      () => undefined,
+    );
+  }
 }
 
 function locationOf(hint: string): TestLocation | undefined {

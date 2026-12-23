@@ -10,6 +10,7 @@ describe('parseWebviewMessage', () => {
     [{ type: 'select', nodeId: null }],
     [{ type: 'open', nodeId: '0:3' }],
     [{ type: 'setLevel', level: 'debug' }],
+    [{ type: 'openFile', path: 'C:\\p\\T.php', line: 22 }],
   ])('accepts %j', (message) => {
     expect(parseWebviewMessage(message)).toEqual(message);
   });
@@ -26,6 +27,11 @@ describe('parseWebviewMessage', () => {
     [{ type: 'setLevel', level: 'loud' }],
     [{ type: 'setLevel', level: 'Debug' }],
     [{ type: 'setLevel' }],
+    [{ type: 'openFile', path: '/a.php' }],
+    [{ type: 'openFile', path: '/a.php', line: 0 }],
+    [{ type: 'openFile', path: '/a.php', line: 1.5 }],
+    [{ type: 'openFile', path: '', line: 1 }],
+    [{ type: 'openFile', line: 1 }],
   ])('rejects %j', (message) => {
     expect(parseWebviewMessage(message)).toBeUndefined();
   });
