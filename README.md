@@ -60,6 +60,10 @@ VS Code allows.
     parent.
   - Test output goes to the test's output.
 - **Cancel.** Stopping a run stops Testo.
+- **Debug.** The Debug profile runs the same tests under Xdebug: a breakpoint in a test or in the code under test stops
+  the run in VS Code's debugger, and the results still arrive in the Testing view. The extension starts its own PHP
+  Debug session, listening on `127.0.0.1` at `testo.debug.port`, and stops it when the run ends. Stop in the debug
+  toolbar ends the run and marks the interrupted test errored. PHP Debug's defaults apply: `launch.json` is not read.
 
 | Testo status | Test Explorer |
 |---|---|
@@ -75,6 +79,8 @@ VS Code allows.
 - Testo 0.10.40 or later is recommended. Testo 0.10.39 works, with the status read from the kind of message. An older
   Testo is detected and reported.
 - A trusted workspace. Running tests executes the project's code.
+- For the Debug profile: Xdebug 3 in the PHP of `testo.php`, and the
+  [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug) extension (checked with 1.40.2).
 
 ## Settings
 
@@ -87,6 +93,7 @@ VS Code allows.
 | `testo.runnerOptions` | `["-q", "-n", "--teamcity"]` | Options after `run`. `--teamcity` is always added. |
 | `testo.include` | `**/*.php` | Files searched for tests. |
 | `testo.exclude` | `{**/vendor/**,**/node_modules/**,**/.git/**}` | Files never searched for tests. |
+| `testo.debug.port` | `9003` | The port a debug run listens on for Xdebug, one for the whole workspace. Change it when a debug listener of your own uses 9003. |
 
 ## Development
 

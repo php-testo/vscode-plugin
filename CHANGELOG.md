@@ -13,6 +13,8 @@
   values), the failed assertion's line and the stack trace
 * show the latest run in a Testo view in the bottom panel: a tree of the run with its counters and verdict
 * leave tests hidden in the Test Explorer out of a run
+* debug any test item with Xdebug through PHP Debug: a Debug profile with its own listening session
+  (`testo.debug.port`)
 * package the extension as a VSIX (`npm run vsix`)
 
 ### Continuous integration
