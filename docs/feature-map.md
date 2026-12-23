@@ -10,10 +10,10 @@
 
 Sources, read only, at these commits:
 
-- `P:` IDEA plugin `D:\git\testo\testo-plugin` @ `24f4fb0`. `K` = `P:src/main/kotlin/com/github/xepozz/testo/`, `PS` = `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/`, `BL` = `P:src/test/testData/baseline/` (golden outputs of the plugin's tests: the best executable spec to port).
-- `T:` Testo framework `D:\git\testo\testo` @ `87e0b160`.
-- `D:` Testo docs `D:\git\testo\docs` @ `552ddbb` (user guide `docs/guide/ide-plugin.md`, mockups `.vitepress/theme/ide/`).
-- `Z:` Zed extension `D:\git\testo\zed`.
+- `P:` IDEA plugin `github.com/j-plugins/testo-plugin` @ `24f4fb0`. `K` = `P:src/main/kotlin/com/github/xepozz/testo/`, `PS` = `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/`, `BL` = `P:src/test/testData/baseline/` (golden outputs of the plugin's tests: the best executable spec to port).
+- `T:` Testo framework `github.com/php-testo/testo` @ `87e0b160`.
+- `D:` Testo docs `github.com/php-testo/php-testo.github.io` @ `552ddbb` (user guide `docs/guide/ide-plugin.md`, mockups `.vitepress/theme/ide/`).
+- `Z:` Zed extension `github.com/zed-extensions/php`.
 
 Research helpers collected the file:line references, and a script checked in v0.3 that each file exists and is long enough.
 

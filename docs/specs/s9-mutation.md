@@ -12,13 +12,13 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `KI:` | IDEA plugin `D:\git\testo\testo-plugin` @ `24f4fb0`, `src/main/kotlin/com/github/xepozz/testo/infection/` |
+| `KI:` | IDEA plugin `github.com/j-plugins/testo-plugin` @ `24f4fb0`, `src/main/kotlin/com/github/xepozz/testo/infection/` |
 | `K:` | the same repo, `src/main/kotlin/com/github/xepozz/testo/` |
 | `PS:` | the same repo, `src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `KT:` | the same repo, `src/test/kotlin/com/github/xepozz/testo/infection/`; fixtures `src/test/testData/infection/` |
 | `B:` | the same repo, `src/main/resources/messages/TestoBundle.properties` |
-| `BI:` | Testo `D:\git\testo\testo` @ `87e0b160`, `bridge/infection/` |
-| `IV:` | Infection 0.35.12 as installed in `D:\git\testo\testo\vendor-bin\infection\vendor\infection\infection\` (not pinned by a commit) |
+| `BI:` | Testo `github.com/php-testo/testo` @ `87e0b160`, `bridge/infection/` |
+| `IV:` | Infection 0.35.12 as installed in Testo's `vendor-bin/infection` (`github.com/infection/infection` 0.35.12, not pinned by a commit) |
 | `V:` | this extension, `main` @ `5093f25` |
 | `S5:`, `S6:`, `S7:` | `docs/specs/s5-reports.md` v0.4, `s6-coverage.md` v0.3 (approved), `s7-run-history.md` v0.4 (draft, this item) |
 

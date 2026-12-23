@@ -12,7 +12,7 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `K:` | IDEA plugin `D:\git\testo\testo-plugin` @ `24f4fb0`, `src/main/kotlin/com/github/xepozz/testo/` |
+| `K:` | IDEA plugin `github.com/j-plugins/testo-plugin` @ `24f4fb0`, `src/main/kotlin/com/github/xepozz/testo/` |
 | `KT:` | the same repo, `src/test/kotlin/com/github/xepozz/testo/runs/` |
 | `B:` | the same repo, `src/main/resources/messages/TestoBundle.properties` |
 | `V:` | this extension, `main` @ `5093f25` |

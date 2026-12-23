@@ -12,11 +12,11 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `P:` | IDEA plugin repo root `D:\git\testo\testo-plugin` @ `24f4fb0` |
+| `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `24f4fb0` |
 | `K:` | `P:src/main/kotlin/com/github/xepozz/testo/` |
 | `PS:` | `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `B:` | `P:src/main/resources/messages/TestoBundle.properties` |
-| `T:` | Testo `D:\git\testo\testo` @ `87e0b160` |
+| `T:` | Testo `github.com/php-testo/testo` @ `87e0b160` |
 | `V:` | this extension, `main` @ `d8f56c9` |
 | `API:` | `@types/vscode` 1.100 `index.d.ts` |
 | `W:` | VS Code 1.122.1 `resources/app/out/vs/workbench/contrib/webview/browser/pre/index.html` |

@@ -12,14 +12,14 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `K:` | IDEA plugin `D:\git\testo\testo-plugin` @ `24f4fb0`, `src/main/kotlin/com/github/xepozz/testo/` |
+| `K:` | IDEA plugin `github.com/j-plugins/testo-plugin` @ `24f4fb0`, `src/main/kotlin/com/github/xepozz/testo/` |
 | `PS:` | the same repo, `src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `OI:`, `OIT:` | the same repo, `src/openide/kotlin/com/github/xepozz/testo/openide/` and `src/openideTest/kotlin/com/github/xepozz/testo/openide/` |
 | `PST:` | the same repo, `src/phpstormTest/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `R:` | the same repo, `src/main/resources/` |
 | `BL:` | the same repo, `src/test/testData/baseline/` |
 | `B:` | `R:messages/TestoBundle.properties` |
-| `T:` | Testo `D:\git\testo\testo` @ `87e0b160` |
+| `T:` | Testo `github.com/php-testo/testo` @ `87e0b160` |
 | `V:` | this extension, `main` @ `5093f25` |
 | `S2:` | the approved spec `docs/specs/s2-discovery-selectors.md` v0.2 |
 

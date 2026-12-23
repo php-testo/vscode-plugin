@@ -12,13 +12,13 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `P:` | IDEA plugin repo root `D:\git\testo\testo-plugin` @ `24f4fb0` |
+| `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `24f4fb0` |
 | `K:` | `P:src/main/kotlin/com/github/xepozz/testo/`; `KI:` is `K:infection/` |
 | `PS:` | `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `OT:` | `P:src/openideTest/kotlin/com/github/xepozz/testo/openide/` |
-| `T:` | Testo `D:\git\testo\testo` @ `87e0b160`; `F:` is `T:core/Output/Teamcity/Teamcity/` |
+| `T:` | Testo `github.com/php-testo/testo` @ `87e0b160`; `F:` is `T:core/Output/Teamcity/Teamcity/` |
 | `V:` | this extension, `main` @ `8583115` |
-| `X:` | PHP Debug extension `xdebug.php-debug` 1.40.1, as installed in `%USERPROFILE%\.vscode\extensions\xdebug.php-debug-1.40.1` |
+| `X:` | PHP Debug extension `xdebug.php-debug` 1.40.1, as published on the VS Code Marketplace; `X:` paths are inside that package |
 | `API:` | `@types/vscode` 1.100 `index.d.ts` |
 | `S3:` `S5:` `S6:` `S7:` `S9:` | the approved specs `docs/specs/s3-debug.md` v0.3, `s5-reports.md` v0.4, `s6-coverage.md` v0.3, `s7-run-history.md` v0.5, `s9-mutation.md` v0.3 |
 

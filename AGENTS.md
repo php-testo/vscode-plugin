@@ -43,5 +43,5 @@ npm run test:extension   # a real VS Code on test/fixtures/workspace
 - Expected values come from Testo's real output or from the PhpStorm plugin's baselines
   (`testo-plugin/src/test/testData/baseline/`). Never recompute them the way the code does.
 - Repository text (code, comments, docs, commit messages) is in English.
-- The feature map, with every IDEA feature, its VS Code counterpart and the build order, is on harnsy item #484
-  (`feature-map.md`).
+- The feature map, with every IDEA feature, its VS Code counterpart and the build order, is in
+  `docs/feature-map.md`.
