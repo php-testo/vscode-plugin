@@ -1,4 +1,5 @@
 import { parseServiceMessage, type ServiceMessage } from '../../teamcity/serviceMessage';
+import type { RunObserver } from '../../vscode/runObserver';
 import { ROOT, RunTree, type PanelNode } from './runTree';
 import { TESTO_STATUSES, toStatus, type TestoStatus } from './status';
 
@@ -30,7 +31,7 @@ const PROBLEMS: ReadonlySet<TestoStatus> = new Set(['failed', 'error', 'aborted'
  * The latest run, built from the raw lines of each Testo process. The extension host owns it and posts its
  * {@link PanelState} to the webview; it imports nothing from VS Code.
  */
-export class RunModel {
+export class RunModel implements RunObserver {
   private tree = new RunTree();
   private testCount = 0;
   private processes = 0;
@@ -71,6 +72,9 @@ export class RunModel {
       this.read(process, message);
     }
   }
+
+  /** Lines on stderr belong to the Output tab, which the model does not build yet. */
+  stderr(): void {}
 
   processFailed(_process: number, message: string): void {
     this.runErrors.push(message);
