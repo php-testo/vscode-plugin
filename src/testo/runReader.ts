@@ -38,7 +38,18 @@ export type RunEvent =
   /** A problem of the run rather than of a test, such as no tests found; reported once per identity, or per description when it has none. */
   | { readonly kind: 'problem'; readonly description: string }
   /** The Testo that runs sends no node ids (before 0.10.39): the reader ignores the rest of its output. */
-  | { readonly kind: 'tooOld'; readonly version?: string };
+  | { readonly kind: 'tooOld'; readonly version?: string }
+  /**
+   * A report Testo will write (`testoReport`, sent when the session starts): its `format` (`html`, `junit` …), the
+   * path, the name, and the path relative to Testo's working directory when it lies under it.
+   */
+  | {
+      readonly kind: 'report';
+      readonly format: string;
+      readonly path: string;
+      readonly name: string;
+      readonly relativePath?: string;
+    };
 
 type FailedEvent = Extract<RunEvent, { kind: 'failed' }>;
 type Verdict =
@@ -84,6 +95,9 @@ export class RunReader {
     const attributes = message.attributes;
     if (message.name === 'buildProblem') {
       return this.problem(attributes);
+    }
+    if (message.name === 'testoReport') {
+      return report(attributes);
     }
     const nodeId = attributes['nodeId'];
     if (nodeId === undefined) {
@@ -148,6 +162,15 @@ export class RunReader {
       }
     }
   }
+}
+
+function report(attributes: Readonly<Record<string, string>>): RunEvent[] {
+  const path = attributes['path'];
+  if (path === undefined || path === '') {
+    return [];
+  }
+  const event = { kind: 'report' as const, format: attributes['format'] ?? '', path, name: attributes['name'] ?? 'Report' };
+  return [withOptional(event, 'relativePath', nonEmpty(attributes['relativePath']))];
 }
 
 function verdictStatus(verdict: Verdict | undefined): string {
