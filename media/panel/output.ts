@@ -1,0 +1,156 @@
+import { buildCards, type Card } from '../../src/panel/model/cards';
+import { isLevelVisible, LOG_LEVELS, type LogLevel } from '../../src/panel/model/logLevel';
+import { RUN_LEVEL, type OutputChunk } from '../../src/panel/model/outputLog';
+import type { PanelState } from '../../src/panel/model/runModel';
+import { tabChunks, tabScope, type PanelTabScope } from '../../src/panel/model/tabContent';
+import { preferredTab, tabsFor, type OutputTab } from '../../src/panel/model/tabs';
+import type { ViewState } from '../../src/panel/protocol';
+import { element, spinner, statusIcon } from './dom';
+
+export interface OutputActions {
+  select(nodeId: string): void;
+  setLevel(level: LogLevel): void;
+}
+
+/** The colour group of a level label (criterion 31); the style sheet maps each to its theme variable. */
+const LEVEL_GROUPS: Readonly<Record<string, string>> = {
+  emergency: 'error',
+  alert: 'error',
+  critical: 'error',
+  error: 'error',
+  stderr: 'error',
+  warning: 'warning',
+  notice: 'notice',
+  info: 'info',
+  debug: 'debug',
+};
+
+/** The output area under the tree: the tab strip, the level picker and the open tab (criteria 23–37). */
+export class OutputView {
+  readonly element = element('div', 'output');
+  private current: string | undefined;
+  private last: { state: PanelState; view: ViewState } | undefined;
+
+  constructor(private readonly actions: OutputActions) {}
+
+  render(state: PanelState, view: ViewState): void {
+    this.last = { state, view };
+    const scope = tabScope(state, view.selected, view.filter);
+    const tabs = tabsFor(scope, state.output, view.minLevel);
+    this.current = preferredTab(tabs, this.current);
+    const tab = tabs.find((each) => each.title === this.current) ?? tabs[0];
+    const bar = element('div', 'output-bar', this.strip(tabs), this.picker(view.minLevel));
+    const content = element('div', 'output-content');
+    if (tab !== undefined) {
+      content.append(...(tab.kind === 'output' ? this.plain(state, scope, view.minLevel) : this.cards(state, tab, scope, view.minLevel)));
+    }
+    this.element.replaceChildren(bar, content);
+  }
+
+  private strip(tabs: readonly OutputTab[]): HTMLElement {
+    const strip = element('div', 'tabs');
+    strip.setAttribute('role', 'tablist');
+    for (const tab of tabs) {
+      const button = element('button', 'tab', tab.title);
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(tab.title === this.current));
+      button.addEventListener('click', () => {
+        this.current = tab.title;
+        if (this.last !== undefined) {
+          this.render(this.last.state, this.last.view);
+        }
+      });
+      strip.append(button);
+    }
+    return strip;
+  }
+
+  /** `{Level} +`: the level and every more severe one show (criterion 36). */
+  private picker(minLevel: LogLevel): HTMLElement {
+    const select = element('select', 'level-picker');
+    select.setAttribute('aria-label', 'Minimum log level');
+    for (const level of LOG_LEVELS) {
+      const option = element('option', '', `${capitalise(level)} +`);
+      option.value = level;
+      option.selected = level === minLevel;
+      select.append(option);
+    }
+    select.addEventListener('change', () => {
+      const level = LOG_LEVELS.find((each) => each === select.value);
+      if (level !== undefined) {
+        this.actions.setLevel(level);
+      }
+    });
+    return select;
+  }
+
+  /** The Output tab: plain text; under a group each test's text starts with its icon and its name as a link (29). */
+  private plain(state: PanelState, scope: PanelTabScope | undefined, minLevel: LogLevel): HTMLElement[] {
+    const chunks = visibleOf(tabChunks(state.output, { kind: 'output', title: 'Output' }, scope), scope, minLevel);
+    const aggregate = scope?.aggregate ?? true;
+    const blocks: HTMLElement[] = [];
+    let previous: string | undefined;
+    for (const chunk of chunks) {
+      if (aggregate && chunk.test !== previous && chunk.test !== RUN_LEVEL) {
+        const node = state.nodes[chunk.test];
+        blocks.push(element('div', 'output-test', node?.status === undefined ? spinner() : statusIcon(node.status), this.link(chunk.test, node?.name ?? chunk.test)));
+      }
+      previous = chunk.test;
+      blocks.push(element('pre', `output-text${chunk.level === 'stderr' ? ' stderr' : ''}`, chunk.text));
+    }
+    return blocks;
+  }
+
+  /** A channel or the All tab: cards with a sticky header (criterion 30), at most 300 (35). */
+  private cards(state: PanelState, tab: OutputTab, scope: PanelTabScope | undefined, minLevel: LogLevel): HTMLElement[] {
+    const { cards, truncated } = buildCards(tabChunks(state.output, tab, scope), { aggregate: scope?.aggregate ?? true, minLevel });
+    const shown = cards.map((card) => this.card(state, card, tab.kind === 'all'));
+    if (truncated) {
+      shown.push(element('div', 'truncated', `… further messages hidden (showing first ${String(cards.length)})`));
+    }
+    return shown;
+  }
+
+  private card(state: PanelState, card: Card, showChannel: boolean): HTMLElement {
+    const node = state.nodes[card.test];
+    const header = element('div', 'card-header', `#${String(card.number)}`);
+    if (showChannel && card.channel !== undefined) {
+      header.append(` · ${card.channel}`);
+    }
+    if (card.test !== RUN_LEVEL) {
+      header.append(' · ', this.link(card.test, node?.name ?? card.test));
+    }
+    if (node?.description !== undefined) {
+      header.append(` — ${node.description}`);
+    }
+    if (card.level !== undefined) {
+      header.append(element('span', `card-level level-${LEVEL_GROUPS[card.level.toLowerCase()] ?? 'other'}`, card.level));
+    }
+    const copy = element('button', 'card-copy', 'Copy');
+    copy.addEventListener('click', () => {
+      void navigator.clipboard.writeText(card.text);
+    });
+    header.append(copy);
+    return element('div', 'card', header, element('pre', 'card-text', card.text));
+  }
+
+  private link(nodeId: string, name: string): HTMLElement {
+    const link = element('a', 'test-link', name);
+    link.setAttribute('href', '#');
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.actions.select(nodeId);
+    });
+    return link;
+  }
+}
+
+/** The level filter and the `t` rule, as the cards apply them (criteria 34, 36, 37). */
+function visibleOf(chunks: readonly OutputChunk[], scope: PanelTabScope | undefined, minLevel: LogLevel): OutputChunk[] {
+  const aggregate = scope?.aggregate ?? true;
+  return chunks.filter((chunk) => chunk.text !== '' && isLevelVisible(chunk.level, minLevel) && !(aggregate && chunk.flags?.testOnly === true));
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

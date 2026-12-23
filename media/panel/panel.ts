@@ -1,6 +1,7 @@
 import type { HostMessage, ViewState, WebviewMessage } from '../../src/panel/protocol';
 import type { PanelState } from '../../src/panel/model/runModel';
 import { element } from './dom';
+import { OutputView } from './output';
 import { renderSummary } from './summary';
 import { TreeView } from './tree';
 
@@ -18,12 +19,27 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
     select: (nodeId) => {
       view = { ...view, selected: nodeId };
       post({ type: 'select', nodeId });
+      if (state !== undefined) {
+        output.render(state, view);
+      }
     },
     open: (nodeId) => {
       post({ type: 'open', nodeId });
     },
   });
-  container.replaceChildren(summary, element('div', 'body', tree.element));
+  const output = new OutputView({
+    select: (nodeId) => {
+      view = { ...view, selected: nodeId };
+      post({ type: 'select', nodeId });
+      render();
+    },
+    setLevel: (level) => {
+      view = { ...view, minLevel: level };
+      post({ type: 'setLevel', level });
+      render();
+    },
+  });
+  container.replaceChildren(summary, element('div', 'body', tree.element), output.element);
 
   const render = (): void => {
     if (state === undefined) {
@@ -37,6 +53,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       }),
     );
     tree.render(state, view.filter, view.selected);
+    output.render(state, view);
   };
 
   post({ type: 'ready' });
