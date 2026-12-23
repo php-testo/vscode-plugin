@@ -103,7 +103,7 @@ class DeclarationReader {
       .filter((method): method is Declaration & { found: FoundDeclaration } => method.found !== undefined)
       .filter((method) => isTestMethod(method, header))
       .map((method) => method.found);
-    if (isTestClass(header, methods.length)) {
+    if (isTestClass({ ...header, found: { name: name.text } }, methods.length)) {
       this.classes.push({ name: name.text, ...lines(node, name), fqn: this.scope.qualify(name.text), methods });
     }
   }

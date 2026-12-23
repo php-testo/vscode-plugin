@@ -1,7 +1,14 @@
 import { normalizePath, type TestLocation } from './locationHint';
 
-/** The Testo arguments every run starts with: the `run` command, no interaction, TeamCity output. */
-export const BASE_ARGUMENTS: readonly string[] = ['run', '-q', '-n', '--teamcity'];
+/** How every Testo process of a run is started, apart from what it selects. */
+export interface CommandOptions {
+  /** Options after `run`; `--teamcity` is added when missing, since the results are read from it. */
+  readonly runnerOptions: readonly string[];
+  /** The configuration file for `--config`; without it Testo reads `./testo.php`. */
+  readonly config?: string;
+}
+
+const TEAMCITY = '--teamcity';
 
 /** The Testo processes one run needs, and the targets it cannot run because they lie outside the working directory. */
 export interface Invocations {
@@ -18,9 +25,14 @@ export interface Invocations {
 export function buildInvocations(
   targets: readonly TestLocation[] | undefined,
   workingDirectory: string,
-  extraArguments: readonly string[],
+  options: CommandOptions,
 ): Invocations {
-  const base = [...BASE_ARGUMENTS, ...extraArguments];
+  const base = [
+    'run',
+    ...options.runnerOptions,
+    ...(options.runnerOptions.includes(TEAMCITY) ? [] : [TEAMCITY]),
+    ...(options.config === undefined ? [] : ['--config', options.config]),
+  ];
   if (targets === undefined) {
     return { argumentLists: [base], outside: [] };
   }

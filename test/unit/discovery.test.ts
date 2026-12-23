@@ -124,7 +124,7 @@ class A
     ]);
   });
 
-  it('ignores attributes of another framework with the same short name', () => {
+  it('ignores test attributes of another framework with the same short name', () => {
     const source = `<?php
 use PHPUnit\\Framework\\Attributes\\Test;
 
@@ -134,7 +134,7 @@ class FooTest extends TestCase
     public function phpunit(): void {}
 }
 `;
-    expect(names(source)).toEqual([]);
+    expect(names(source)).toEqual(['\\FooTest']);
   });
 
   it('reads several attributes in one group and on separate lines', () => {
