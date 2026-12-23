@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
@@ -102,7 +102,18 @@ function runProcess(
   token: vscode.CancellationToken,
 ): Promise<void> {
   session.output(`> ${[settings.php, ...phpArguments].join(' ')}`);
-  const child = spawn(settings.php, phpArguments, { cwd });
+  const cannotStart = (error: unknown): void => {
+    const reason = error instanceof Error ? error.message : String(error);
+    session.output(`Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`);
+  };
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
+    child = spawn(settings.php, phpArguments, { cwd });
+  } catch (error) {
+    cannotStart(error);
+    return Promise.resolve();
+  }
   const cancel = token.onCancellationRequested(() => child.kill());
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
     session.readLine(line);
@@ -111,9 +122,7 @@ function runProcess(
     session.output(line);
   });
   return new Promise((resolve) => {
-    child.on('error', (error) => {
-      session.output(`Could not start ${settings.php}: ${error.message}. Set testo.php to the PHP interpreter.`);
-    });
+    child.on('error', cannotStart);
     child.on('close', (code) => {
       cancel.dispose();
       session.output(`Testo exited with code ${String(code)}.`);

@@ -1,7 +1,7 @@
 {
   "name": "testo-vscode",
   "displayName": "Testo PHP",
-  "description": "Run and debug Testo PHP tests from the VS Code Test Explorer.",
+  "description": "Run Testo PHP tests from the VS Code Test Explorer.",
   "version": "0.0.1",
   "publisher": "xepozz",
   "license": "BSD-3-Clause",
@@ -160,6 +160,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "minimatch": "^10.2.6",
     "mocha": "^12.0.3",
     "tree-sitter-php": "^0.24.2",
     "typescript": "~6.0.3",

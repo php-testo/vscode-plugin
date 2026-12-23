@@ -1,5 +1,7 @@
+import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
+import { inScope } from '../discovery/fileScope';
 import { findTests, type FoundDeclaration } from '../discovery/findTests';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { readSettings } from './settings';
@@ -67,19 +69,24 @@ export class TestTree implements vscode.Disposable {
     return items;
   }
 
+  /** Rebuilds the tree from the files in scope; a file that left the scope or the disk leaves the tree. */
   async discoverAll(): Promise<void> {
     const folders = vscode.workspace.workspaceFolders ?? [];
-    await Promise.all(folders.map((folder) => this.discoverFolder(folder)));
-  }
-
-  private async discoverFolder(folder: vscode.WorkspaceFolder): Promise<void> {
-    const settings = readSettings(folder.uri);
-    const include = new vscode.RelativePattern(folder, settings.include);
-    const files = await vscode.workspace.findFiles(include, settings.exclude);
+    const files = (await Promise.all(folders.map((folder) => filesOf(folder)))).flat();
+    const kept = new Set(files.map((uri) => testId({ path: normalizePath(uri.fsPath) })));
+    const stale: string[] = [];
+    this.controller.items.forEach((item) => {
+      if (!kept.has(item.id)) {
+        stale.push(item.id);
+      }
+    });
+    for (const id of stale) {
+      this.controller.items.delete(id);
+    }
     await Promise.all(files.map((uri) => this.updateFromDisk(uri)));
   }
 
-  /** Keeps the tree in step with saved files and with documents being edited. */
+  /** Keeps the tree in step with saved files, documents being edited and the scope settings. */
   watch(): void {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*.php');
     watcher.onDidCreate((uri) => void this.updateFromDisk(uri), undefined, this.disposables);
@@ -93,8 +100,23 @@ export class TestTree implements vscode.Disposable {
     );
     vscode.workspace.onDidChangeTextDocument(
       (event) => {
-        if (event.document.languageId === 'php' && event.document.uri.scheme === 'file') {
-          this.update(event.document.uri, event.document.getText());
+        const { uri } = event.document;
+        if (event.document.languageId !== 'php' || uri.scheme !== 'file') {
+          return;
+        }
+        if (isInScope(uri)) {
+          this.update(uri, event.document.getText());
+        } else {
+          this.remove(uri);
+        }
+      },
+      undefined,
+      this.disposables,
+    );
+    vscode.workspace.onDidChangeConfiguration(
+      (event) => {
+        if (event.affectsConfiguration('testo.include') || event.affectsConfiguration('testo.exclude')) {
+          void this.discoverAll();
         }
       },
       undefined,
@@ -104,7 +126,8 @@ export class TestTree implements vscode.Disposable {
   }
 
   private async updateFromDisk(uri: vscode.Uri): Promise<void> {
-    if (isExcluded(uri)) {
+    if (!isInScope(uri)) {
+      this.remove(uri);
       return;
     }
     try {
@@ -158,6 +181,13 @@ export class TestTree implements vscode.Disposable {
   }
 }
 
-function isExcluded(uri: vscode.Uri): boolean {
-  return /[\\/](vendor|node_modules|\.git)[\\/]/.test(uri.fsPath);
+async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {
+  const settings = readSettings(folder.uri);
+  return vscode.workspace.findFiles(new vscode.RelativePattern(folder, settings.include), settings.exclude);
+}
+
+/** Whether `testo.include` and `testo.exclude` of the file's workspace folder let it in; outside every folder, no. */
+function isInScope(uri: vscode.Uri): boolean {
+  const folder = vscode.workspace.getWorkspaceFolder(uri);
+  return folder !== undefined && inScope(relative(folder.uri.fsPath, uri.fsPath), readSettings(folder.uri));
 }
