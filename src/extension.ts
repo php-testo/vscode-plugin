@@ -1,8 +1,11 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { Parser } from 'web-tree-sitter';
+import { errorLine } from './discovery/discoveryLog';
 import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
+import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { TestRunner } from './vscode/testRunner';
 import { TestTree } from './vscode/testTree';
 
@@ -18,16 +21,26 @@ export interface TestoExtensionApi {
   panelState(): PanelState;
   /** Hands [message] to the panel as if its webview had posted it. */
   panelMessage(message: unknown): void;
+  /** The latest info and error lines of the «Testo» output channel. */
+  discoveryLog(): readonly string[];
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
+  const log = new DiscoveryChannel();
+  context.subscriptions.push(log);
   const distDirectory = path.join(context.extensionPath, 'dist');
-  const parser = await loadPhpParser({
-    runtimeDirectory: distDirectory,
-    grammar: path.join(distDirectory, 'tree-sitter-php.wasm'),
-  });
+  let parser: Parser;
+  try {
+    parser = await loadPhpParser({
+      runtimeDirectory: distDirectory,
+      grammar: path.join(distDirectory, 'tree-sitter-php.wasm'),
+    });
+  } catch (error) {
+    log.error(errorLine('Cannot load the PHP parser, so no test is discovered', error));
+    throw error;
+  }
   const controller = vscode.tests.createTestController('testo', 'Testo');
-  const tree = new TestTree(controller, parser);
+  const tree = new TestTree(controller, parser, log);
   const panel = new PanelView(context.extensionUri, tree);
   const runner = new TestRunner(controller, tree, panel.session);
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
@@ -54,6 +67,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     run: (request) => runRequest(runner, request),
     panelState: () => panel.session.state(),
     panelMessage: (message) => { panel.receive(message); },
+    discoveryLog: () => log.lines(),
   };
 }
 

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
+import { configLines, errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
 import { inScope } from '../discovery/fileScope';
 import { findTests, type FoundChild, type FoundTest } from '../discovery/findTests';
 import { configFileOf, readTestoConfig, rulesForFile, type TestoSuites } from '../discovery/testoConfig';
@@ -28,6 +29,7 @@ export class TestTree implements vscode.Disposable {
   constructor(
     private readonly controller: vscode.TestController,
     private readonly parser: Parser,
+    private readonly log: DiscoveryLog,
   ) {}
 
   /** The location an item stands for; undefined for an item this tree did not make. */
@@ -102,7 +104,16 @@ export class TestTree implements vscode.Disposable {
   async discoverAll(): Promise<void> {
     this.configs.clear();
     const folders = vscode.workspace.workspaceFolders ?? [];
-    const files = (await Promise.all(folders.map((folder) => filesOf(folder)))).flat();
+    const files = (
+      await Promise.all(
+        folders.map(async (folder) => {
+          this.configOf(folder);
+          const found = await filesOf(folder);
+          this.log.info(scanLine(normalizePath(folder.uri.fsPath), found.length));
+          return found;
+        }),
+      )
+    ).flat();
     const kept = new Set(files.map((uri) => testId({ path: normalizePath(uri.fsPath) })));
     const stale: vscode.TestItem[] = [];
     this.controller.items.forEach((item) => {
@@ -192,6 +203,10 @@ export class TestTree implements vscode.Disposable {
     });
     const config = readTestoConfig({ runDirectory: paths.cwd, configFile, readFile, parser: this.parser });
     this.configs.set(folder.uri.fsPath, config);
+    const reading = { folder: normalizePath(folder.uri.fsPath), runDirectory: normalizePath(paths.cwd), configFile, config };
+    for (const line of configLines(reading)) {
+      this.log.info(line);
+    }
     return config;
   }
 
@@ -202,19 +217,24 @@ export class TestTree implements vscode.Disposable {
     }
     try {
       const bytes = await vscode.workspace.fs.readFile(uri);
-      this.update(uri, new TextDecoder().decode(bytes));
-    } catch {
+      this.update(uri, new TextDecoder().decode(bytes), 'info');
+    } catch (error) {
+      this.log.error(errorLine(`Cannot read ${normalizePath(uri.fsPath)}`, error));
       this.remove(uri);
     }
   }
 
-  /** Rebuilds the items of one file from its text; a file with no tests leaves the tree. */
-  update(uri: vscode.Uri, source: string): void {
+  /**
+   * Rebuilds the items of one file from its text; a file with no tests leaves the tree. A file read from disk is
+   * logged at [level] info, an edit at trace, so typing does not flood the log.
+   */
+  update(uri: vscode.Uri, source: string, level: 'info' | 'trace' = 'trace'): void {
     const path = normalizePath(uri.fsPath);
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     const rules = folder === undefined ? undefined : rulesForFile(path, this.configOf(folder));
     // A file outside every suite location is never scanned by Testo (spec S2, assumption 6).
     const found = rules === undefined ? { classes: [], functions: [] } : findTests(source, this.parser, rules);
+    this.log[level](fileLine(path, rules === undefined ? undefined : found));
     if (found.classes.length === 0 && found.functions.length === 0 && !this.filesFromOutput.has(path)) {
       this.remove(uri);
       return;
@@ -290,6 +310,9 @@ export class TestTree implements vscode.Disposable {
     }
   }
 }
+
+/** Where the tree writes what discovery read and found: the Testo output channel. */
+export type DiscoveryLog = Pick<vscode.LogOutputChannel, 'info' | 'trace' | 'error'>;
 
 function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | undefined {
   if (item.id === id) {

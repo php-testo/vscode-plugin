@@ -39,8 +39,13 @@ VS Code allows.
   - `#[TestRectorFixtures]` classes, with `RectorTestingPlugin`.
 
   Only files under the suite locations of the Testo config file are searched. Under a test the view shows one child
-  per kind, its providers, and the data sets when the provider's body fixes them. Lifecycle hooks and abstract classes
+  per kind when a test has more than one, its providers, and the data sets when the provider's body fixes them. Lifecycle hooks and abstract classes
   are left out. Attribute names are resolved through `use` imports. The list follows edits as you type.
+- **Discovery log.** When a test is missing from the Testing view, open **View › Output** and pick **Testo**. It
+  shows, per workspace folder, the run directory, the config file read (or none), the suite locations, how many PHP
+  files were scanned, the tests found in each file or why a file has none, and every error: a config file that cannot
+  be read statically, a file that cannot be read, a PHP parser that does not load. Edits as you type are logged at
+  the Trace level.
 - **Run.** Run everything, a file, a class, a method, a function or one data set from the Testing view, from the run icons
   in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder).
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
