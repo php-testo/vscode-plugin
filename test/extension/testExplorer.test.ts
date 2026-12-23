@@ -14,14 +14,17 @@ interface Reported {
   readonly messages: Map<string, vscode.TestMessage>;
   /** Everything the runs wrote to their output. */
   readonly output: string[];
+  /** How many runs the extension created and how many of them ended. */
+  readonly runs: { created: number; ended: number };
 }
 
 /** Records the outcomes the extension reports, by wrapping the runs its controller creates. */
 function recordRuns(controller: vscode.TestController): Reported {
-  const reported: Reported = { started: [], outcomes: new Map(), messages: new Map(), output: [] };
+  const reported: Reported = { started: [], outcomes: new Map(), messages: new Map(), output: [], runs: { created: 0, ended: 0 } };
   const createTestRun = controller.createTestRun.bind(controller);
   controller.createTestRun = (request, name, persist) => {
     const run = createTestRun(request, name, persist);
+    reported.runs.created++;
     const record = (outcome: string) => (item: vscode.TestItem, message?: vscode.TestMessage | readonly vscode.TestMessage[]) => {
       reported.outcomes.set(item.label, outcome);
       const first = Array.isArray(message) ? (message[0] as vscode.TestMessage | undefined) : (message as vscode.TestMessage | undefined);
@@ -39,6 +42,8 @@ function recordRuns(controller: vscode.TestController): Reported {
           const item = args[0] as vscode.TestItem;
           if (property === 'appendOutput') {
             reported.output.push(String(args[0]));
+          } else if (property === 'end') {
+            reported.runs.ended++;
           } else if (property === 'started') {
             reported.started.push(item.label);
           } else if (property === 'passed' || property === 'skipped') {
@@ -106,15 +111,21 @@ describe('Testo in the Test Explorer', () => {
     await vscode.commands.executeCommand('workbench.view.extension.testo');
   });
 
-  it('runs everything and maps each result to its item', async () => {
+  it('runs everything and maps each result to its item', async function () {
+    this.timeout(180000);
     const reported = recordRuns(api.controller);
-    await vscode.commands.executeCommand('testing.runAll');
+    await runAllFromTestExplorer(reported);
     const expected = ['adds', 'failsOnPurpose', 'skipped', 'standaloneFunction', 'Dataset #0 [0]', 'Dataset #1 [1]'];
     await waitFor(
       () => reported.outcomes.size >= expected.length,
       () => {
         const missing = expected.filter((label) => !reported.outcomes.has(label));
-        return `all results: ${String(reported.outcomes.size)} of ${String(expected.length)} arrived, missing ${missing.join(', ')}`;
+        return [
+          `all results: ${String(reported.outcomes.size)} of ${String(expected.length)} arrived, missing ${missing.join(', ')}`,
+          `runs created ${String(reported.runs.created)}, ended ${String(reported.runs.ended)}`,
+          `started: ${reported.started.join(', ')}`,
+          `run output (last 2000 characters): ${reported.output.join('').slice(-2000)}`,
+        ].join('\n');
       },
     );
 
@@ -246,11 +257,34 @@ async function editDocument(change: (edit: vscode.WorkspaceEdit) => void): Promi
 }
 
 async function waitFor(condition: () => boolean, what: () => string, timeoutMs = 60000): Promise<void> {
+  if (!(await holdsWithin(condition, timeoutMs))) {
+    throw new Error(`timed out waiting for ${what()}`);
+  }
+}
+
+async function holdsWithin(condition: () => boolean, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what()}`);
+      return false;
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
+  return true;
+}
+
+/**
+ * Runs `testing.runAll` until it starts a run of the extension. The workbench learns the test tree from the extension
+ * host asynchronously; under load it can still hold no tests and then runs nothing (#495). A run that starts and loses
+ * results still fails the caller's wait.
+ */
+async function runAllFromTestExplorer(reported: Reported, attempts = 6): Promise<void> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    await vscode.commands.executeCommand('testing.runAll');
+    if (await holdsWithin(() => reported.runs.created > 0, 10000)) {
+      return;
+    }
+    console.log(`testing.runAll attempt ${String(attempt + 1)} started no run; trying again`);
+  }
+  throw new Error(`testing.runAll started no run of the extension in ${String(attempts)} attempts`);
 }
