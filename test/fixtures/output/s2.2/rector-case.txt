@@ -1,0 +1,23 @@
+[1mTesto[0m[2m v0.10.63[0m
+##teamcity[blockOpened name='Environment']
+[36;1mPHP:[0m 8.4.23 NTS (cli, memory: 2G)
+  [36;1mXDebug:[0m 3.4.0[2m (develop)[0m
+  [36;1mOPcache:[0m [2moff[0m
+##teamcity[blockClosed name='Environment']
+##teamcity[testCount count='1']
+##teamcity[testSuiteStarted name='Rector' testSuite='Rector' nodeId='1' parentNodeId='0']
+##teamcity[testSuiteStarted name='NoopRector |[rector-fixture|]' locationHint='php_qn:///w/rector/NoopRector.php::\Fixture\Rector\NoopRector' testSuite='Rector' testType='rector-fixture' nodeId='2' parentNodeId='1']
+##teamcity[testSuiteStarted name='fixture' locationHint='php_qn:///w/rector/NoopRector.php::\Fixture\Rector\NoopRector::fixture' testSuite='Rector' testType='rector-fixture' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testStarted name='Dataset #0 |[first.php.inc|]' locationHint='php_qn:///w/rector/NoopRector.php::\Fixture\Rector\NoopRector::fixture:0:0' testSuite='Rector' testType='rector-fixture' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #0 |[first.php.inc|]' out='# Input:|n<?php|n|n$a = 1;|n' channel='rector-fixture.php' level='debug' time='1798051121.6135' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #0 |[first.php.inc|]' out='# Expected:|n<?php|n|n$a = 1;|n' channel='rector-fixture.php' level='debug' time='1798051121.6137' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #0 |[first.php.inc|]' out='Assertion history:|n  ✓ Successful assertion that `"<?php|n|n$a = 1;|n"` is the same. → Fixture "first.php.inc" was not converted as expected' channel='assert-history' level='info' time='1798051121.7018' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testFinished name='Dataset #0 |[first.php.inc|]' duration='88' assertions='1' status='passed' nodeId='4' parentNodeId='3' flowId='3']
+##teamcity[testStarted name='Dataset #1 |[second.php.inc|]' locationHint='php_qn:///w/rector/NoopRector.php::\Fixture\Rector\NoopRector::fixture:0:1' testSuite='Rector' testType='rector-fixture' nodeId='5' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #1 |[second.php.inc|]' out='# Input:|n<?php|n|n$b = 2;|n' channel='rector-fixture.php' level='debug' time='1798051121.7035' nodeId='5' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #1 |[second.php.inc|]' out='# Expected:|n<?php|n|n$b = 2;|n' channel='rector-fixture.php' level='debug' time='1798051121.7035' nodeId='5' parentNodeId='3' flowId='3']
+##teamcity[testStdOut name='Dataset #1 |[second.php.inc|]' out='Assertion history:|n  ✓ Successful assertion that `"<?php|n|n$b = 2;|n"` is the same. → Fixture "second.php.inc" was not converted as expected' channel='assert-history' level='info' time='1798051121.7103' nodeId='5' parentNodeId='3' flowId='3']
+##teamcity[testFinished name='Dataset #1 |[second.php.inc|]' duration='7' assertions='1' status='passed' nodeId='5' parentNodeId='3' flowId='3']
+##teamcity[testSuiteFinished name='fixture' status='passed' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testSuiteFinished name='NoopRector |[rector-fixture|]' status='passed' nodeId='2' parentNodeId='1']
+##teamcity[testSuiteFinished name='Rector' status='passed' nodeId='1' parentNodeId='0']

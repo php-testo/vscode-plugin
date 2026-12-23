@@ -33,9 +33,12 @@ export interface Argument {
   readonly value: Node;
 }
 
-/** The arguments of an attribute or a call, in order. */
+/** The arguments of an attribute, a call or a `new`, in order. */
 export function argumentsOf(node: Node): Argument[] {
-  const list = node.childForFieldName('parameters') ?? node.childForFieldName('arguments');
+  const list =
+    node.childForFieldName('parameters') ??
+    node.childForFieldName('arguments') ??
+    node.namedChildren.find((child) => child.type === 'arguments');
   return (list?.namedChildren ?? [])
     .filter((child) => child.type === 'argument')
     .flatMap((argument) => {
