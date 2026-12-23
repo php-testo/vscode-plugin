@@ -37,6 +37,8 @@ export class OutputView {
   private current: string | undefined;
   private last: { state: PanelState; view: ViewState } | undefined;
   private readonly unfolded = new Set<string>();
+  /** The selection and the tab on screen: another pair opens at the top. */
+  private place: string | undefined;
   private readonly text: TextActions;
 
   constructor(private readonly actions: OutputActions) {
@@ -66,6 +68,11 @@ export class OutputView {
     patchChildren(this.bar, [this.strip(state, tabs, scope), this.picker(view.minLevel)]);
     const blocks = tab === undefined ? [] : tab.kind === 'output' ? this.plain(state, scope, view.minLevel) : this.cards(state, tab, scope, view.minLevel);
     patchChildren(this.content, blocks);
+    const place = JSON.stringify([view.selected, this.current]);
+    if (place !== this.place) {
+      this.place = place;
+      this.content.scrollTop = 0;
+    }
   }
 
   private rerender(): void {
