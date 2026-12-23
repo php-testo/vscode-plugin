@@ -17,5 +17,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test/unit", "vitest.config.mts"]
+  "include": ["src", "test/unit", "vitest.config.mts"],
+  "exclude": ["test/unit/panel/dom"]
 }

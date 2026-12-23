@@ -8,8 +8,11 @@ const watch = process.argv.includes('--watch');
 mkdirSync('dist', { recursive: true });
 copyFileSync('node_modules/web-tree-sitter/web-tree-sitter.wasm', 'dist/web-tree-sitter.wasm');
 copyFileSync('node_modules/tree-sitter-php/tree-sitter-php.wasm', 'dist/tree-sitter-php.wasm');
+// The Testo panel's webview shows codicons from the font that ships with them.
+copyFileSync('node_modules/@vscode/codicons/dist/codicon.css', 'dist/codicon.css');
+copyFileSync('node_modules/@vscode/codicons/dist/codicon.ttf', 'dist/codicon.ttf');
 
-const context = await esbuild.context({
+const extension = await esbuild.context({
   entryPoints: ['src/extension.ts'],
   bundle: true,
   format: 'cjs',
@@ -25,9 +28,24 @@ const context = await esbuild.context({
   logLevel: 'info',
 });
 
-if (watch) {
-  await context.watch();
-} else {
-  await context.rebuild();
-  await context.dispose();
+// The Testo panel's webview script runs in the browser.
+const panel = await esbuild.context({
+  entryPoints: ['media/panel/main.ts'],
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2022',
+  outfile: 'dist/panel.js',
+  sourcemap: !production,
+  minify: production,
+  logLevel: 'info',
+});
+
+for (const context of [extension, panel]) {
+  if (watch) {
+    await context.watch();
+  } else {
+    await context.rebuild();
+    await context.dispose();
+  }
 }

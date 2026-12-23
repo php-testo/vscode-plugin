@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { loadPhpParser } from './discovery/phpParser';
+import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import { TestRunner } from './vscode/testRunner';
 import { TestTree } from './vscode/testTree';
 
@@ -22,7 +23,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   });
   const controller = vscode.tests.createTestController('testo', 'Testo');
   const tree = new TestTree(controller, parser);
-  const runner = new TestRunner(controller, tree);
+  const panel = new PanelView(context.extensionUri, tree);
+  const runner = new TestRunner(controller, tree, panel.session);
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   controller.refreshHandler = () => tree.discoverAll();
   tree.watch();
@@ -35,6 +37,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
       runPaths(runner, tree, selected ?? (clicked === undefined ? [] : [clicked])),
     ),
     vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
+    vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
+    vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
+    vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
   );
   const discovered = tree.discoverAll();
   return { controller, tree, discovered, run: (request) => runRequest(runner, request) };

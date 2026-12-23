@@ -25,8 +25,11 @@ npm run test:extension   # a real VS Code on test/fixtures/workspace
 | `src/teamcity/` | TeamCity service message parsing | no |
 | `src/testo/` | the Testo contract: `php_qn` locations, command line, working directory, reading a run's output | no |
 | `src/vscode/` | the Test Explorer tree, the runner and the settings | yes |
+| `src/panel/model/` | the Testo panel's run model: tree, statuses, counters, verdict, timings | no |
+| `src/panel/` | the panel's session, message protocol and page; `panelView.ts` is its webview view | only `panelView.ts` |
+| `media/panel/` | the panel's webview: script (bundled to `dist/panel.js`), style sheet, status SVGs | no (runs in the webview) |
 | `src/extension.ts` | activation | yes |
-| `test/unit/` | vitest tests of the modules that do not import `vscode` | |
+| `test/unit/` | vitest tests of the modules that do not import `vscode`; `test/unit/panel/dom/` runs the webview in happy-dom | |
 | `test/extension/` | mocha tests that run inside VS Code | |
 | `test/fixtures/workspace/` | a Testo project used by the extension tests | |
 | `resources/icons/` | SVGs copied from the PhpStorm plugin | |

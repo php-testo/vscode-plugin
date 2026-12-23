@@ -1,6 +1,11 @@
 **
 !dist/extension.js
+!dist/panel.js
+!dist/codicon.css
+!dist/codicon.ttf
 !dist/*.wasm
+!media/panel/panel.css
+!media/panel/icons/**
 !resources/**
 !package.json
 !README.md

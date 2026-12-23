@@ -38,6 +38,13 @@
           "title": "Testo",
           "icon": "resources/icons/testo/activity.svg"
         }
+      ],
+      "panel": [
+        {
+          "id": "testo-panel",
+          "title": "Testo",
+          "icon": "resources/icons/testo/activity.svg"
+        }
       ]
     },
     "views": {
@@ -45,6 +52,13 @@
         {
           "id": "testo.actions",
           "name": "Testo"
+        }
+      ],
+      "testo-panel": [
+        {
+          "id": "testo.panel",
+          "name": "Testo",
+          "type": "webview"
         }
       ]
     },
@@ -66,9 +80,33 @@
         "title": "Run Testo Tests",
         "category": "Testo",
         "icon": "$(run)"
+      },
+      {
+        "command": "testo.panel.expandAll",
+        "title": "Expand Selected or All",
+        "category": "Testo",
+        "icon": "$(expand-all)"
+      },
+      {
+        "command": "testo.panel.collapseAll",
+        "title": "Collapse Selected or All",
+        "category": "Testo",
+        "icon": "$(collapse-all)"
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "testo.panel.expandAll",
+          "when": "view == testo.panel",
+          "group": "navigation@1"
+        },
+        {
+          "command": "testo.panel.collapseAll",
+          "when": "view == testo.panel",
+          "group": "navigation@2"
+        }
+      ],
       "explorer/context": [
         {
           "command": "testo.runPath",
@@ -79,6 +117,14 @@
       "commandPalette": [
         {
           "command": "testo.runPath",
+          "when": "false"
+        },
+        {
+          "command": "testo.panel.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "testo.panel.collapseAll",
           "when": "false"
         }
       ]
@@ -143,7 +189,7 @@
     "watch": "node esbuild.mjs --watch",
     "package": "node esbuild.mjs --production",
     "vsix": "vsce package --no-dependencies --no-rewrite-relative-links --allow-missing-repository --out testo-vscode.vsix",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p media/panel && tsc --noEmit -p test/unit/panel/dom",
     "lint": "eslint .",
     "test": "vitest run",
     "test:extension": "npm run build && tsc -p test/extension && vscode-test",
@@ -154,12 +200,14 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.8",
     "@types/vscode": "~1.100.0",
+    "@vscode/codicons": "^0.0.46-24",
     "@vscode/test-cli": "^0.0.16",
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "happy-dom": "^21.0.4",
     "minimatch": "^10.2.6",
     "mocha": "^12.0.3",
     "tree-sitter-php": "^0.24.2",

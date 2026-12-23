@@ -51,14 +51,22 @@ export class RunModel implements RunObserver {
   /** The sum of the `assertions` attributes; undefined while none arrived. */
   private assertions: number | undefined;
 
+  private started = 0;
+
   /** [now] reads the clock in milliseconds; tests pass their own. */
   constructor(private readonly now: () => number = Date.now) {}
+
+  /** How many `testStarted` messages this run has read. */
+  get testsStarted(): number {
+    return this.started;
+  }
 
   /** Starts a new run over [folders], dropping the previous one. */
   runStarted(folders: readonly string[]): void {
     this.tree = new RunTree();
     this.timings = new RunTimings();
     this.assertions = undefined;
+    this.started = 0;
     this.testCount = 0;
     this.processes = 0;
     this.runErrors = [];
@@ -152,6 +160,7 @@ export class RunModel implements RunObserver {
           ...optional('locationHint', attributes['locationHint']),
         });
         if (message.name === 'testStarted') {
+          this.started++;
           this.timings.noteTestStarted(this.now());
         }
         return;
