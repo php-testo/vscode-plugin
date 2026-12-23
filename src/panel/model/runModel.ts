@@ -2,6 +2,7 @@ import { parseServiceMessage, type ServiceMessage } from '../../teamcity/service
 import type { RunObserver } from '../../vscode/runObserver';
 import { ROOT, RunTree, type PanelNode } from './runTree';
 import { TESTO_STATUSES, toStatus, type TestoStatus } from './status';
+import { formatElapsed, RunTimings, timeTooltip, totalTooltip, type TooltipLine } from './timings';
 
 export type { PanelNode } from './runTree';
 
@@ -23,6 +24,10 @@ export interface PanelState {
   readonly runErrors: readonly string[];
   /** Undefined while the run goes on. */
   readonly verdict?: Verdict;
+  /** The time cell and its tooltip (criteria 12, 13). */
+  readonly time: { readonly text: string; readonly tooltip: readonly TooltipLine[] };
+  /** The total's tooltip (criterion 14). */
+  readonly totalTooltip: string;
 }
 
 const PROBLEMS: ReadonlySet<TestoStatus> = new Set(['failed', 'error', 'aborted']);
@@ -42,10 +47,18 @@ export class RunModel implements RunObserver {
   /** The node each process's top-level suites hang under: the root, or its folder's group. */
   private tops: string[] = [];
   private groupFolders = false;
+  private timings = new RunTimings();
+  /** The sum of the `assertions` attributes; undefined while none arrived. */
+  private assertions: number | undefined;
+
+  /** [now] reads the clock in milliseconds; tests pass their own. */
+  constructor(private readonly now: () => number = Date.now) {}
 
   /** Starts a new run over [folders], dropping the previous one. */
   runStarted(folders: readonly string[]): void {
     this.tree = new RunTree();
+    this.timings = new RunTimings();
+    this.assertions = undefined;
     this.testCount = 0;
     this.processes = 0;
     this.runErrors = [];
@@ -63,6 +76,7 @@ export class RunModel implements RunObserver {
   processStarted(process: number, folder: string): void {
     this.processes++;
     this.tops[process] = this.groupFolders ? folderId(folder) : ROOT;
+    this.timings.noteStart(this.now());
   }
 
   /** A line Testo process [process] wrote to stdout. */
@@ -96,17 +110,22 @@ export class RunModel implements RunObserver {
       this.tree.settleUnfinished('cancelled');
     }
     this.ended = { stopped };
+    this.timings.noteEnd(this.now());
   }
 
   state(): PanelState {
     const verdict = this.verdict();
+    const progress = this.progress();
+    const spans = this.timings.snapshot(this.now());
     return {
       root: { children: [...this.tree.rootIds()] },
       nodes: this.tree.snapshot(),
       counters: this.counters(),
-      progress: this.progress(),
+      progress,
       runErrors: [...this.runErrors],
       ...(verdict === undefined ? {} : { verdict }),
+      time: { text: formatElapsed(spans.totalMs), tooltip: timeTooltip(spans) },
+      totalTooltip: totalTooltip(progress.finished, progress.total, this.assertions),
     };
   }
 
@@ -132,11 +151,26 @@ export class RunModel implements RunObserver {
           ...optional('description', attributes['metainfo']),
           ...optional('locationHint', attributes['locationHint']),
         });
+        if (message.name === 'testStarted') {
+          this.timings.noteTestStarted(this.now());
+        }
         return;
       case 'testFinished':
-      case 'testSuiteFinished':
-        this.tree.finish(id, toStatus(attributes['status']), toNumber(attributes['duration']));
+        this.finishTest(id, attributes);
         return;
+      case 'testSuiteFinished':
+        this.tree.finish(id, toStatus(attributes['status']), undefined);
+        return;
+    }
+  }
+
+  private finishTest(id: string, attributes: Readonly<Record<string, string>>): void {
+    const duration = toNumber(attributes['duration']);
+    this.tree.finish(id, toStatus(attributes['status']), duration);
+    this.timings.noteTestFinished(id, duration, this.now());
+    const assertions = toNumber(attributes['assertions']);
+    if (assertions !== undefined) {
+      this.assertions = (this.assertions ?? 0) + assertions;
     }
   }
 

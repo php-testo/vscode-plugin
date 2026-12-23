@@ -238,3 +238,48 @@ describe('worstStatus', () => {
     expect(worstStatus([])).toBeUndefined();
   });
 });
+
+describe('RunModel time and assertions', () => {
+  /** A clock that reads [times] one call at a time. */
+  function clock(...times: number[]): () => number {
+    return () => times.shift() ?? 0;
+  }
+
+  it('shows the run time and its phases from the run, test and process marks', () => {
+    // Clock reads: processStarted, testStarted, testFinished, runEnded, state.
+    const model = new RunModel(clock(1_000, 1_400, 1_800, 2_600, 9_000));
+    model.runStarted(['C:/project']);
+    model.processStarted(0, 'C:/project');
+    model.stdout(0, "##teamcity[testStarted name='a' nodeId='1' parentNodeId='0']");
+    model.stdout(0, "##teamcity[testFinished name='a' duration='300' status='passed' nodeId='1']");
+    model.processExited(0, 0);
+    model.runEnded(false);
+
+    expect(model.state().time).toEqual({
+      text: '1.60 sec',
+      tooltip: [
+        { label: 'Total', value: '1.60 sec', bold: true },
+        { label: 'Startup', value: '0.40 sec', bold: false },
+        { label: 'Tests', value: '0.40 sec', bold: false },
+        // 300 ms summed in a 400 ms window: a factor of 0.75, under 1 / 1.05.
+        { label: 'Tests, summed', value: '0.30 sec', bold: false },
+        { label: 'Post-processing', value: '0.80 sec', bold: false },
+      ],
+    });
+  });
+
+  it('sums the assertions into the total tooltip', () => {
+    // fail.txt: assertions 1 on adds, standaloneFunction and both data sets.
+    expect(runOf('fail.txt').state().totalTooltip).toBe('6 of 6 tests finished, 4 assertions. Click to show the whole tree');
+  });
+
+  it('leaves the assertions out of the total tooltip when none arrived', () => {
+    const lines = [
+      "##teamcity[testStarted name='a' nodeId='1' parentNodeId='0']",
+      "##teamcity[testFinished name='a' duration='3' status='passed' nodeId='1']",
+      "##teamcity[testStarted name='b' nodeId='2' parentNodeId='0']",
+    ];
+
+    expect(run({ lines, exitCode: 0 }).state().totalTooltip).toBe('1 of 2 tests finished. Click to show the whole tree');
+  });
+});
