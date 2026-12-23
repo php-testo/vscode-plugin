@@ -152,6 +152,27 @@ describe('RunModel run lifecycle', () => {
       { status: 'cancelled', count: 1 },
     ]);
   });
+
+  it('leaves no group of a stopped run running: an open group takes its worst child status', () => {
+    // Stopped in failsOnPurpose: Unit and CalculatorTest never get testSuiteFinished; adds passed.
+    const state = run({ lines: stoppedLines(), stopped: true, exitCode: null }).state();
+    const statusOf = (name: string): string | undefined => Object.values(state.nodes).find((node) => node.name === name)?.status;
+
+    expect(statusOf('CalculatorTest [test]')).toBe('cancelled');
+    expect(statusOf('Unit')).toBe('cancelled');
+    expect(Object.values(state.nodes).filter((node) => node.status === undefined)).toEqual([]);
+  });
+
+  it('marks a group of a stopped run that started no test yet cancelled', () => {
+    const lines = fixture('fail.txt');
+    const cut = lines.findIndex((line) => line.includes("testSuiteStarted name='CalculatorTest"));
+    const state = run({ lines: lines.slice(0, cut + 1), stopped: true, exitCode: null }).state();
+
+    expect(Object.values(state.nodes).map((node) => [node.name, node.status])).toEqual([
+      ['Unit', 'cancelled'],
+      ['CalculatorTest [test]', 'cancelled'],
+    ]);
+  });
 });
 
 describe('RunModel nodes', () => {
