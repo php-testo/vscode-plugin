@@ -34,6 +34,42 @@ class FakeSession implements DebugSessionHandle {
   }
 }
 
+/** A cancel like VS Code's: a listener added after the cancel is told on the next macrotask (`shortcutEvent`). */
+class VsCodeLikeCancel {
+  private cancelled = false;
+  private listeners: (() => void)[] = [];
+
+  readonly token: StopToken = {
+    isCancellationRequested: false,
+    onCancellationRequested: (listener) => {
+      if (this.cancelled) {
+        const handle = setTimeout(listener, 0);
+        return {
+          dispose: () => {
+            clearTimeout(handle);
+          },
+        };
+      }
+      this.listeners.push(listener);
+      return {
+        dispose: () => {
+          this.listeners = this.listeners.filter((other) => other !== listener);
+        },
+      };
+    },
+  };
+
+  stop(): void {
+    this.cancelled = true;
+    (this.token as { isCancellationRequested: boolean }).isCancellationRequested = true;
+    const listeners = this.listeners;
+    this.listeners = [];
+    for (const listener of listeners) {
+      listener();
+    }
+  }
+}
+
 /** One fake Testo process: it runs until the test lets it exit, or until it is killed. */
 interface FakeProcess {
   killed: boolean;
@@ -44,7 +80,7 @@ interface FakeProcess {
 class FakeHost implements DebugRunHost {
   readonly log: string[] = [];
   readonly processes: FakeProcess[] = [];
-  readonly cancelSource = new StopSource();
+  readonly cancelSource = new VsCodeLikeCancel();
   readonly cancel: StopToken = this.cancelSource.token;
   marked: string | undefined;
   /** Called when a process starts, so a test can act while it runs. */

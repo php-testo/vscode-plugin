@@ -84,6 +84,11 @@ export async function runDebug(host: DebugRunHost): Promise<DebugRunEnd> {
   if (session === undefined) {
     return 'sessionFailed';
   }
+  // VS Code tells a cancel listener added after the cancel only on the next macrotask: too late to keep a process out.
+  if (cancelledDuring(host)) {
+    await session.stop().catch(() => undefined);
+    return 'cancelled';
+  }
   const stop = new StopSource();
   let end: 'cancelled' | 'sessionStopped' | undefined;
   let over = false;
@@ -106,6 +111,11 @@ export async function runDebug(host: DebugRunHost): Promise<DebugRunEnd> {
     host.markStopped(STOPPED_BY_SESSION);
   }
   return end ?? 'finished';
+}
+
+/** Whether the user cancelled while an await was pending; a function, so the compiler keeps the property unnarrowed. */
+function cancelledDuring(host: DebugRunHost): boolean {
+  return host.cancel.isCancellationRequested;
 }
 
 /** The tests of a run that started and have no outcome yet. */
