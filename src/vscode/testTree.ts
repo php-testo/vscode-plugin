@@ -4,6 +4,7 @@ import type { Parser } from 'web-tree-sitter';
 import { inScope } from '../discovery/fileScope';
 import { findTests, type FoundDeclaration } from '../discovery/findTests';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
+import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
 import { readSettings } from './settings';
 
 /** Files that cannot hold a Testo test are not parsed: every attribute and convention name contains one of these. */
@@ -16,6 +17,10 @@ const MAY_HOLD_TESTS = /test|bench/i;
 export class TestTree implements vscode.Disposable {
   private readonly locations = new WeakMap<vscode.TestItem, TestLocation>();
   private readonly disposables: vscode.Disposable[] = [];
+  /** Per file path, the items made from results, in the order they were made. */
+  private readonly created = new Map<string, CreatedItem[]>();
+  /** The file items made for a result in a file with no test the tree found. */
+  private readonly filesFromOutput = new Set<string>();
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -27,32 +32,39 @@ export class TestTree implements vscode.Disposable {
     return this.locations.get(item);
   }
 
-  /** The item of a reported location, or of its nearest enclosing declaration. */
-  findItem(location: TestLocation): vscode.TestItem | undefined {
-    const file = this.controller.items.get(testId({ path: location.path }));
-    if (file === undefined || location.symbol === undefined) {
-      return file;
-    }
-    const symbol = file.children.get(testId({ path: location.path, symbol: location.symbol }));
-    if (symbol === undefined || location.member === undefined) {
-      return symbol;
-    }
-    return symbol.children.get(testId({ path: location.path, symbol: location.symbol, member: location.member }));
+  /** The item with [id], anywhere under the file item its id starts with. */
+  itemById(id: string): vscode.TestItem | undefined {
+    const file = this.roots().find((root) => id === root.id || id.startsWith(`${root.id}::`));
+    return file === undefined ? undefined : findDescendant(file, id);
   }
 
-  /** A child for one data set under [parent], made on first report: data sets are only known once they run. */
-  dataSetItem(parent: vscode.TestItem, location: TestLocation, label: string): vscode.TestItem {
-    const id = testId(location);
-    const existing = parent.children.get(id);
+  /** The file item of [path], made if missing for a result in a file the tree does not list. */
+  fileItem(path: string): vscode.TestItem {
+    const existing = this.controller.items.get(testId({ path }));
     if (existing !== undefined) {
       return existing;
     }
-    const item = this.controller.createTestItem(id, label, parent.uri);
+    const uri = vscode.Uri.file(path);
+    const file = this.item({ path }, vscode.workspace.asRelativePath(uri, false), uri);
+    this.filesFromOutput.add(path);
+    this.controller.items.add(file);
+    return file;
+  }
+
+  /** Adds an item made from a result; it stays when its file is read again, as long as its parent does. */
+  addCreated(created: CreatedItem): vscode.TestItem | undefined {
+    const { path } = created.location;
+    const parent = created.parentId === testId({ path }) ? this.fileItem(path) : this.itemById(created.parentId);
+    if (parent === undefined) {
+      return undefined;
+    }
+    const item = this.controller.createTestItem(created.id, created.label, parent.uri);
     if (parent.range !== undefined) {
       item.range = parent.range;
     }
-    this.locations.set(item, location);
+    this.locations.set(item, created.location);
     parent.children.add(item);
+    this.created.set(path, [...(this.created.get(path) ?? []).filter((other) => other.id !== created.id), created]);
     return item;
   }
 
@@ -65,13 +77,11 @@ export class TestTree implements vscode.Disposable {
     return items;
   }
 
-  /** The children a run can select one by one; a data set runs only with its test. */
-  selectableChildren(item: vscode.TestItem): vscode.TestItem[] {
+  /** The children of [item]; each runs on its own, data sets included. */
+  childrenOf(item: vscode.TestItem): vscode.TestItem[] {
     const children: vscode.TestItem[] = [];
     item.children.forEach((child) => {
-      if (this.locations.get(child)?.coordinates === undefined) {
-        children.push(child);
-      }
+      children.push(child);
     });
     return children;
   }
@@ -90,14 +100,17 @@ export class TestTree implements vscode.Disposable {
     const folders = vscode.workspace.workspaceFolders ?? [];
     const files = (await Promise.all(folders.map((folder) => filesOf(folder)))).flat();
     const kept = new Set(files.map((uri) => testId({ path: normalizePath(uri.fsPath) })));
-    const stale: string[] = [];
+    const stale: vscode.TestItem[] = [];
     this.controller.items.forEach((item) => {
       if (!kept.has(item.id)) {
-        stale.push(item.id);
+        stale.push(item);
       }
     });
-    for (const id of stale) {
-      this.controller.items.delete(id);
+    for (const item of stale) {
+      const path = this.locations.get(item)?.path;
+      if (path !== undefined) {
+        this.remove(vscode.Uri.file(path));
+      }
     }
     await Promise.all(files.map((uri) => this.updateFromDisk(uri)));
   }
@@ -158,7 +171,7 @@ export class TestTree implements vscode.Disposable {
   update(uri: vscode.Uri, source: string): void {
     const path = normalizePath(uri.fsPath);
     const found = MAY_HOLD_TESTS.test(source) ? findTests(source, this.parser) : { classes: [], functions: [] };
-    if (found.classes.length === 0 && found.functions.length === 0) {
+    if (found.classes.length === 0 && found.functions.length === 0 && !this.filesFromOutput.has(path)) {
       this.remove(uri);
       return;
     }
@@ -175,10 +188,26 @@ export class TestTree implements vscode.Disposable {
       ...found.functions.map((fn) => this.item({ path, symbol: fn.fqn }, fn.name, uri, fn)),
     ]);
     this.controller.items.add(file);
+    this.restoreCreated(path);
+  }
+
+  /** Puts back the items made from results under the parents the new reading still has. */
+  private restoreCreated(path: string): void {
+    const created = this.created.get(path) ?? [];
+    this.created.delete(path);
+    const exists = (id: string): boolean => this.itemById(id) !== undefined;
+    for (const item of retainedCreated(created, exists)) {
+      if (!exists(item.id)) {
+        this.addCreated(item);
+      }
+    }
   }
 
   private remove(uri: vscode.Uri): void {
-    this.controller.items.delete(testId({ path: normalizePath(uri.fsPath) }));
+    const path = normalizePath(uri.fsPath);
+    this.created.delete(path);
+    this.filesFromOutput.delete(path);
+    this.controller.items.delete(testId({ path }));
   }
 
   private item(location: TestLocation, label: string, uri: vscode.Uri, declaration?: FoundDeclaration): vscode.TestItem {
@@ -195,6 +224,17 @@ export class TestTree implements vscode.Disposable {
       disposable.dispose();
     }
   }
+}
+
+function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | undefined {
+  if (item.id === id) {
+    return item;
+  }
+  let found: vscode.TestItem | undefined;
+  item.children.forEach((child) => {
+    found ??= findDescendant(child, id);
+  });
+  return found;
 }
 
 async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {

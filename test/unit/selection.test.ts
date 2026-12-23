@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectTests } from '../../src/testo/selection';
+import { selectTests, withoutCovered } from '../../src/testo/selection';
 
 interface Node {
   readonly id: string;
@@ -43,5 +43,31 @@ describe('selectTests', () => {
     const adds = calculator.children[0];
     expect(adds).toBeDefined();
     expect(ids([calculator], adds === undefined ? [] : [adds])).toEqual(['failsOnPurpose', 'skipped']);
+  });
+});
+
+// S2 criterion 17: an item whose ancestor is also selected runs with that ancestor, not on its own.
+describe('withoutCovered', () => {
+  const parents = new Map<Node, Node>();
+  const link = (parent: Node): void => {
+    for (const child of parent.children) {
+      parents.set(child, parent);
+      link(child);
+    }
+  };
+  roots.forEach(link);
+  const [adds, failsOnPurpose] = calculator.children;
+
+  it('drops an item whose ancestor is selected and keeps unrelated items', () => {
+    const items = [adds, calculatorFile, failsOnPurpose, functionsFile.children[0]].filter((item) => item !== undefined);
+    expect(withoutCovered(items, (item) => parents.get(item)).map((item) => item.id)).toEqual([
+      'tests/CalculatorTest.php',
+      'standaloneFunction',
+    ]);
+  });
+
+  it('keeps siblings', () => {
+    const items = [adds, failsOnPurpose].filter((item) => item !== undefined);
+    expect(withoutCovered(items, (item) => parents.get(item)).map((item) => item.id)).toEqual(['adds', 'failsOnPurpose']);
   });
 });

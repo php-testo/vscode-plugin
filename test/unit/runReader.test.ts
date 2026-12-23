@@ -47,6 +47,21 @@ describe('RunReader', () => {
     ]);
   });
 
+  // S2 criterion 13: the result lands on the item of its kind; a suite of the run states no type.
+  it('reports the test type of each started node', () => {
+    const started = events.filter((event) => event.kind === 'started');
+    expect(started.map((event) => [event.name, event.testType])).toEqual([
+      ['Unit', undefined],
+      ['CalculatorTest [test]', 'test'],
+      ['adds', 'test'],
+      ['failsOnPurpose', 'test'],
+      ['skipped', 'test'],
+      ['math.php [inline]', 'inline'],
+      ['sum', 'inline'],
+      ['Dataset #0 [0]', 'inline'],
+    ]);
+  });
+
   it('reports the outcome of each test once, when it finishes', () => {
     const outcomes = events.filter((event) => event.kind !== 'started' && event.kind !== 'output');
     expect(outcomes).toEqual([

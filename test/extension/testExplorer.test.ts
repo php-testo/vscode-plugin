@@ -93,7 +93,7 @@ describe('Testo in the Test Explorer', () => {
   });
 
   it('shows the test files, classes, methods and functions of the workspace', () => {
-    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/functions.php']);
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
     const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
     assert.deepEqual(labels(calculator.children), ['adds', 'failsOnPurpose', 'skipped']);
     const adds = child(calculator.children, 'adds');
@@ -243,14 +243,14 @@ describe('Testo in the Test Explorer', () => {
     await testo.update('exclude', '{**/vendor/**,tests/functions.php}', vscode.ConfigurationTarget.Global);
     try {
       await vscode.commands.executeCommand('testo.refresh');
-      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php'], 'Refresh drops it');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php'], 'Refresh drops it');
 
       await vscode.workspace.openTextDocument(functions);
       await editDocument((edit) => {
         edit.insert(functions, new vscode.Position(0, 0), '\n');
       });
       await new Promise((resolve) => setTimeout(resolve, 500));
-      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php'], 'an edit does not add it');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php'], 'an edit does not add it');
       await editDocument((edit) => {
         edit.delete(functions, new vscode.Range(0, 0, 1, 0));
       });
@@ -258,7 +258,7 @@ describe('Testo in the Test Explorer', () => {
       await testo.update('exclude', undefined, vscode.ConfigurationTarget.Global);
     }
     await vscode.commands.executeCommand('testo.refresh');
-    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/functions.php']);
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
   });
 });
 

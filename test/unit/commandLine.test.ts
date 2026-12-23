@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildInvocations, filterOf, SELECTOR_BUDGET, type CommandOptions } from '../../src/testo/commandLine';
+import { buildInvocations, filterOf, SELECTOR_BUDGET, testTypeOf, type CommandOptions } from '../../src/testo/commandLine';
 
 // testo-plugin testData/baseline/command-run.txt: `run -q -n --teamcity` with the default runner options.
 const OPTIONS: CommandOptions = { runnerOptions: ['-q', '-n', '--teamcity'] };
@@ -71,6 +71,71 @@ describe('buildInvocations', () => {
     expect(filters.sort()).toEqual(methods.map((method) => filterOf(method)).sort());
   });
 
+  // S2 criterion 17: Testo keeps one data pointer per method, so a second filter on it would replace the first.
+  it('runs two data sets of one method in two processes', () => {
+    const result = buildInvocations(
+      [
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'median', coordinates: '0:0', kind: 'test' },
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'median', coordinates: '0:1', kind: 'test' },
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'adds' },
+      ],
+      '/p',
+      OPTIONS,
+    );
+    expect(result.argumentLists).toEqual([
+      [...BASE, '--type', 'test', '--path', 'tests/CalcTest.php', '--filter', 'App\\CalcTest::median:0:0'],
+      [...BASE, '--type', 'test', '--path', 'tests/CalcTest.php', '--filter', 'App\\CalcTest::median:0:1'],
+      [...BASE, '--path', 'tests/CalcTest.php', '--filter', 'App\\CalcTest::adds'],
+    ]);
+  });
+
+  // S2 criterion 17: data sets of different methods share one process.
+  it('runs data sets of different methods and functions together', () => {
+    const result = buildInvocations(
+      [
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'median', coordinates: '0:1', kind: 'test' },
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'median', coordinates: '1' },
+        { path: '/p/tests/functions.php', symbol: '\\App\\medianOf', coordinates: '0:0', kind: 'test' },
+      ],
+      '/p',
+      OPTIONS,
+    );
+    expect(result.argumentLists).toEqual([
+      [
+        ...BASE,
+        '--type',
+        'test',
+        '--path',
+        'tests/CalcTest.php',
+        '--path',
+        'tests/functions.php',
+        '--filter',
+        'App\\CalcTest::median:0:1',
+        '--filter',
+        'App\\medianOf:0:0',
+      ],
+      [...BASE, '--type', 'test', '--path', 'tests/CalcTest.php', '--filter', 'App\\CalcTest::median:1'],
+    ]);
+  });
+
+  // S2 criteria 17, 18: a class filter selects every case whatever its type; its bench child selects only the bench.
+  it('runs a class with no type and its bench child with --type bench', () => {
+    const result = buildInvocations(
+      [
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest' },
+        { path: '/p/tests/CaseTest.php', symbol: '\\App\\CaseTest', member: 'benchIt', kind: 'bench' },
+        { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'inlineSum', coordinates: '0:0', kind: 'inline' },
+      ],
+      '/p',
+      OPTIONS,
+    );
+    expect(result.argumentLists).toEqual([
+      [...BASE, '--path', 'tests/CalcTest.php', '--filter', 'App\\CalcTest'],
+      [...BASE, '--type', 'bench', '--path', 'tests/CaseTest.php', '--filter', 'App\\CaseTest::benchIt'],
+      [...BASE, '--type', 'inline', '--path', 'tests/CalcTest.php', '--filter', 'App\\CalcTest::inlineSum:0:0'],
+    ]);
+  });
+
   it('passes the configuration file', () => {
     expect(buildInvocations(undefined, '/p', { ...OPTIONS, config: '/p/conf/testo.php' }).argumentLists).toEqual([
       [...BASE, '--config', '/p/conf/testo.php'],
@@ -98,9 +163,31 @@ describe('buildInvocations', () => {
   });
 });
 
+// S2 criterion 18: the type comes from the item's kind alone.
+describe('testTypeOf', () => {
+  it('takes the kind, test for a provider child, none for the rest', () => {
+    expect(testTypeOf({ path: '/p/a.php', symbol: '\\A', member: 'm', coordinates: '0:1', kind: 'test' })).toBe('test');
+    expect(testTypeOf({ path: '/p/a.php', symbol: '\\A', member: 'm', coordinates: '1' })).toBe('test');
+    expect(testTypeOf({ path: '/p/a.php', symbol: '\\A', member: 'm', kind: 'inline' })).toBe('inline');
+    expect(testTypeOf({ path: '/p/a.php', symbol: '\\A', member: 'm', coordinates: '0:0', kind: 'bench' })).toBe('bench');
+    expect(testTypeOf({ path: '/p/a.php', symbol: '\\A', member: 'm' })).toBeUndefined();
+    expect(testTypeOf({ path: '/p/a.php', symbol: '\\A' })).toBeUndefined();
+    expect(testTypeOf({ path: '/p/a.php' })).toBeUndefined();
+  });
+});
+
 describe('filterOf', () => {
   it('drops the leading backslash and joins the method', () => {
     expect(filterOf({ path: '/p/a.php', symbol: '\\Ns\\A', member: 'm' })).toBe('Ns\\A::m');
     expect(filterOf({ path: '/p/a.php' })).toBeUndefined();
+  });
+
+  // S2 criterion 17: the hint tail with its coordinates, only the @kind dropped (IDEA run-contexts.txt: median:0, median:0:1).
+  it('keeps the coordinates and drops the kind', () => {
+    expect(filterOf({ path: '/p/a.php', symbol: '\\App\\CalcTest', member: 'median', coordinates: '0' })).toBe('App\\CalcTest::median:0');
+    expect(filterOf({ path: '/p/a.php', symbol: '\\App\\CalcTest', member: 'median', coordinates: '0:1', kind: 'test' })).toBe(
+      'App\\CalcTest::median:0:1',
+    );
+    expect(filterOf({ path: '/p/f.php', symbol: '\\App\\medianOf', coordinates: '0:0' })).toBe('App\\medianOf:0:0');
   });
 });

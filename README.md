@@ -16,17 +16,18 @@ VS Code allows.
   - classes named `*Test` or `*TestBase`, and `#[TestRectorFixtures]` cases.
 
   Attribute names are resolved through `use` imports. The list follows edits as you type.
-- **Run.** Run everything, a file, a class, a method or a function from the Testing view, from the run icons in the
-  editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder).
+- **Run.** Run everything, a file, a class, a method, a function or one data set from the Testing view, from the run icons
+  in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder).
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
 - **Hidden tests.** Tests hidden in the Testing view stay out of a run. Testo has no option to leave a test out, so
-  such a run selects the listed tests that remain: a test the list does not show does not run then. A hidden data set
-  still runs with its test.
+  such a run selects the listed tests that remain: a test the list does not show does not run then. Data sets of one
+  method run in separate processes, since Testo keeps one data set selector per method.
 - **Results.**
   - Each test shows passed, failed, errored or skipped. The table below maps the Testo statuses.
   - A failure shows Testo's message, a diff when Testo sends expected and actual values, the line of the failed
     assertion, and the stack trace.
-  - Data sets appear under their test as they run.
+  - Data sets appear under their test as they run, one item per test type; a result with no item gets one under its
+    parent.
   - Test output goes to the test's output.
 - **Cancel.** Stopping a run stops Testo.
 

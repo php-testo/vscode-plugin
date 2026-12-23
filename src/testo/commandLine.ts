@@ -44,7 +44,7 @@ export function buildInvocations(
   }
   const outside: string[] = [];
   const whole: Selector[] = [];
-  const filtered: Selector[] = [];
+  const filtered = new Map<string | undefined, Selector[][]>();
   for (const target of targets) {
     const path = relativePath(target.path, workingDirectory);
     if (path === undefined) {
@@ -55,15 +55,52 @@ export function buildInvocations(
     if (filter === undefined) {
       whole.push({ path });
     } else {
-      filtered.push({ path, filter });
+      const type = testTypeOf(target);
+      const groups = filtered.get(type) ?? [];
+      addSharingNoTest(groups, { path, filter, test: testKey(target) });
+      filtered.set(type, groups);
     }
   }
   // The working directory as a target already covers every other whole target.
   const wholeGroups = whole.some((selector) => selector.path === '') ? [{ path: '' }] : whole;
-  const argumentLists = [wholeGroups, filtered]
-    .flatMap((selectors) => withinBudget(selectors))
-    .map((selectors) => [...base, ...selectorArguments(selectors)]);
+  const processes: { type?: string; selectors: Selector[] }[] = withinBudget(wholeGroups).map((selectors) => ({ selectors }));
+  for (const [type, groups] of filtered) {
+    for (const selectors of groups.flatMap((group) => withinBudget(group))) {
+      processes.push(type === undefined ? { selectors } : { type, selectors });
+    }
+  }
+  const argumentLists = processes.map(({ type, selectors }) => [
+    ...base,
+    ...(type === undefined ? [] : ['--type', type]),
+    ...selectorArguments(selectors),
+  ]);
   return { argumentLists, outside };
+}
+
+/**
+ * Puts [selector] into the first group that holds no other selector of its test, else into a new group: Testo keeps
+ * one data pointer per method, so a second filter on one method in the same process would replace the first.
+ */
+function addSharingNoTest(groups: Selector[][], selector: Selector): void {
+  const group = groups.find((candidate) => candidate.every((other) => other.test !== selector.test));
+  if (group === undefined) {
+    groups.push([selector]);
+  } else {
+    group.push(selector);
+  }
+}
+
+/** The method or function a target belongs to, whatever data set or kind of it the target is. */
+function testKey(target: TestLocation): string {
+  return `${target.symbol ?? ''}::${target.member ?? ''}`;
+}
+
+/**
+ * The `--type` an item runs with, from its kind alone: its own kind, `test` for a data child that has none (a
+ * provider), and none for a method, function, class or file, which selects every type.
+ */
+export function testTypeOf(target: TestLocation): string | undefined {
+  return target.kind ?? (target.coordinates === undefined ? undefined : 'test');
 }
 
 /** [selectors] in groups whose arguments stay within {@link SELECTOR_BUDGET}; one group per process. */
@@ -88,6 +125,8 @@ function withinBudget(selectors: readonly Selector[]): Selector[][] {
 interface Selector {
   readonly path: string;
   readonly filter?: string;
+  /** The method or function the filter selects in, for {@link addSharingNoTest}. */
+  readonly test?: string;
 }
 
 function selectorArguments(selectors: readonly Selector[]): string[] {
@@ -98,13 +137,17 @@ function selectorArguments(selectors: readonly Selector[]): string[] {
   return [...pathArguments, ...filters.flatMap((filter) => ['--filter', filter])];
 }
 
-/** The `--filter` value that selects one class, method or function; undefined for a whole file. */
+/**
+ * The `--filter` value that selects one class, method, function or data set: the hint tail with its coordinates;
+ * undefined for a whole file.
+ */
 export function filterOf(target: TestLocation): string | undefined {
   if (target.symbol === undefined) {
     return undefined;
   }
   const symbol = target.symbol.replace(/^\\/, '');
-  return target.member === undefined ? symbol : `${symbol}::${target.member}`;
+  const name = target.member === undefined ? symbol : `${symbol}::${target.member}`;
+  return target.coordinates === undefined ? name : `${name}:${target.coordinates}`;
 }
 
 /** [path] relative to [directory] with forward slashes, '' for the directory itself, undefined outside it. */

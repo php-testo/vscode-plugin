@@ -61,4 +61,12 @@ describe('testId', () => {
   it('separates the data set coordinates', () => {
     expect(testId({ path: '/p/t.php', symbol: '\\T', member: 'm', coordinates: '1:0' })).toBe('/p/t.php::\\T::m:1:0');
   });
+
+  // S2 assumption 1 and criterion 13: a child made from an attribute, or an item made from a result, ends in @<testType>.
+  it('ends with the kind when the location has one', () => {
+    expect(testId({ path: '/p/t.php', symbol: '\\T', member: 'm', coordinates: '0:1', kind: 'test' })).toBe(
+      '/p/t.php::\\T::m:0:1@test',
+    );
+    expect(testId({ path: '/p/t.php', symbol: '\\T', member: 'm', kind: 'bench' })).toBe('/p/t.php::\\T::m@bench');
+  });
 });

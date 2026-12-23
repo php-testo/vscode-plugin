@@ -11,6 +11,8 @@ export type RunEvent =
       /** A suite groups tests (a suite, a file, a class, a method with data sets); it gets no outcome of its own. */
       readonly isSuite: boolean;
       readonly location?: TestLocation;
+      /** Testo's `testType` (`test`, `inline`, `bench` …); a suite of the run has none. */
+      readonly testType?: string;
       /** The PHPDoc summary of the test (`metainfo`). */
       readonly summary?: string;
     }
@@ -155,7 +157,12 @@ function started(nodeId: string, attributes: Readonly<Record<string, string>>, i
   const event = { kind: 'started' as const, nodeId, name: attributes['name'] ?? '', isSuite };
   const withParent = withOptional(event, 'parentNodeId', attributes['parentNodeId']);
   const withLocation = withOptional(withParent, 'location', locationOf(attributes['locationHint']));
-  return withOptional(withLocation, 'summary', attributes['metainfo']);
+  const withType = withOptional(withLocation, 'testType', nonEmpty(attributes['testType']));
+  return withOptional(withType, 'summary', attributes['metainfo']);
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === '' ? undefined : value;
 }
 
 function failure(nodeId: string, attributes: Readonly<Record<string, string>>): Omit<FailedEvent, 'duration' | 'status'> {
