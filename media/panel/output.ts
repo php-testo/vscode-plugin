@@ -96,7 +96,7 @@ export class OutputView {
         blocks.push(element('div', 'output-test', node?.status === undefined ? spinner() : statusIcon(node.status), this.link(chunk.test, node?.name ?? chunk.test)));
       }
       previous = chunk.test;
-      blocks.push(element('pre', `output-text${chunk.level === 'stderr' ? ' stderr' : ''}`, chunk.text));
+      blocks.push(element('pre', `output-text${chunk.level === 'stderr' ? ' stderr' : ''}`, withoutAnsi(chunk.text)));
     }
     return blocks;
   }
@@ -153,4 +153,10 @@ function visibleOf(chunks: readonly OutputChunk[], scope: PanelTabScope | undefi
 
 function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The text without ANSI colour codes; showing the colours is S4.3's (criterion 41). */
+function withoutAnsi(text: string): string {
+  // eslint-disable-next-line no-control-regex -- the escape character is what an ANSI code starts with.
+  return text.replace(/\u001b\[[0-9;]*m/g, '');
 }

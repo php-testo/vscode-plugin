@@ -221,7 +221,7 @@ describe('RunModel run lifecycle', () => {
 
 describe('RunModel output', () => {
   // fail.txt: 5 testStdOut on channel assert-history, 1 testFailed, 2 testStdErr of suites, in this order.
-  const output = (): PanelState['output'] => runOf('fail.txt').state().output;
+  const output = (): PanelState['output'] => runOf('fail.txt').state().output.filter((chunk) => chunk.test !== '');
 
   it('keeps every output message in arrival order, each under its node', () => {
     expect(output().map((chunk) => chunk.test)).toEqual(['0:3', '0:4', '0:4', '0:2', '0:7', '0:1', '0:11', '0:12']);
@@ -263,6 +263,23 @@ describe('RunModel output', () => {
   function runLevel(lines: readonly string[]): PanelState['output'] {
     return run({ lines }).state().output.filter((chunk) => chunk.test === '');
   }
+
+  it('puts the process lines that are no service messages into Output, stderr ones as stderr (criterion 28)', () => {
+    const model = new RunModel();
+    model.runStarted(['C:/project']);
+    model.processStarted(0, 'C:/project');
+    // fail.txt starts with Testo's banner: its version line, a blockOpened service message, then the PHP line.
+    for (const line of fixture('fail.txt').slice(0, 3)) {
+      model.stdout(0, line);
+    }
+    model.stderr(0, 'PHP Warning:  Undefined variable $x');
+
+    expect(model.state().output).toEqual([
+      { test: '', text: '\u001b[1mTesto\u001b[0m\u001b[2m v0.10.63\u001b[0m\n', output: true },
+      { test: '', text: '\u001b[36;1mPHP:\u001b[0m 8.4.23 NTS (cli, memory: 2G)\n', output: true },
+      { test: '', text: 'PHP Warning:  Undefined variable $x\n', level: 'stderr', output: true },
+    ]);
+  });
 
   it('puts a standalone message into Output, an ERROR one as stderr (criterion 28)', () => {
     // Testo's Formatter::message: text and status NORMAL or ERROR, no nodeId.
