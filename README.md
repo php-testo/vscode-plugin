@@ -77,6 +77,36 @@ TESTO_PHP=/path/to/php npm run test:extension
 
 To try the extension by hand, open this folder in VS Code and start **Run Extension** (F5) with a Testo project.
 
+## Packaging
+
+```bash
+npm run vsix                                   # production bundle, then testo-vscode.vsix
+code --install-extension testo-vscode.vsix     # install it into VS Code
+```
+
+The package holds the esbuild bundle, its two WASM files, the icons, this README and the licence. It carries no
+`node_modules`, since the bundle already contains every runtime dependency.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request:
+
+1. `check`, on Ubuntu and Windows: `npm ci --ignore-scripts`, lint, typecheck, unit tests, `composer install` in the
+   fixture project, and the extension tests (under `xvfb-run` on Linux).
+2. `package`, on Ubuntu, after both checks pass: `npm run vsix`, uploaded as the `testo-vscode-<commit>` artifact.
+
+The same run on your machine, in this order:
+
+```bash
+npm ci --ignore-scripts
+npm run lint
+npm run typecheck
+npm test
+composer install --working-dir=test/fixtures/workspace
+npm run test:extension
+npm run vsix
+```
+
 ## Licence
 
 BSD 3-Clause, as the Testo plugin for PhpStorm. See [LICENSE](LICENSE).
