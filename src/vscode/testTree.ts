@@ -56,17 +56,33 @@ export class TestTree implements vscode.Disposable {
     return item;
   }
 
+  /** The file items of the whole tree. */
+  roots(): vscode.TestItem[] {
+    const items: vscode.TestItem[] = [];
+    this.controller.items.forEach((item) => {
+      items.push(item);
+    });
+    return items;
+  }
+
+  /** The children a run can select one by one; a data set runs only with its test. */
+  selectableChildren(item: vscode.TestItem): vscode.TestItem[] {
+    const children: vscode.TestItem[] = [];
+    item.children.forEach((child) => {
+      if (this.locations.get(child)?.coordinates === undefined) {
+        children.push(child);
+      }
+    });
+    return children;
+  }
+
   /** The file items in [uri], a file or a directory. */
   itemsUnder(uri: vscode.Uri): vscode.TestItem[] {
     const root = normalizePath(uri.fsPath).replace(/\/$/, '');
-    const items: vscode.TestItem[] = [];
-    this.controller.items.forEach((item) => {
+    return this.roots().filter((item) => {
       const path = this.locations.get(item)?.path;
-      if (path !== undefined && (path === root || path.startsWith(`${root}/`))) {
-        items.push(item);
-      }
+      return path !== undefined && (path === root || path.startsWith(`${root}/`));
     });
-    return items;
   }
 
   /** Rebuilds the tree from the files in scope; a file that left the scope or the disk leaves the tree. */

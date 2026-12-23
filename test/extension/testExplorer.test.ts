@@ -153,6 +153,18 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual([...reported.outcomes.entries()], [['adds', 'passed']]);
   });
 
+  it('runs everything but the tests hidden in the Test Explorer', async () => {
+    const reported = recordRuns(api.controller);
+    const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
+    await api.run(new vscode.TestRunRequest(undefined, [child(calculator.children, 'skipped')]));
+    assert.ok(!reported.started.includes('skipped'), 'the hidden test does not start');
+    assert.equal(reported.outcomes.get('skipped'), undefined, 'the hidden test gets no result');
+    assert.equal(reported.outcomes.get('adds'), 'passed');
+    assert.equal(reported.outcomes.get('failsOnPurpose'), 'failed');
+    assert.equal(reported.outcomes.get('standaloneFunction'), 'passed');
+    assert.equal(reported.outcomes.get('Dataset #0 [0]'), 'passed', 'the other files still run whole');
+  });
+
   it('tells an observer about the run, its processes and their raw output', async () => {
     const calls: string[] = [];
     const stdout: string[] = [];

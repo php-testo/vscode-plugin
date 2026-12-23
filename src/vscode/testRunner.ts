@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
 import { normalizePath, type TestLocation } from '../testo/locationHint';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
+import { selectTests } from '../testo/selection';
 import { workingDirectory } from '../testo/workingDirectory';
 import { silentObserver, type RunObserver } from './runObserver';
 import { readSettings, type TestoSettings } from './settings';
@@ -43,13 +44,16 @@ export class TestRunner {
   /** The requested locations of each workspace folder; undefined locations run the whole folder. */
   private targetsByFolder(request: vscode.TestRunRequest): Map<vscode.WorkspaceFolder, TestLocation[] | undefined> {
     const byFolder = new Map<vscode.WorkspaceFolder, TestLocation[] | undefined>();
-    if (request.include === undefined) {
+    const excluded = new Set(request.exclude ?? []);
+    if (request.include === undefined && excluded.size === 0) {
       for (const folder of vscode.workspace.workspaceFolders ?? []) {
         byFolder.set(folder, undefined);
       }
       return byFolder;
     }
-    for (const item of request.include) {
+    const requested = request.include ?? this.tree.roots();
+    const items = excluded.size === 0 ? requested : selectTests(requested, excluded, (item) => this.tree.selectableChildren(item));
+    for (const item of items) {
       const location = this.tree.locationOf(item);
       const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
       if (location === undefined || folder === undefined) {
