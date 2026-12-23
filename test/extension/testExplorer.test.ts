@@ -102,6 +102,11 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(labels(child(api.controller.items, 'src/math.php').children), ['sum']);
   });
 
+  it('offers a Debug profile next to the Run profile', () => {
+    assert.equal(api.debugProfile.kind, vscode.TestRunProfileKind.Debug);
+    assert.equal(api.debugProfile.label, 'Debug');
+  });
+
   it('puts a Testo view container with the Testo icon on the activity bar', async () => {
     const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
     assert.ok(extension);

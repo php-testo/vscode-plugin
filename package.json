@@ -182,6 +182,14 @@
           "scope": "resource",
           "markdownDescription": "Options passed after `run`. `--teamcity` is always added, since the results are read from it."
         },
+        "testo.debug.port": {
+          "type": "integer",
+          "default": 9003,
+          "minimum": 1,
+          "maximum": 65535,
+          "scope": "window",
+          "markdownDescription": "The port a debug run listens on for Xdebug. Set another port when a debug listener of your own already uses this one."
+        },
         "testo.include": {
           "type": "string",
           "default": "**/*.php",

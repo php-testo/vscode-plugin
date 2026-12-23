@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { toLogLevel, type LogLevel } from '../panel/model/logLevel';
+import { debugPort } from '../testo/debugLaunch';
 
 /** The `testo.*` settings of one workspace folder, checked once where they are read. */
 export interface TestoSettings {
@@ -55,4 +56,9 @@ export function storeMinLogLevel(level: LogLevel): Thenable<void> {
 /** Whether a configuration change touches `testo.console.minLogLevel`. */
 export function affectsMinLogLevel(event: vscode.ConfigurationChangeEvent): boolean {
   return event.affectsConfiguration(`testo.${MIN_LOG_LEVEL}`);
+}
+
+/** The port of debug runs (`testo.debug.port`, scope `window`): one for every folder of the workspace. */
+export function readDebugPort(): number {
+  return debugPort(vscode.workspace.getConfiguration('testo').get<unknown>('debug.port'));
 }

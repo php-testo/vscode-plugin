@@ -16,6 +16,8 @@ import { TestTree } from './vscode/testTree';
 export interface TestoExtensionApi {
   readonly controller: vscode.TestController;
   readonly tree: TestTree;
+  /** The Debug run profile, which runs a request under a PHP Debug session. */
+  readonly debugProfile: vscode.TestRunProfile;
   /** Settles once the first discovery of the workspace is done. */
   readonly discovered: Promise<void>;
   /** Runs a request the way the Run profile does, settling when the run ends. */
@@ -51,6 +53,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log);
   const runner = new TestRunner(controller, tree, panel.session, reports);
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
+  const debugProfile = controller.createRunProfile(
+    'Debug',
+    vscode.TestRunProfileKind.Debug,
+    (request, token) => runner.debug(request, token),
+    true,
+  );
   controller.refreshHandler = () => tree.discoverAll();
   tree.watch();
   context.subscriptions.push(
@@ -77,6 +85,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   return {
     controller,
     tree,
+    debugProfile,
     discovered,
     run: (request) => runRequest(runner, request),
     panelState: () => panel.session.state(),

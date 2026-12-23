@@ -1,8 +1,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as readline from 'node:readline';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
+import { debugEnvironment, debugPhpArguments, debugSessionConfiguration } from '../testo/debugLaunch';
+import { runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import { normalizePath, type TestLocation } from '../testo/locationHint';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
 import { placeResult } from '../testo/resultPlacement';
@@ -10,7 +13,8 @@ import { selectTests, withoutCovered } from '../testo/selection';
 import type { ReportRun, ReportService } from './reports';
 import { runPathsOf } from './runPaths';
 import { silentObserver, type RunObserver } from './runObserver';
-import { readSettings, type TestoSettings } from './settings';
+import { startDebugSession } from './debugSession';
+import { readDebugPort, readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
 
 /** The oldest Testo with every attribute the results use (`status`, `testSuite`, `testType`). */
@@ -26,26 +30,65 @@ export class TestRunner {
   ) {}
 
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
-    const run = this.controller.createTestRun(request);
-    const byFolder = this.targetsByFolder(request);
-    const processes = { next: 0 };
-    const folders = [...byFolder.keys()].map((folder) => folder.uri.fsPath);
-    const reports = this.reports?.startRun('run', folders);
+    const job = this.startJob(request, undefined);
     try {
-      this.observer.runStarted(folders);
-      for (const [folder, targets] of byFolder) {
-        if (token.isCancellationRequested) {
-          break;
-        }
-        await this.runFolder({ run, folder, targets, processes, reports }, token);
-      }
+      await this.runFolders(job, token);
     } finally {
-      for (const line of reports?.end(token.isCancellationRequested) ?? []) {
-        run.appendOutput(`${line.text}\r\n`);
-        this.observer.notice(line.folder, line.text, false);
+      this.endJob(job, token.isCancellationRequested);
+    }
+  }
+
+  /** Runs a request under one PHP Debug session that Xdebug in every Testo process connects to. */
+  async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
+    const port = readDebugPort();
+    const job = this.startJob(request, port);
+    let end: DebugRunEnd = 'cancelled';
+    try {
+      end = await runDebug({
+        cancel: token,
+        startSession: () => startDebugSession(debugSessionConfiguration(randomUUID(), port), job.run),
+        runProcesses: (stop) => this.runFolders(job, stop),
+        markStopped: (message) => {
+          for (const item of job.started.pending()) {
+            job.run.errored(item, new vscode.TestMessage(message));
+          }
+        },
+      });
+    } finally {
+      this.endJob(job, end !== 'finished');
+    }
+  }
+
+  private startJob(request: vscode.TestRunRequest, debugPort: number | undefined): RunJob {
+    const byFolder = this.targetsByFolder(request);
+    const folders = [...byFolder.keys()].map((folder) => folder.uri.fsPath);
+    const job: RunJob = {
+      run: this.controller.createTestRun(request),
+      byFolder,
+      started: new StartedTests(),
+      processes: { next: 0 },
+      reports: this.reports?.startRun(debugPort === undefined ? 'run' : 'debug', folders),
+      ...(debugPort === undefined ? {} : { debugPort }),
+    };
+    this.observer.runStarted(folders);
+    return job;
+  }
+
+  private endJob(job: RunJob, stopped: boolean): void {
+    for (const line of job.reports?.end(stopped) ?? []) {
+      job.run.appendOutput(`${line.text}\r\n`);
+      this.observer.notice(line.folder, line.text, false);
+    }
+    job.run.end();
+    this.observer.runEnded(stopped);
+  }
+
+  private async runFolders(job: RunJob, stop: StopToken): Promise<void> {
+    for (const [folder, targets] of job.byFolder) {
+      if (stop.isCancellationRequested) {
+        return;
       }
-      run.end();
-      this.observer.runEnded(token.isCancellationRequested);
+      await this.runFolder(job, folder, targets, stop);
     }
   }
 
@@ -74,8 +117,13 @@ export class TestRunner {
     return byFolder;
   }
 
-  private async runFolder(job: FolderJob, token: vscode.CancellationToken): Promise<void> {
-    const { run, folder, targets } = job;
+  private async runFolder(
+    job: RunJob,
+    folder: vscode.WorkspaceFolder,
+    targets: TestLocation[] | undefined,
+    token: StopToken,
+  ): Promise<void> {
+    const { run } = job;
     const settings = readSettings(folder.uri);
     const { executable, config, cwd } = runPathsOf(folder, settings);
     const invocations = buildInvocations(targets, cwd, {
@@ -104,10 +152,18 @@ export class TestRunner {
         run.appendOutput(`${report.notice}\r\n`);
         this.observer.notice(folder.uri.fsPath, report.notice, false);
       }
+      const testo = [...testoArguments, ...(report?.flags ?? [])];
       const spec = {
-        session: new RunSession(run, this.tree, (announced) => job.reports?.announce(index, cwd, folder.uri.fsPath, announced)),
+        session: new RunSession(run, this.tree, job.started, (announced) =>
+          job.reports?.announce(index, cwd, folder.uri.fsPath, announced),
+        ),
         settings,
-        phpArguments: [executable, ...testoArguments, ...(report?.flags ?? [])],
+        ...(job.debugPort === undefined
+          ? { phpArguments: [executable, ...testo] }
+          : {
+              phpArguments: debugPhpArguments(job.debugPort, executable, testo),
+              environment: debugEnvironment(process.env, process.platform === 'win32'),
+            }),
         cwd,
         folder: folder.uri.fsPath,
         index,
@@ -119,13 +175,15 @@ export class TestRunner {
   }
 }
 
-/** The part of a run in one workspace folder; `processes` numbers the run's processes across its folders. */
-interface FolderJob {
+/** One run of a request: its targets by folder; `processes` numbers its processes across its folders. */
+interface RunJob {
   readonly run: vscode.TestRun;
-  readonly folder: vscode.WorkspaceFolder;
-  readonly targets: TestLocation[] | undefined;
+  readonly byFolder: Map<vscode.WorkspaceFolder, TestLocation[] | undefined>;
+  readonly started: StartedTests<vscode.TestItem>;
   readonly processes: { next: number };
   readonly reports: ReportRun | undefined;
+  /** The Xdebug port of a debug run; absent in a plain run. */
+  readonly debugPort?: number;
 }
 
 /** One Testo process to start: what it runs, where, and who hears about it. */
@@ -133,13 +191,15 @@ interface ProcessSpec {
   readonly session: RunSession;
   readonly settings: TestoSettings;
   readonly phpArguments: readonly string[];
+  /** The child's whole environment; absent: the extension's own is inherited. */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly cwd: string;
   readonly folder: string;
   readonly index: number;
   readonly observer: RunObserver;
 }
 
-function runProcess(spec: ProcessSpec, token: vscode.CancellationToken): Promise<void> {
+function runProcess(spec: ProcessSpec, token: StopToken): Promise<void> {
   const { session, settings, observer, index } = spec;
   session.output(`> ${[settings.php, ...spec.phpArguments].join(' ')}`);
   observer.processStarted(index, spec.folder);
@@ -160,7 +220,10 @@ function runProcess(spec: ProcessSpec, token: vscode.CancellationToken): Promise
   let child: ChildProcessWithoutNullStreams;
   try {
     // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
-    child = spawn(settings.php, spec.phpArguments, { cwd: spec.cwd });
+    child = spawn(settings.php, spec.phpArguments, {
+      cwd: spec.cwd,
+      ...(spec.environment === undefined ? {} : { env: spec.environment }),
+    });
   } catch (error) {
     cannotStart(error);
     exit(null);
@@ -195,6 +258,7 @@ class RunSession {
   constructor(
     private readonly run: vscode.TestRun,
     private readonly tree: TestTree,
+    private readonly started: StartedTests<vscode.TestItem>,
     private readonly onReport: (report: Extract<RunEvent, { kind: 'report' }>) => void,
   ) {}
 
@@ -242,12 +306,15 @@ class RunSession {
           this.output(`${item.label}: ${event.note}`, item);
         }
         this.run.passed(item, event.duration);
+        this.started.finished(item);
         break;
       case 'skipped':
         this.run.skipped(item);
+        this.started.finished(item);
         break;
       case 'failed':
         this.fail(item, event);
+        this.started.finished(item);
         break;
     }
   }
@@ -289,6 +356,7 @@ class RunSession {
     this.items.set(event.nodeId, item);
     if (!event.isSuite) {
       this.run.started(item);
+      this.started.started(item);
     }
   }
 
