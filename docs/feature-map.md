@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.3 (12 line references that pointed past the end of their files corrected; F1 follows Testo's rules, decided for S2; both for #487) |
+| Version | 0.4 (H3 defaults to the tab and V6 is later, decided for S5 and S6 in #494; 0.3: line references corrected, F1 follows Testo's rules, #487) |
 | Date | 2026-12-23 |
 | Status | Accepted by the lead in substance; decisions Q1–Q7 recorded (§3). Research for #484 (parent #483) |
 | Author | spec analyst (AI agent), team vscode-plugin |
@@ -280,7 +280,7 @@ The **Slice** column points to the build order in §4.
 |---|---|---|---|---|
 | H1 | **HTML report** written on every run, announced by `testoReport` (§1.6) (`K/tests/run/TestoReportFlags.kt:16-35`) | **Native** process side. | Same. | S5 |
 | H2 | **Report button**: grey (not ready), blue (ready), green (will open when the run ends); a click during the run arms the open (`K/tests/console/TestoReportAction.kt:53-338`) | **Webview** button in the panel summary row; also a command and a notification «Open report». | Same in the panel. | S5 |
-| H3 | **Open in IDE tab or browser**; auto-open after this run / always in this project / in every project; Show in Explorer; Copy path (`:350-605`; `K/tests/console/TestoReportAutoOpen.kt:16-50`) | **Native**: `env.openExternal` on the file (recommended default). **Webview**: a `WebviewPanel` tab. A webview cannot open a file URL. The extension must read the HTML, rewrite its asset URLs with `asWebviewUri` (the report folder in `localResourceRoots`), set `webview.html` with `enableScripts`, and add a CSP. Auto-open choices as workspace or user settings. `revealFileInOS`, `env.clipboard`. | **Partial**: the in-editor tab needs the HTML rewrite above, and the report's scripts must pass the webview CSP. | S5 |
+| H3 | **Open in IDE tab or browser**; auto-open after this run / always in this project / in every project; Show in Explorer; Copy path (`:350-605`; `K/tests/console/TestoReportAutoOpen.kt:16-50`) | **Native**: `env.openExternal` on the file. **Webview** (the default, decided in #494, S5 Q2): a `WebviewPanel` tab. A webview cannot open a file URL. The extension must read the HTML, rewrite its asset URLs with `asWebviewUri` (the report folder in `localResourceRoots`), set `webview.html` with `enableScripts`, and add a CSP. Auto-open choices as workspace or user settings. `revealFileInOS`, `env.clipboard`. | **Partial**: the in-editor tab needs the HTML rewrite above, and the report's scripts must pass the webview CSP. | S5 |
 | H4 | **JUnit report**: written by default, archived, used by Infection; no button | **Native** process side. | Same. | S5 |
 
 ### 2.5 Coverage
@@ -292,7 +292,7 @@ The **Slice** column points to the build order in §4.
 | V3 | **Editor gutter bars** full/partial/none; popup on a line with hits, branches, covering tests and «Run all N tests» (`K/coverage/editor/TestoCoverageGutterRenderer.kt:54-152`) | **Native**: VS Code paints the coverage gutter and inline counts once coverage is added. | **Partial**: VS Code's own look; no popup listing tests on a line, use CodeLens instead (V5). | S6 |
 | V4 | **Coverage panel**:<br>• columns Files / Lines / Branches / Tests / MSI as `85% (17/20)`;<br>• format badges;<br>• toolbar: highlight in editor, gutter covering-tests switch, Run Covering Tests, Mutate, Select Opened File, expand/collapse.<br>(`K/coverage/TestoCoverageViewExtension.kt:41-149`) | **Native** «Test Coverage» view shows statement, branch and declaration % per file and folder. | **Partial**: no Tests or MSI column and no badges. The full table is a **Webview** or a custom `TreeView` with `description` text (recommended: `TreeView`, cheaper). | S6 native, S9 MSI |
 | V5 | **Per-test coverage**:<br>• «Covered by tests» CodeLens;<br>• «Run covering tests (N)» gutter icon on methods, functions and classes;<br>• runs via `--filter \Fqcn::m` lists.<br>(`K/ui/TestoCoverageByTestCodeVisionProvider.kt:41-129`; `K/coverage/editor/TestoCoveringTestsLineMarkerProvider.kt:33-81`; `K/coverage/perTest/TestoCoveringTestsLauncher.kt:24-45`) | **Native**:<br>• `FileCoverage.includesTests` + `loadDetailedCoverageForTest` (per-test filter in the coverage view);<br>• a `CodeLensProvider` «N covering tests» that runs them or jumps to one. | Gutter icon → CodeLens (VS Code allows one gutter icon set per decoration, and the gutter is taken by test icons). | S6 |
-| V6 | **Coverage button with a checkbox per report**; uncheck one to rebuild without it (`P:docs/coverage/architecture.md:335-342`) | **Partial**: a QuickPick with `canPickMany`, then re-apply. | — | S6 |
+| V6 | **Coverage button with a checkbox per report**; uncheck one to rebuild without it (`P:docs/coverage/architecture.md:335-342`) | **Partial**: a QuickPick with `canPickMany`, then re-apply. | — | later; S6 chooses formats before the run (#494) |
 
 ### 2.6 Mutation testing (Infection)
 
