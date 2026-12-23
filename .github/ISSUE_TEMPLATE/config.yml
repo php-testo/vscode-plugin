@@ -1,0 +1,9 @@
+blank_issues_enabled: true
+
+contact_links:
+  - name: 📖 Documentation
+    url: https://php-testo.github.io
+    about: Read the Testo documentation.
+  - name: 🐞 Testo issues
+    url: https://github.com/php-testo/testo/issues
+    about: Bugs of the Testo framework itself go to the php-testo/testo monorepo.
