@@ -2,7 +2,7 @@ import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import { inScope } from '../discovery/fileScope';
-import { findTests, type FoundDeclaration } from '../discovery/findTests';
+import { findTests, type FoundChild, type FoundTest } from '../discovery/findTests';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
 import { readSettings } from './settings';
@@ -11,7 +11,8 @@ import { readSettings } from './settings';
 const MAY_HOLD_TESTS = /test|bench/i;
 
 /**
- * The Test Explorer tree: a file, its test classes with their methods, and its test functions. Each item's id is
+ * The Test Explorer tree: a file, its test classes with their methods, and its test functions; under a test, its
+ * kinds, providers, data sets, inline tests and benches. Each item's id is
  * {@link testId} of its location, so a test Testo reports finds the item it came from.
  */
 export class TestTree implements vscode.Disposable {
@@ -178,14 +179,14 @@ export class TestTree implements vscode.Disposable {
     const file = this.item({ path }, vscode.workspace.asRelativePath(uri, false), uri);
     file.children.replace([
       ...found.classes.map((cls) => {
-        const location = { path, symbol: cls.fqn };
+        const location = cls.runType === undefined ? { path, symbol: cls.fqn } : { path, symbol: cls.fqn, runType: cls.runType };
         const item = this.item(location, cls.name, uri, cls);
         item.children.replace(
-          cls.methods.map((method) => this.item({ ...location, member: method.name }, method.name, uri, method)),
+          cls.methods.map((method) => this.testItem({ path, symbol: cls.fqn, member: method.name }, method.name, uri, method)),
         );
         return item;
       }),
-      ...found.functions.map((fn) => this.item({ path, symbol: fn.fqn }, fn.name, uri, fn)),
+      ...found.functions.map((fn) => this.testItem({ path, symbol: fn.fqn }, fn.name, uri, fn)),
     ]);
     this.controller.items.add(file);
     this.restoreCreated(path);
@@ -210,10 +211,31 @@ export class TestTree implements vscode.Disposable {
     this.controller.items.delete(testId({ path }));
   }
 
-  private item(location: TestLocation, label: string, uri: vscode.Uri, declaration?: FoundDeclaration): vscode.TestItem {
+  /** A method or function item with its tags, and the items under it with the same tags. */
+  private testItem(location: TestLocation, label: string, uri: vscode.Uri, test: FoundTest): vscode.TestItem {
+    const tags = test.tags.map((tag) => new vscode.TestTag(tag));
+    const item = this.item(location, label, uri, test);
+    item.tags = tags;
+    item.children.replace(test.children.map((child) => this.childItem(location, child, uri, tags)));
+    return item;
+  }
+
+  private childItem(test: TestLocation, child: FoundChild, uri: vscode.Uri, tags: vscode.TestTag[]): vscode.TestItem {
+    const location: TestLocation = {
+      ...test,
+      ...(child.coordinates === undefined ? {} : { coordinates: child.coordinates }),
+      ...(child.kind === undefined ? {} : { kind: child.kind }),
+    };
+    const item = this.item(location, child.label, uri, child);
+    item.tags = tags;
+    item.children.replace(child.children.map((grandchild) => this.childItem(test, grandchild, uri, tags)));
+    return item;
+  }
+
+  private item(location: TestLocation, label: string, uri: vscode.Uri, lines?: { line: number; endLine: number }): vscode.TestItem {
     const item = this.controller.createTestItem(testId(location), label, uri);
-    if (declaration !== undefined) {
-      item.range = new vscode.Range(declaration.line, 0, declaration.endLine, 0);
+    if (lines !== undefined) {
+      item.range = new vscode.Range(lines.line, 0, lines.endLine, 0);
     }
     this.locations.set(item, location);
     return item;

@@ -1,5 +1,20 @@
 import type { Node, Parser } from 'web-tree-sitter';
-import { isTestClass, isTestFunction, isTestMethod, type Declaration } from './testoRules';
+import { dataSetsOfBody } from './dataSets';
+import { argumentAt, argumentsOf, stringLiteral } from './phpValues';
+import { testChildren, type FoundChild, type TestAttribute } from './testChildren';
+import {
+  DATA_ATTRIBUTES,
+  isRectorCase,
+  kindsOfFunction,
+  kindsOfMethod,
+  TestoAttributes,
+  type Declaration,
+  type DiscoveryRules,
+  type TestKind,
+} from './testoRules';
+
+export type { FoundChild } from './testChildren';
+export type { DiscoveryRules, NamingConvention } from './testoRules';
 
 /** A declaration found in a file, with zero-based lines of its name and of the end of its body. */
 export interface FoundDeclaration {
@@ -8,13 +23,21 @@ export interface FoundDeclaration {
   readonly endLine: number;
 }
 
+/** A method or function Testo runs, with its `#[Group]` names and the items under it. */
+export interface FoundTest extends FoundDeclaration {
+  readonly tags: readonly string[];
+  readonly children: readonly FoundChild[];
+}
+
 export interface FoundClass extends FoundDeclaration {
   /** Fully qualified, with the leading backslash. */
   readonly fqn: string;
-  readonly methods: readonly FoundDeclaration[];
+  readonly methods: readonly FoundTest[];
+  /** The `--type` the class runs with when it is a case of its own: `rector-fixture`. */
+  readonly runType?: string;
 }
 
-export interface FoundFunction extends FoundDeclaration {
+export interface FoundFunction extends FoundTest {
   /** Fully qualified, with the leading backslash. */
   readonly fqn: string;
 }
@@ -33,22 +56,66 @@ const MODIFIER_NODES: Readonly<Record<string, string>> = {
   var_modifier: 'public',
 };
 
+/** The attribute classes compared by name; PHP class names ignore case. */
+const KNOWN_ATTRIBUTES = new Map(
+  [...Object.values(TestoAttributes), ...DATA_ATTRIBUTES].map((name) => [name.toLowerCase(), name]),
+);
+
 /**
- * Finds the Testo tests of a PHP file by reading its declarations the way the IDEA plugin tells them apart, without
- * loading other files: a class is never followed to its parents. Only top-level and namespace-level declarations
- * count, so interfaces, traits, enums and anonymous classes are left out.
+ * Finds the Testo tests of a PHP file under Testo's rules (spec S2, criteria 1-12) and the plugins of its suite,
+ * without loading other files: a class is never followed to its parents. Only top-level and namespace-level
+ * declarations count, so interfaces, traits, enums and anonymous classes are left out.
  */
-export function findTests(source: string, parser: Parser): FoundTests {
+export function findTests(source: string, parser: Parser, rules: DiscoveryRules = {}): FoundTests {
   const tree = parser.parse(source);
   if (tree === null) {
     return { classes: [], functions: [] };
   }
   try {
-    const reader = new DeclarationReader();
-    reader.readStatements(tree.rootNode.namedChildren);
+    const statements = tree.rootNode.namedChildren;
+    const reader = new DeclarationReader(rules, FileSymbols.of(statements));
+    reader.readStatements(statements);
     return { classes: reader.classes, functions: reader.functions };
   } finally {
     tree.delete();
+  }
+}
+
+/** The functions and the methods of the classes one file declares, by lower-case fully qualified name. */
+class FileSymbols {
+  readonly functions = new Map<string, Node>();
+  readonly methods = new Map<string, Map<string, Node>>();
+
+  static of(statements: readonly Node[]): FileSymbols {
+    const symbols = new FileSymbols();
+    symbols.read(statements, '');
+    return symbols;
+  }
+
+  private read(statements: readonly Node[], namespace: string): void {
+    let current = namespace;
+    for (const node of statements) {
+      const name = node.childForFieldName('name')?.text;
+      if (node.type === 'namespace_definition') {
+        const body = node.childForFieldName('body');
+        if (body === null) {
+          current = name ?? '';
+        } else {
+          this.read(body.namedChildren, name ?? '');
+        }
+      } else if (name !== undefined && node.type === 'function_definition') {
+        this.functions.set(qualify(current, name).toLowerCase(), node);
+      } else if (name !== undefined && node.type === 'class_declaration') {
+        const methods = new Map<string, Node>();
+        for (const method of node.childForFieldName('body')?.namedChildren ?? []) {
+          const methodName = method.type === 'method_declaration' ? method.childForFieldName('name')?.text : undefined;
+          if (methodName !== undefined) {
+            methods.set(methodName.toLowerCase(), method);
+          }
+        }
+        this.methods.set(qualify(current, name).toLowerCase(), methods);
+      }
+    }
   }
 }
 
@@ -56,6 +123,11 @@ class DeclarationReader {
   readonly classes: FoundClass[] = [];
   readonly functions: FoundFunction[] = [];
   private scope = new NameScope('');
+
+  constructor(
+    private readonly rules: DiscoveryRules,
+    private readonly symbols: FileSymbols,
+  ) {}
 
   readStatements(statements: readonly Node[]): void {
     for (const statement of statements) {
@@ -93,42 +165,126 @@ class DeclarationReader {
 
   private readClass(node: Node): void {
     const name = node.childForFieldName('name');
-    if (name === null) {
+    if (name === null || hasErrorOutsideMethods(node)) {
       return;
     }
-    const header = this.declarationOf(node);
+    const fqn = this.scope.qualify(name.text);
+    const declaration = this.declarationOf(node, name.text);
+    const header = { name: name.text, fqn, ...lines(node, name) };
+    if (isRectorCase(declaration, this.rules)) {
+      this.classes.push({ ...header, methods: [], runType: 'rector-fixture' });
+      return;
+    }
+    const classTags = groupsOf(this.attributesOf(node));
     const methods = (node.childForFieldName('body')?.namedChildren ?? [])
-      .filter((member) => member.type === 'method_declaration')
-      .map((method) => ({ ...this.declarationOf(method), found: found(method) }))
-      .filter((method): method is Declaration & { found: FoundDeclaration } => method.found !== undefined)
-      .filter((method) => isTestMethod(method, header))
-      .map((method) => method.found);
-    if (isTestClass({ ...header, found: { name: name.text } }, methods.length)) {
-      this.classes.push({ name: name.text, ...lines(node, name), fqn: this.scope.qualify(name.text), methods });
+      .filter((member) => member.type === 'method_declaration' && !hasError(member))
+      .flatMap((method) => {
+        const methodName = method.childForFieldName('name');
+        if (methodName === null) {
+          return [];
+        }
+        const returnType = method.childForFieldName('return_type')?.text.toLowerCase();
+        const methodDeclaration = { ...this.declarationOf(method, methodName.text), ...(returnType === undefined ? {} : { returnType }) };
+        const kinds = kindsOfMethod(methodDeclaration, declaration, this.rules);
+        return kinds.length === 0 ? [] : [this.test(method, methodName, kinds, classTags, fqn)];
+      });
+    if (methods.length > 0) {
+      this.classes.push({ ...header, methods });
     }
   }
 
   private readFunction(node: Node): void {
-    const declaration = found(node);
-    if (declaration !== undefined && isTestFunction(this.declarationOf(node))) {
-      this.functions.push({ ...declaration, fqn: this.scope.qualify(declaration.name) });
+    const name = node.childForFieldName('name');
+    if (name === null || hasError(node)) {
+      return;
+    }
+    const kinds = kindsOfFunction(this.declarationOf(node, name.text), this.rules);
+    if (kinds.length > 0) {
+      this.functions.push({ ...this.test(node, name, kinds, [], undefined), fqn: this.scope.qualify(name.text) });
     }
   }
 
-  private declarationOf(node: Node): Declaration {
-    return { attributes: this.attributesOf(node), modifiers: modifiersOf(node) };
+  /** A method of the class [owner], or a free function when [owner] is undefined. */
+  private test(node: Node, name: Node, kinds: readonly TestKind[], ownerTags: readonly string[], owner?: string): FoundTest {
+    const attributes = this.attributesOf(node);
+    const children = testChildren({
+      ...lines(node, name),
+      kinds,
+      attributes,
+      dataSetsOf: (attribute) => dataSetsOfBody(this.providerOf(attribute, owner)?.childForFieldName('body') ?? null),
+    });
+    const tags = [...new Set([...groupsOf(attributes), ...ownerTags])];
+    return { name: name.text, ...lines(node, name), tags, children };
   }
 
-  private attributesOf(node: Node): string[] {
+  /**
+   * The method or function a `#[DataProvider]` names, among this file's declarations: `'name'`, a method of [owner]
+   * (static or not) else a function, or `[X::class, 'name']`, a static method of X (criterion 6).
+   */
+  private providerOf(attribute: Node, owner: string | undefined): Node | undefined {
+    const value = argumentAt(argumentsOf(attribute), 0, 'provider');
+    const name = stringLiteral(value);
+    if (name !== undefined) {
+      const method = owner === undefined ? undefined : this.symbols.methods.get(owner.toLowerCase())?.get(name.toLowerCase());
+      return method ?? this.symbols.functions.get(`\\${name.replace(/^\\/, '')}`.toLowerCase());
+    }
+    const [target, method] = value?.type === 'array_creation_expression' ? value.namedChildren : [];
+    const methodName = stringLiteral(method?.namedChildren[0]);
+    const cls = target?.namedChildren[0];
+    if (methodName === undefined || cls?.type !== 'class_constant_access_expression' || value?.namedChildren.length !== 2) {
+      return undefined;
+    }
+    const [classNode, constant] = cls.namedChildren;
+    if (classNode === undefined || constant?.text.toLowerCase() !== 'class') {
+      return undefined;
+    }
+    const fqn = classNode.type === 'relative_scope' ? owner : this.scope.resolve(classNode);
+    const found = fqn === undefined ? undefined : this.symbols.methods.get(fqn.toLowerCase())?.get(methodName.toLowerCase());
+    return found !== undefined && modifiersOf(found).has('static') ? found : undefined;
+  }
+
+  private declarationOf(node: Node, name: string): Declaration {
+    return { name, attributes: this.attributesOf(node).map((attribute) => attribute.name), modifiers: modifiersOf(node) };
+  }
+
+  private attributesOf(node: Node): TestAttribute[] {
     const list = node.childForFieldName('attributes');
     if (list === null) {
       return [];
     }
     return list.descendantsOfType('attribute').flatMap((attribute) => {
       const name = attribute.firstNamedChild;
-      return name === null ? [] : [this.scope.resolve(name)];
+      if (name === null) {
+        return [];
+      }
+      const resolved = this.scope.resolve(name);
+      return [{ name: KNOWN_ATTRIBUTES.get(resolved.toLowerCase()) ?? resolved, node: attribute }];
     });
   }
+}
+
+/** The names of `#[Group(...)]` that are string literals, blank ones dropped (criterion 11). */
+function groupsOf(attributes: readonly TestAttribute[]): string[] {
+  return attributes
+    .filter((attribute) => attribute.name === TestoAttributes.group)
+    .flatMap((attribute) => argumentsOf(attribute.node).map((argument) => stringLiteral(argument.value)))
+    .filter((name): name is string => name !== undefined && name.trim() !== '');
+}
+
+function hasError(node: Node): boolean {
+  return node.type === 'ERROR' || node.descendantsOfType('ERROR').length > 0;
+}
+
+/** Whether a class has a syntax error that is not inside one of its methods (criterion 12). */
+function hasErrorOutsideMethods(node: Node): boolean {
+  return node.descendantsOfType('ERROR').some((error) => {
+    for (let parent = error.parent; parent !== null && parent.id !== node.id; parent = parent.parent) {
+      if (parent.type === 'method_declaration') {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 /** The namespace a declaration is in and the class imports it sees. */
@@ -180,13 +336,13 @@ class NameScope {
   }
 
   qualify(name: string): string {
-    return this.namespace === '' ? `\\${name}` : `\\${this.namespace}\\${name}`;
+    return qualify(this.namespace, name);
   }
 }
 
-function found(node: Node): FoundDeclaration | undefined {
-  const name = node.childForFieldName('name');
-  return name === null ? undefined : { name: name.text, ...lines(node, name) };
+function qualify(namespace: string, name: string): string {
+  const prefix = namespace.replace(/^\\/, '');
+  return prefix === '' ? `\\${name}` : `\\${prefix}\\${name}`;
 }
 
 function lines(node: Node, name: Node): { line: number; endLine: number } {

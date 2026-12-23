@@ -97,10 +97,11 @@ function testKey(target: TestLocation): string {
 
 /**
  * The `--type` an item runs with, from its kind alone: its own kind, `test` for a data child that has none (a
- * provider), and none for a method, function, class or file, which selects every type.
+ * provider), the run type of a case of its own (a Rector class), and none for a method, function, other class or file,
+ * which selects every type.
  */
 export function testTypeOf(target: TestLocation): string | undefined {
-  return target.kind ?? (target.coordinates === undefined ? undefined : 'test');
+  return target.kind ?? target.runType ?? (target.coordinates === undefined ? undefined : 'test');
 }
 
 /** [selectors] in groups whose arguments stay within {@link SELECTOR_BUDGET}; one group per process. */

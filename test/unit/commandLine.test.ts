@@ -136,6 +136,18 @@ describe('buildInvocations', () => {
     ]);
   });
 
+  // S2 criterion 18: a #[TestRectorFixtures] class runs its fixtures, which are of type rector-fixture.
+  it('runs a Rector case with --type rector-fixture', () => {
+    const result = buildInvocations(
+      [{ path: '/p/tests/Rector/SomeRector.php', symbol: '\\App\\Rector\\SomeRector', runType: 'rector-fixture' }],
+      '/p',
+      OPTIONS,
+    );
+    expect(result.argumentLists).toEqual([
+      [...BASE, '--type', 'rector-fixture', '--path', 'tests/Rector/SomeRector.php', '--filter', 'App\\Rector\\SomeRector'],
+    ]);
+  });
+
   it('passes the configuration file', () => {
     expect(buildInvocations(undefined, '/p', { ...OPTIONS, config: '/p/conf/testo.php' }).argumentLists).toEqual([
       [...BASE, '--config', '/p/conf/testo.php'],
