@@ -12,11 +12,11 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `P:` | IDEA plugin repo root `D:\git\testo\testo-plugin` @ `24f4fb0` |
+| `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `24f4fb0` |
 | `K:` | `P:src/main/kotlin/com/github/xepozz/testo/` |
 | `BL:` | `P:src/test/testData/baseline/` |
-| `T:` | Testo `D:\git\testo\testo` @ `87e0b160` |
-| `D:` | Testo docs `D:\git\testo\docs\docs` @ `552ddbb` |
+| `T:` | Testo `github.com/php-testo/testo` @ `87e0b160` |
+| `D:` | Testo docs `github.com/php-testo/php-testo.github.io` @ `552ddbb`, folder `docs/` |
 | `V:` | this extension, branch `feat/skeleton` @ `bfc99b6` (#485, not yet on `main`) |
 
 ## Goal

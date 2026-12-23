@@ -12,14 +12,14 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `P:` | IDEA plugin repo root `D:\git\testo\testo-plugin` @ `24f4fb0` |
+| `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `24f4fb0` |
 | `PS:` | `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `O:` | `P:src/openide/kotlin/com/github/xepozz/testo/openide/` (the OpenIDE build) |
 | `OT:` | `P:src/openideTest/kotlin/com/github/xepozz/testo/openide/` |
 | `BL:` | `P:src/test/testData/baseline/` |
-| `T:` | Testo `D:\git\testo\testo` @ `87e0b160` |
+| `T:` | Testo `github.com/php-testo/testo` @ `87e0b160` |
 | `V:` | this extension, branch `feat/skeleton` @ `c014d36` (#485, not yet on `main`) |
-| `X:` | PHP Debug extension `xdebug.php-debug` 1.40.1, as installed in `%USERPROFILE%\.vscode\extensions\xdebug.php-debug-1.40.1` |
+| `X:` | PHP Debug extension `xdebug.php-debug` 1.40.1, as published on the VS Code Marketplace; `X:` paths are inside that package |
 | `API:` | `@types/vscode` 1.100 as installed in the skeleton worktree, `node_modules/@types/vscode/index.d.ts` |
 
 ## Goal
@@ -50,7 +50,7 @@ Any item of the Test Explorer can be debugged: a breakpoint in a test or in the 
 - **IDEA, PhpStorm build.** The arguments come from PhpStorm's own debugger (`PS:tests/run/TestoDebugRunner.kt:61-67`), so they are not visible in the plugin.
 - **PHP Debug, listen-only launch.** A `launch` with no `program` and no `runtimeArgs` opens a TCP server on `port` (default 9003) and `hostname` (default `::`, every interface) (`X:out/phpDebug.js:335-336`; `X:package.json:250-254`). Listening fails into an error response (`X:out/phpDebug.js:304-307,368-371`). An `env` without a program is an error (`:341-346`).
 - **VS Code.** `startDebugging` saves all unsaved files first (`API:17232`) unless `suppressSaveBeforeStart` is set (`API:17043`). `testRun` links a session to a test run «in UI actions» (`API:17060-17065`).
-- **Xdebug check.** `php --ri xdebug` exits 0 when Xdebug is loaded. For a missing extension it prints «Extension '<name>' not present.» and exits 1. This was observed on this machine on 2026-12-23, through the `C:\bin\php.bat` wrapper.
+- **Xdebug check.** `php --ri xdebug` exits 0 when Xdebug is loaded. For a missing extension it prints «Extension '<name>' not present.» and exits 1. This was observed on Windows on 2026-12-23, through a `php.bat` wrapper.
 
 ## Acceptance criteria
 

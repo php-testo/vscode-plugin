@@ -13,12 +13,12 @@ Prefixes:
 
 | Prefix | Source |
 |---|---|
-| `P:` | IDEA plugin repo root `D:\git\testo\testo-plugin` @ `24f4fb0`; `B:` is `P:src/main/resources/messages/TestoBundle.properties` |
+| `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `24f4fb0`; `B:` is `P:src/main/resources/messages/TestoBundle.properties` |
 | `K:` | `P:src/main/kotlin/com/github/xepozz/testo/` |
 | `PSR:` | `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/tests/run/`; `ED:` is `PSR:TestoTestRunConfigurationEditor.kt`, `RS:` is `PSR:TestoRunnerSettings.kt` |
 | `BL:` | `P:src/test/testData/baseline/` |
-| `T:` | Testo `D:\git\testo\testo` @ `87e0b160`; `R:` is `T:bridge/symfony-console/src/Command/Run.php` |
-| `D:` | Testo docs `D:\git\testo\docs` @ `552ddbb`; `IC:` is `D:.vitepress/theme/ide/IdeConfig.vue` |
+| `T:` | Testo `github.com/php-testo/testo` @ `87e0b160`; `R:` is `T:bridge/symfony-console/src/Command/Run.php` |
+| `D:` | Testo docs `github.com/php-testo/php-testo.github.io` @ `552ddbb`; `IC:` is `D:.vitepress/theme/ide/IdeConfig.vue` |
 | `V:` | this extension, `main` @ `8583115` |
 | `API:` | `@types/vscode` 1.100 `index.d.ts` |
 | `S2:` … `S10:` | the specs in `docs/specs/`: S2, S4 as approved; `s3-debug.md` v0.3, `s5-reports.md` v0.4, `s6-coverage.md` v0.3, `s7-run-history.md` v0.5, `s9-mutation.md` v0.3; `s10-docker-path-mapping.md` v0.3 |
