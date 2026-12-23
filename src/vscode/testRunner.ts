@@ -26,8 +26,8 @@ export class TestRunner {
     const run = this.controller.createTestRun(request);
     const byFolder = this.targetsByFolder(request);
     const processes = { next: 0 };
-    this.observer.runStarted([...byFolder.keys()].map((folder) => folder.uri.fsPath));
     try {
+      this.observer.runStarted([...byFolder.keys()].map((folder) => folder.uri.fsPath));
       for (const [folder, targets] of byFolder) {
         if (token.isCancellationRequested) {
           break;
@@ -138,7 +138,9 @@ function runProcess(spec: ProcessSpec, token: vscode.CancellationToken): Promise
       observer.processExited(index, code);
     }
   };
+  let failed = false;
   const cannotStart = (error: unknown): void => {
+    failed = true;
     const reason = error instanceof Error ? error.message : String(error);
     session.output(`Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`);
     observer.processFailed(index, reason);
@@ -154,19 +156,20 @@ function runProcess(spec: ProcessSpec, token: vscode.CancellationToken): Promise
   }
   const cancel = token.onCancellationRequested(() => child.kill());
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
-    observer.stdout(index, line);
     session.readLine(line);
+    observer.stdout(index, line);
   });
   readline.createInterface({ input: child.stderr }).on('line', (line) => {
-    observer.stderr(index, line);
     session.output(line);
+    observer.stderr(index, line);
   });
   return new Promise((resolve) => {
     child.on('error', cannotStart);
     child.on('close', (code) => {
       cancel.dispose();
       session.output(`Testo exited with code ${String(code)}.`);
-      exit(code);
+      // A process that failed to start still closes, with a negative errno as its code.
+      exit(failed ? null : code);
       resolve();
     });
   });

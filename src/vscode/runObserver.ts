@@ -9,7 +9,7 @@ export interface RunObserver {
   /** Every line Testo writes to stdout, service messages included. */
   stdout(process: number, line: string): void;
   stderr(process: number, line: string): void;
-  /** The process could not be started; `processExited` follows with a null code. */
+  /** The process could not be started (spawn threw, or the child emitted 'error'); `processExited` follows with a null code. */
   processFailed(process: number, message: string): void;
   processExited(process: number, code: number | null): void;
   /** A message of the extension about a folder, such as Testo not being found (an error) or a skipped path. */

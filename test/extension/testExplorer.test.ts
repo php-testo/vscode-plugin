@@ -175,6 +175,21 @@ describe('Testo in the Test Explorer', () => {
     assert.equal(calls.length, 3, calls.join('\n'));
     assert.match(calls[1] ?? '', /^notice workspace true Testo is not found at /);
     assert.equal(calls[2], 'runEnded false');
+
+    const php = testo.inspect<string>('php')?.globalValue;
+    await testo.update('php', path.join(os.tmpdir(), 'no-such-php', 'php.exe'), vscode.ConfigurationTarget.Global);
+    calls.length = 0;
+    const again = new vscode.CancellationTokenSource();
+    try {
+      await runner.run(request, again.token);
+    } finally {
+      await testo.update('php', php, vscode.ConfigurationTarget.Global);
+      again.dispose();
+    }
+    assert.equal(calls.length, 5, calls.join('\n'));
+    assert.equal(calls[1], 'processStarted 0 workspace');
+    assert.match(calls[2], /^processFailed 0 /);
+    assert.deepEqual(calls.slice(3), ['processExited 0 null', 'runEnded false'], 'a process that never started has no exit code');
   });
 
   it('says it cannot start a testo.php that Node cannot spawn', async function () {
