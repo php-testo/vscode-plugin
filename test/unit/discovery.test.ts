@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
-import { findTests as findTestsWith } from '../../src/discovery/findTests';
+import { readFileSync } from 'node:fs';
+import { findTests as findTestsWith, type DiscoveryRules } from '../../src/discovery/findTests';
 import { loadPhpParser } from '../../src/discovery/phpParser';
+import { renderTree } from './foundTree';
 
 let parser: Parser;
 
@@ -12,12 +14,12 @@ beforeAll(async () => {
   });
 });
 
-function findTests(source: string) {
-  return findTestsWith(source, parser);
+function findTests(source: string, rules?: DiscoveryRules) {
+  return findTestsWith(source, parser, rules);
 }
 
-function names(source: string): string[] {
-  const found = findTests(source);
+function names(source: string, rules?: DiscoveryRules): string[] {
+  const found = findTests(source, rules);
   return [
     ...found.classes.flatMap((cls) => [cls.fqn, ...cls.methods.map((method) => `${cls.fqn}::${method.name}`)]),
     ...found.functions.map((fn) => fn.fqn),
@@ -42,7 +44,7 @@ final class CalculatorTest
     expect(names(source)).toEqual(['\\Tests\\Unit\\CalculatorTest', '\\Tests\\Unit\\CalculatorTest::adds']);
   });
 
-  it('takes every public instance method of a class marked with #[Test]', () => {
+  it('takes the public void methods of a class marked with #[Test]', () => {
     const source = `<?php
 namespace App;
 
@@ -65,7 +67,7 @@ final class Suite
     expect(names(source)).toEqual(['\\App\\Suite', '\\App\\Suite::first', '\\App\\Suite::second', '\\App\\Suite::speed']);
   });
 
-  it('takes public test* methods by convention', () => {
+  it('takes public test* methods only while the naming convention is on', () => {
     const source = `<?php
 class LegacyTest
 {
@@ -74,7 +76,9 @@ class LegacyTest
     public function other(): void {}
 }
 `;
-    expect(names(source)).toEqual(['\\LegacyTest', '\\LegacyTest::testSomething']);
+    const convention = { caseSuffix: 'Test', testPrefix: 'test', allowPrivate: false };
+    expect(names(source)).toEqual([]);
+    expect(names(source, { convention })).toEqual(['\\LegacyTest', '\\LegacyTest::testSomething']);
   });
 
   it('finds free functions marked with #[Test] or #[TestInline]', () => {
@@ -134,7 +138,7 @@ class FooTest extends TestCase
     public function phpunit(): void {}
 }
 `;
-    expect(names(source)).toEqual(['\\FooTest']);
+    expect(names(source)).toEqual([]);
   });
 
   it('reads several attributes in one group and on separate lines', () => {
@@ -209,7 +213,7 @@ namespace Second {
     expect(names(source)).toEqual(['\\First\\one', '\\Second\\two']);
   });
 
-  it('finds a #[TestRectorFixtures] class as a whole case without its methods', () => {
+  it('finds a #[TestRectorFixtures] class as a whole case only while RectorTestingPlugin is on', () => {
     const source = `<?php
 use Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures;
 
@@ -219,7 +223,9 @@ final class RenameRule
     public function refactor(): void {}
 }
 `;
-    expect(names(source)).toEqual(['\\RenameRule']);
+    expect(names(source)).toEqual([]);
+    expect(names(source, { rectorFixtures: true })).toEqual(['\\RenameRule']);
+    expect(findTests(source, { rectorFixtures: true }).classes[0]?.runType).toBe('rector-fixture');
   });
 
   it('reports zero-based lines of names and the end of each body', () => {
@@ -243,7 +249,7 @@ function free(): void {}
     expect(found.functions[0]).toMatchObject({ line: 12, endLine: 12 });
   });
 
-  it('still finds the tests around a statement missing its semicolon', () => {
+  it('still finds the tests around a method that holds a syntax error, but not that method (criterion 12)', () => {
     const source = `<?php
 use Testo\\Test;
 
@@ -259,7 +265,7 @@ final class EditedTest
     public function complete(): void {}
 }
 `;
-    expect(names(source)).toEqual(['\\EditedTest', '\\EditedTest::halfWritten', '\\EditedTest::complete']);
+    expect(names(source)).toEqual(['\\EditedTest', '\\EditedTest::complete']);
   });
 
   it('ignores text outside the PHP tags', () => {
@@ -271,5 +277,104 @@ use Testo\\Test;
 <p>class After {}</p>
 `;
     expect(names(source)).toEqual(['\\inside']);
+  });
+});
+
+/** The item tree of a file of `test/fixtures/discovery/`, as {@link renderTree} gives it. */
+function treeOf(file: string, rules?: DiscoveryRules): string[] {
+  return renderTree(findTests(readFileSync(`test/fixtures/discovery/${file}`, 'utf8'), rules));
+}
+
+describe('findTests under Testo rules (spec S2, criteria 1-12)', () => {
+  it('lists the public void and never methods of a class-level #[Test], static ones too, but no lifecycle hook', () => {
+    expect(treeOf('ClassLevel.php')).toEqual([
+      '\\Cases\\ClassLevel L11',
+      '  first L13 #unit',
+      '  second L14 #unit',
+      '  staticOne L15 #unit',
+      '  speed L25 #unit',
+      '    @test "test" L25',
+      '    @bench "bench" L24',
+      '  grouped L27 #slow #db #unit',
+    ]);
+  });
+
+  it('lists inline tests and benches whatever their visibility, with a child per attribute and per kind', () => {
+    expect(treeOf('Inline.php')).toEqual([
+      '\\Cases\\Inline L8',
+      '  single L11',
+      '  twice L15',
+      '    :0:0@inline "Dataset #0 [0]" L13',
+      '    :1:0@inline "Dataset #1 [1]" L14',
+      '  everything L21',
+      '    @test "test" L21',
+      '    @inline "inline" L18',
+      '    @bench "bench" L19',
+      '      :0:0@bench "Dataset #0 [0]" L19',
+      '      :1:0@bench "Dataset #1 [1]" L20',
+      '\\Cases\\benched L27',
+      '\\Cases\\inlined L31',
+      '  :0:0@inline "Dataset #0 [0]" L29',
+      '  :1:0@inline "Dataset #1 [1]" L30',
+    ]);
+  });
+
+  it('lists the data sets it can count: direct yields, one literal return, each #[DataSet]', () => {
+    expect(treeOf('Data.php')).toEqual([
+      '\\Cases\\Data L9',
+      // A yield in a loop: the data sets appear after a run.
+      '  fromLoop L13',
+      '  mixed L21',
+      `    :0 "DataProvider('literal')" L16`,
+      '      :0:0@test "Dataset #0 [one]" L57',
+      '      :0:1@test "Dataset #1 [0]" L58',
+      `    :1 "DataSet([5], 'five')" L17`,
+      '      :1:0@test "Dataset #0 [five]" L17',
+      `    :2 "DataProvider([self::class, 'literal'])" L18`,
+      '      :2:0@test "Dataset #0 [one]" L57',
+      '      :2:1@test "Dataset #1 [0]" L58',
+      // Not static: no provider.
+      `    :3 "DataProvider([Data::class, 'instance'])" L19`,
+      `    :4 "DataZip(new DataProvider('literal'), new DataProvider('literal'))" L20`,
+      '  fromFunction L25',
+      '    :0:0@test "Dataset #0 [first]" L81',
+      '    :0:1@test "Dataset #1 [0]" L82',
+      '  fromYieldFrom L29',
+      '  fromSpread L33',
+      '  fromInstance L37',
+      '    :0:0@test "Dataset #0 [0]" L64',
+      '  oneSet L41',
+      '    :0:0@test "Dataset #0 [0]" L40',
+      '  fromNothing L45',
+    ]);
+  });
+
+  it('leaves out the declarations that hold a syntax error', () => {
+    expect(treeOf('Broken.php')).toEqual(['\\Broken L4', '  fine L7', '  afterBroken L13', '\\freeFine L17']);
+  });
+
+  // Checklist c2: IDEA takes a class-level #[TestInline] like #[Test] (mixin.kt:52). Testo declares TestInline for
+  // methods and functions only (TestInline.php:66) and InlineFinder reads method attributes (InlineFinder.php:59).
+  it('takes no method as a test because of a class-level #[TestInline]', () => {
+    const source = `<?php
+use Testo\\Inline\\TestInline;
+
+#[TestInline([1])]
+final class InlineOnClass
+{
+    public function first(): void {}
+}
+`;
+    expect(names(source)).toEqual([]);
+  });
+
+  it('follows the naming convention as configured', () => {
+    expect(treeOf('Convention.php')).toEqual([]);
+    expect(treeOf('Convention.php', { convention: { caseSuffix: 'Test', testPrefix: 'test', allowPrivate: false } })).toEqual(
+      ['\\testFree L22'],
+    );
+    expect(treeOf('Convention.php', { convention: { caseSuffix: 'Check', testPrefix: 'test', allowPrivate: true } })).toEqual(
+      ['\\OrderCheck L2', '  testPlaced L4', '  testHidden L5', '\\testFree L22'],
+    );
   });
 });

@@ -16,6 +16,11 @@ export interface TestLocation {
    * same tail for each and tells them apart only by `testType`. Part of the id, never of the filter.
    */
   readonly kind?: string;
+  /**
+   * The Testo test type a class runs with when it is a case of its own and not a class of tests: `rector-fixture` for
+   * a `#[TestRectorFixtures]` class. Never part of the id.
+   */
+  readonly runType?: string;
 }
 
 const SCHEME = 'php_qn://';
