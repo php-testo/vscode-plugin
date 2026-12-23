@@ -12,6 +12,8 @@ export interface PanelSink {
   reveal(): void;
   /** Opens the test a node's `locationHint` and `testType` name. */
   open(locationHint: string, testType: string | undefined): void;
+  /** Opens [path] at [line], counted from 1, when the file exists. */
+  openFile(path: string, line: number): void;
   /** Writes the level the user picked into the user setting `testo.console.minLogLevel`. */
   storeLevel(level: LogLevel): void;
 }
@@ -112,6 +114,9 @@ export class PanelSession implements RunObserver {
         }
         return;
       }
+      case 'openFile':
+        this.sink.openFile(message.path, message.line);
+        return;
     }
   }
 

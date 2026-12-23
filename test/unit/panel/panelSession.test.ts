@@ -10,6 +10,7 @@ class FakeSink implements PanelSink {
   readonly posted: HostMessage[] = [];
   reveals = 0;
   opened: [string, string | undefined][] = [];
+  files: [string, number][] = [];
   stored: string[] = [];
 
   storeLevel(level: string): void {
@@ -26,6 +27,10 @@ class FakeSink implements PanelSink {
 
   open(locationHint: string, testType: string | undefined): void {
     this.opened.push([locationHint, testType]);
+  }
+
+  openFile(path: string, line: number): void {
+    this.files.push([path, line]);
   }
 }
 
@@ -140,6 +145,12 @@ describe('PanelSession', () => {
     session.receive({ type: 'open', nodeId: 'unknown' });
 
     expect(sink.opened).toEqual([['php_qn://C:/p/T.php::\\T::a', 'test']]);
+  });
+
+  it('opens the file reference the webview names (criterion 43)', () => {
+    session.receive({ type: 'openFile', path: 'C:\\p\\T.php', line: 22 });
+
+    expect(sink.files).toEqual([['C:\\p\\T.php', 22]]);
   });
 
   it('starts at the level the setting holds and keeps it across runs', () => {

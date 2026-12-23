@@ -126,4 +126,37 @@ describe('output tabs', () => {
 
     expect(container.querySelector<HTMLSelectElement>('select.level-picker')?.value).toBe('debug');
   });
+
+  it('gives a channel tab its icon and its tint for light and dark themes (criteria 40, 41)', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+    const icon = tabs().find((tab) => tab.textContent === 'Assert history')?.querySelector<HTMLElement>('.channel-icon');
+
+    // assert-history: the token assert maps to the check icon; no hint, no ANSI colour, so the hue 301 of a real JVM.
+    expect(icon?.classList.contains('codicon-check')).toBe(true);
+    expect(icon?.style.getPropertyValue('--tint-light')).toBe('#8c3f8b');
+    expect(icon?.style.getPropertyValue('--tint-dark')).toBe('#d169cf');
+  });
+
+  it('folds the internal stack trace of a failure in Output and unfolds it on a click, for good (criterion 42)', () => {
+    show();
+    const fold = (): HTMLElement | null => content().querySelector<HTMLElement>('.fold');
+    expect(fold()?.textContent).toBe('[internal stacktrace 51 lines]');
+    expect(content().textContent).not.toContain('#2 C:');
+
+    fold()?.click();
+    show();
+
+    expect(fold()).toBeNull();
+    expect(content().textContent).toContain('#2 C:');
+  });
+
+  it('posts openFile for a file reference clicked in Output or on a card (criterion 43)', () => {
+    show();
+    const link = [...content().querySelectorAll<HTMLElement>('a.file-link')].find(
+      (each) => each.textContent === 'C:\\project\\tests\\CalculatorTest.php(22)',
+    );
+    link?.click();
+
+    expect(posted).toContainEqual({ type: 'openFile', path: 'C:\\project\\tests\\CalculatorTest.php', line: 22 });
+  });
 });
