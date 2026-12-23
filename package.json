@@ -132,6 +132,13 @@
     "configuration": {
       "title": "Testo",
       "properties": {
+        "testo.console.minLogLevel": {
+          "type": "string",
+          "enum": ["emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"],
+          "default": "info",
+          "scope": "application",
+          "description": "The lowest PSR-3 level the Testo panel shows. Messages with no level, stdout and stderr always show."
+        },
         "testo.php": {
           "type": "string",
           "default": "php",

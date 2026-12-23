@@ -10,6 +10,11 @@ class FakeSink implements PanelSink {
   readonly posted: HostMessage[] = [];
   reveals = 0;
   opened: [string, string | undefined][] = [];
+  stored: string[] = [];
+
+  storeLevel(level: string): void {
+    this.stored.push(level);
+  }
 
   post(message: HostMessage): void {
     this.posted.push(message);
@@ -124,7 +129,7 @@ describe('PanelSession', () => {
     session.receive({ type: 'select', nodeId: '0:1' });
     session.receive({ type: 'ready' });
 
-    expect(states().at(-1)?.view).toEqual({ filter: 'passed', selected: '0:1' });
+    expect(states().at(-1)?.view).toEqual({ filter: 'passed', selected: '0:1', minLevel: 'info' });
   });
 
   it('opens the location hint and the test type of the node the webview names', () => {
@@ -135,6 +140,21 @@ describe('PanelSession', () => {
     session.receive({ type: 'open', nodeId: 'unknown' });
 
     expect(sink.opened).toEqual([['php_qn://C:/p/T.php::\\T::a', 'test']]);
+  });
+
+  it('starts at the level the setting holds and keeps it across runs', () => {
+    session.setMinLevel('warning');
+    session.runStarted(['C:/p']);
+
+    expect(states().at(-1)?.view.minLevel).toBe('warning');
+    expect(sink.stored).toEqual([]);
+  });
+
+  it('stores a level the user picks in the setting and posts it at once (criterion 36)', () => {
+    session.receive({ type: 'setLevel', level: 'debug' });
+
+    expect(sink.stored).toEqual(['debug']);
+    expect(states().at(-1)?.view.minLevel).toBe('debug');
   });
 
   it('passes Expand All and Collapse All on to the webview', () => {

@@ -12,7 +12,7 @@ export interface Panel {
 export function createPanel(container: HTMLElement, post: (message: WebviewMessage) => void): Panel {
   let state: PanelState | undefined;
   let run: number | undefined;
-  let view: ViewState = { filter: null, selected: null };
+  let view: ViewState = { filter: null, selected: null, minLevel: 'info' };
   const summary = element('div', 'summary-slot');
   const tree = new TreeView({
     select: (nodeId) => {

@@ -7,6 +7,7 @@ import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { TestRunner } from './vscode/testRunner';
+import { affectsMinLogLevel, readMinLogLevel } from './vscode/settings';
 import { TestTree } from './vscode/testTree';
 
 /** What the extension hands to its tests: the controller and tree it built. */
@@ -42,6 +43,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   const controller = vscode.tests.createTestController('testo', 'Testo');
   const tree = new TestTree(controller, parser, log);
   const panel = new PanelView(context.extensionUri, tree);
+  panel.session.setMinLevel(readMinLogLevel());
   const runner = new TestRunner(controller, tree, panel.session);
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   controller.refreshHandler = () => tree.discoverAll();
@@ -56,6 +58,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     ),
     vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (affectsMinLogLevel(event)) {
+        panel.session.setMinLevel(readMinLogLevel());
+      }
+    }),
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
   );

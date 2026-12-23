@@ -1,4 +1,5 @@
 import type { RunObserver } from '../vscode/runObserver';
+import { DEFAULT_LOG_LEVEL, type LogLevel } from './model/logLevel';
 import { RunModel, type PanelState } from './model/runModel';
 import type { HostMessage, ViewState, WebviewMessage } from './protocol';
 
@@ -11,6 +12,8 @@ export interface PanelSink {
   reveal(): void;
   /** Opens the test a node's `locationHint` and `testType` name. */
   open(locationHint: string, testType: string | undefined): void;
+  /** Writes the level the user picked into the user setting `testo.console.minLogLevel`. */
+  storeLevel(level: LogLevel): void;
 }
 
 /** Runs [task] after [delay] milliseconds. */
@@ -26,7 +29,7 @@ const BATCH_MS = 100;
 export class PanelSession implements RunObserver {
   private readonly model: RunModel;
   private run = 0;
-  private view: ViewState = { filter: null, selected: null };
+  private view: ViewState = { filter: null, selected: null, minLevel: DEFAULT_LOG_LEVEL };
   private revealed = false;
   private scheduled = false;
 
@@ -40,7 +43,7 @@ export class PanelSession implements RunObserver {
 
   runStarted(folders: readonly string[]): void {
     this.run++;
-    this.view = { filter: null, selected: null };
+    this.view = { ...this.view, filter: null, selected: null };
     this.revealed = false;
     this.model.runStarted(folders);
     this.flush();
@@ -97,6 +100,10 @@ export class PanelSession implements RunObserver {
       case 'select':
         this.view = { ...this.view, selected: message.nodeId };
         return;
+      case 'setLevel':
+        this.setMinLevel(message.level);
+        this.sink.storeLevel(message.level);
+        return;
       case 'open': {
         const node = this.model.state().nodes[message.nodeId];
         if (node?.locationHint !== undefined) {
@@ -110,6 +117,12 @@ export class PanelSession implements RunObserver {
   /** The latest run as the panel shows it. */
   state(): PanelState {
     return this.model.state();
+  }
+
+  /** The level the setting holds, at start and whenever it changes. */
+  setMinLevel(level: LogLevel): void {
+    this.view = { ...this.view, minLevel: level };
+    this.flush();
   }
 
   expandAll(): void {

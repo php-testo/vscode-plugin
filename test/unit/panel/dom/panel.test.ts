@@ -28,7 +28,7 @@ let posted: WebviewMessage[];
 let panel: Panel;
 
 function show(state: PanelState, run = 1): void {
-  panel.receive({ type: 'state', run, state, view: { filter: null, selected: null } });
+  panel.receive({ type: 'state', run, state, view: { filter: null, selected: null, minLevel: 'info' } });
 }
 
 const rows = (): HTMLElement[] => [...container.querySelectorAll<HTMLElement>('[role="treeitem"]')];
