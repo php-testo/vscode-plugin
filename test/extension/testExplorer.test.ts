@@ -1,4 +1,7 @@
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
 
@@ -7,11 +10,13 @@ interface Reported {
   readonly started: string[];
   readonly outcomes: Map<string, string>;
   readonly messages: Map<string, vscode.TestMessage>;
+  /** Everything the runs wrote to their output. */
+  readonly output: string[];
 }
 
 /** Records the outcomes the extension reports, by wrapping the runs its controller creates. */
 function recordRuns(controller: vscode.TestController): Reported {
-  const reported: Reported = { started: [], outcomes: new Map(), messages: new Map() };
+  const reported: Reported = { started: [], outcomes: new Map(), messages: new Map(), output: [] };
   const createTestRun = controller.createTestRun.bind(controller);
   controller.createTestRun = (request, name, persist) => {
     const run = createTestRun(request, name, persist);
@@ -30,7 +35,9 @@ function recordRuns(controller: vscode.TestController): Reported {
         }
         return (...args: unknown[]) => {
           const item = args[0] as vscode.TestItem;
-          if (property === 'started') {
+          if (property === 'appendOutput') {
+            reported.output.push(String(args[0]));
+          } else if (property === 'started') {
             reported.started.push(item.label);
           } else if (property === 'passed' || property === 'skipped') {
             record(property)(item);
@@ -88,10 +95,26 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(labels(child(api.controller.items, 'src/math.php').children), ['sum']);
   });
 
+  it('puts a Testo view container with the Testo icon on the activity bar', async () => {
+    const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
+    assert.ok(extension);
+    const icon = vscode.Uri.joinPath(extension.extensionUri, 'resources', 'icons', 'testo', 'activity.svg');
+    assert.ok((await vscode.workspace.fs.stat(icon)).size > 0, 'the activity bar icon is packaged');
+    assert.ok((await vscode.commands.getCommands(true)).includes('workbench.view.extension.testo'), 'VS Code knows the container');
+    await vscode.commands.executeCommand('workbench.view.extension.testo');
+  });
+
   it('runs everything and maps each result to its item', async () => {
     const reported = recordRuns(api.controller);
     await vscode.commands.executeCommand('testing.runAll');
-    await waitFor(() => reported.outcomes.size >= 6, 'all results');
+    const expected = ['adds', 'failsOnPurpose', 'skipped', 'standaloneFunction', 'Dataset #0 [0]', 'Dataset #1 [1]'];
+    await waitFor(
+      () => reported.outcomes.size >= expected.length,
+      () => {
+        const missing = expected.filter((label) => !reported.outcomes.has(label));
+        return `all results: ${String(reported.outcomes.size)} of ${String(expected.length)} arrived, missing ${missing.join(', ')}`;
+      },
+    );
 
     assert.equal(reported.outcomes.get('adds'), 'passed');
     assert.equal(reported.outcomes.get('failsOnPurpose'), 'failed');
@@ -116,13 +139,65 @@ describe('Testo in the Test Explorer', () => {
     await api.run(new vscode.TestRunRequest([adds]));
     assert.deepEqual([...reported.outcomes.entries()], [['adds', 'passed']]);
   });
+
+  it('says it cannot start a testo.php that Node cannot spawn', async function () {
+    if (process.platform !== 'win32') {
+      this.skip();
+    }
+    const batch = path.join(os.tmpdir(), 'testo-php-shim.bat');
+    fs.writeFileSync(batch, '@php %*\r\n');
+    const testo = vscode.workspace.getConfiguration('testo');
+    const php = testo.inspect<string>('php')?.globalValue;
+    await testo.update('php', batch, vscode.ConfigurationTarget.Global);
+    try {
+      const reported = recordRuns(api.controller);
+      const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
+      await api.run(new vscode.TestRunRequest([child(calculator.children, 'adds')]));
+      assert.match(reported.output.join(''), /Could not start .*testo-php-shim\.bat/);
+    } finally {
+      await testo.update('php', php, vscode.ConfigurationTarget.Global);
+      fs.rmSync(batch, { force: true });
+    }
+  });
+
+  it('keeps files that testo.exclude leaves out away from the tree', async () => {
+    const testo = vscode.workspace.getConfiguration('testo');
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder, 'the fixture workspace is open');
+    const functions = vscode.Uri.joinPath(folder.uri, 'tests', 'functions.php');
+    await testo.update('exclude', '{**/vendor/**,tests/functions.php}', vscode.ConfigurationTarget.Global);
+    try {
+      await vscode.commands.executeCommand('testo.refresh');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php'], 'Refresh drops it');
+
+      await vscode.workspace.openTextDocument(functions);
+      await editDocument((edit) => {
+        edit.insert(functions, new vscode.Position(0, 0), '\n');
+      });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php'], 'an edit does not add it');
+      await editDocument((edit) => {
+        edit.delete(functions, new vscode.Range(0, 0, 1, 0));
+      });
+    } finally {
+      await testo.update('exclude', undefined, vscode.ConfigurationTarget.Global);
+    }
+    await vscode.commands.executeCommand('testo.refresh');
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/functions.php']);
+  });
 });
 
-async function waitFor(condition: () => boolean, what: string, timeoutMs = 60000): Promise<void> {
+async function editDocument(change: (edit: vscode.WorkspaceEdit) => void): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  change(edit);
+  assert.ok(await vscode.workspace.applyEdit(edit), 'the edit applies');
+}
+
+async function waitFor(condition: () => boolean, what: () => string, timeoutMs = 60000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
+      throw new Error(`timed out waiting for ${what()}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
