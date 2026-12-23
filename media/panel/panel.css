@@ -226,3 +226,130 @@ body {
 .vscode-high-contrast:not(.vscode-high-contrast-light) .status-successCancelled { background-image: url('icons/successCancelled_dark.svg'); }
 .vscode-dark .status-failureCancelled,
 .vscode-high-contrast:not(.vscode-high-contrast-light) .status-failureCancelled { background-image: url('icons/failureCancelled_dark.svg'); }
+
+/* The output area under the tree (spec S4, criteria 23-37). */
+.output {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+.output-bar {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+}
+
+.tab {
+  padding: 3px 10px;
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: none;
+  color: var(--vscode-panelTitle-inactiveForeground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--vscode-panelTitle-activeForeground);
+  border-bottom-color: var(--vscode-panelTitle-activeBorder);
+}
+
+.level-picker {
+  margin: 2px 6px;
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border);
+  font: inherit;
+}
+
+.output-content {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 8px;
+}
+
+.output-text,
+.card-text {
+  margin: 0;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+  white-space: pre-wrap;
+}
+
+.output-text.stderr {
+  color: var(--vscode-testing-iconFailed);
+}
+
+.output-test {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.test-link {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+}
+
+.test-link:hover {
+  text-decoration: underline;
+}
+
+.card {
+  margin-bottom: 6px;
+  border: 1px solid var(--vscode-panel-border);
+}
+
+.card-header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: var(--vscode-sideBarSectionHeader-background);
+  color: var(--vscode-descriptionForeground);
+}
+
+.card-level {
+  margin-left: auto;
+}
+
+.card-copy {
+  visibility: hidden;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.card:hover .card-copy {
+  visibility: visible;
+}
+
+.card .card-text {
+  padding: 4px 6px;
+}
+
+.level-error { color: var(--vscode-testing-iconFailed); }
+.level-warning { color: var(--vscode-editorWarning-foreground); }
+.level-notice { color: var(--vscode-terminal-ansiYellow); }
+.level-info { color: var(--vscode-terminal-ansiBlue); }
+.level-debug { color: var(--vscode-terminal-ansiCyan); }
+.level-other { color: var(--vscode-descriptionForeground); }
+
+.truncated {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}

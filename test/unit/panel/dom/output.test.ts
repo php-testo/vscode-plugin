@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createPanel, type Panel } from '../../../../media/panel/panel';
+import { RunModel, type PanelState } from '../../../../src/panel/model/runModel';
+import type { ViewState, WebviewMessage } from '../../../../src/panel/protocol';
+
+const lines = readFileSync(path.join(__dirname, '../../../fixtures/teamcity/fail.txt'), 'utf8').split(/\r?\n/);
+
+function stateOf(): PanelState {
+  const model = new RunModel(() => 0);
+  model.runStarted(['C:/project']);
+  model.processStarted(0, 'C:/project');
+  for (const line of lines) {
+    model.stdout(0, line);
+  }
+  model.processExited(0, 1);
+  model.runEnded(false);
+  return model.state();
+}
+
+let container: HTMLElement;
+let posted: WebviewMessage[];
+let panel: Panel;
+const state = stateOf();
+const idOf = (name: string): string => Object.values(state.nodes).find((node) => node.name === name)?.id ?? '';
+
+function show(view: Partial<ViewState> = {}): void {
+  panel.receive({ type: 'state', run: 1, state, view: { filter: null, selected: null, minLevel: 'info', ...view } });
+}
+
+const tabs = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const tabTitles = (): string[] => tabs().map((tab) => tab.textContent);
+const content = (): HTMLElement => container.querySelector<HTMLElement>('.output-content') as HTMLElement;
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="panel"></div>';
+  container = document.getElementById('panel') as HTMLElement;
+  posted = [];
+  panel = createPanel(container, (message) => posted.push(message));
+});
+
+describe('output tabs', () => {
+  it('shows only Output with nothing selected, with the whole run in it (criterion 23)', () => {
+    show();
+
+    expect(tabTitles()).toEqual(['Output']);
+    expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(content().textContent).toContain('Test case failed: 1 test(s) failed');
+  });
+
+  it('builds Output, All and the channel tabs of a group (criterion 24)', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+
+    expect(tabTitles()).toEqual(['Output', 'All', 'Assert history']);
+  });
+
+  it('starts each test of a group Output with its name as a link that selects it (criterion 29)', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+    const link = [...content().querySelectorAll<HTMLAnchorElement>('.output-test a.test-link')].find(
+      (each) => each.textContent === 'failsOnPurpose',
+    );
+
+    link?.click();
+
+    expect(posted).toContainEqual({ type: 'select', nodeId: idOf('failsOnPurpose') });
+  });
+
+  it('shows cards with #N, the channel in All, the test link and the level coloured by its group (criteria 30, 31)', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+    tabs().find((tab) => tab.textContent === 'All')?.click();
+    const header = content().querySelector('.card .card-header');
+
+    expect(header?.textContent.startsWith('#1 · assert-history · adds')).toBe(true);
+    expect(header?.querySelector('.card-level')?.className).toBe('card-level level-info');
+    expect(header?.querySelector('button.card-copy')?.textContent).toBe('Copy');
+  });
+
+  it('keeps the open tab when the next state arrives (criterion 26)', () => {
+    show({ selected: idOf('CalculatorTest [test]') });
+    tabs().find((tab) => tab.textContent === 'Assert history')?.click();
+    show({ selected: idOf('CalculatorTest [test]') });
+
+    expect(tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')?.textContent).toBe('Assert history');
+  });
+
+  it('posts setLevel when the user picks a level in the picker (criterion 36)', () => {
+    show();
+    const picker = container.querySelector<HTMLSelectElement>('select.level-picker');
+    expect([...(picker?.options ?? [])].map((option) => option.textContent)).toEqual([
+      'Emergency +',
+      'Alert +',
+      'Critical +',
+      'Error +',
+      'Warning +',
+      'Notice +',
+      'Info +',
+      'Debug +',
+    ]);
+
+    if (picker !== null) {
+      picker.value = 'debug';
+      picker.dispatchEvent(new Event('change'));
+    }
+
+    expect(posted).toContainEqual({ type: 'setLevel', level: 'debug' });
+  });
+});
