@@ -56,6 +56,30 @@ describe('RunModel summary', () => {
     ]);
   });
 
+  it('reads the status of a Testo that sends none from the kind of message, as the README says 0.10.39 works', () => {
+    // fail.txt with every status attribute removed: failsOnPurpose has testFailed, skipped has testIgnored.
+    const lines = fixture('fail.txt').map((line) => line.replace(/ status='[a-z]+'/, ''));
+    const state = run({ lines, exitCode: 1 }).state();
+
+    expect(state.counters).toEqual([
+      { status: 'passed', count: 4 },
+      { status: 'failed', count: 1 },
+      { status: 'skipped', count: 1 },
+    ]);
+  });
+
+  it('closes a group of a Testo that sends no status with the worst status of its children, before the run ends', () => {
+    const model = new RunModel();
+    for (const line of fixture('fail.txt')) {
+      model.stdout(0, line.replace(/ status='[a-z]+'/, ''));
+    }
+    const state = model.state();
+    const statusOf = (name: string): string | undefined => Object.values(state.nodes).find((node) => node.name === name)?.status;
+
+    // The statuses Testo sends for these groups in fail.txt.
+    expect(['CalculatorTest [test]', 'Unit', 'Sources'].map(statusOf)).toEqual(['failed', 'failed', 'passed']);
+  });
+
   it('takes the total as the largest of the summed testCount, the started and the finished tests', () => {
     // fail.txt: testCount 4 and 1, six testStarted, six testFinished.
     expect(runOf('fail.txt').state().progress).toEqual({ finished: 6, total: 6 });
@@ -67,6 +91,12 @@ function stoppedLines(): string[] {
   const lines = fixture('fail.txt');
   const cut = lines.findIndex((line) => line.includes("testStarted name='failsOnPurpose'"));
   return lines.slice(0, cut + 1);
+}
+
+/** fail.txt cut before failsOnPurpose starts: only `adds` ran, and it passed. */
+function passedLines(): string[] {
+  const lines = fixture('fail.txt');
+  return lines.slice(0, lines.findIndex((line) => line.includes("testStarted name='failsOnPurpose'")));
 }
 
 interface RunSpec {
@@ -124,7 +154,8 @@ describe('RunModel run lifecycle', () => {
     ['a non-zero exit code over passing tests', { lines: stoppedLines(), exitCode: 255 }, 'failure'],
     ['exit code 0 over a failed test', { lines: fixture('fail.txt'), exitCode: 0 }, 'success'],
     ['no exit code and a failed test', { lines: fixture('fail.txt'), exitCode: null }, 'failure'],
-    ['no exit code and no failure', { lines: stoppedLines(), exitCode: null }, 'success'],
+    ['no exit code and an unfinished test, which becomes aborted', { lines: stoppedLines(), exitCode: null }, 'failure'],
+    ['no exit code and no failure', { lines: passedLines(), exitCode: null }, 'success'],
   ])('gives the verdict of the first row that applies: %s', (_name, spec, verdict) => {
     expect(run(spec).state().verdict).toBe(verdict);
   });
@@ -160,6 +191,19 @@ describe('RunModel run lifecycle', () => {
 
     expect(statusOf('CalculatorTest [test]')).toBe('cancelled');
     expect(statusOf('Unit')).toBe('cancelled');
+    expect(Object.values(state.nodes).filter((node) => node.status === undefined)).toEqual([]);
+  });
+
+  it('marks every unfinished test of a run that ended without a stop aborted, and leaves nothing running', () => {
+    // A process killed in mid-test, a PHP fatal error or exit() in a test: the run ends with tests still open.
+    const state = run({ lines: stoppedLines(), exitCode: 255 }).state();
+    const failsOnPurpose = Object.values(state.nodes).find((node) => node.name === 'failsOnPurpose');
+
+    expect(failsOnPurpose?.status).toBe('aborted');
+    expect(state.counters).toEqual([
+      { status: 'passed', count: 1 },
+      { status: 'aborted', count: 1 },
+    ]);
     expect(Object.values(state.nodes).filter((node) => node.status === undefined)).toEqual([]);
   });
 
@@ -335,8 +379,9 @@ describe('RunModel time and assertions', () => {
       "##teamcity[testStarted name='a' nodeId='1' parentNodeId='0']",
       "##teamcity[testFinished name='a' duration='3' status='passed' nodeId='1']",
       "##teamcity[testStarted name='b' nodeId='2' parentNodeId='0']",
+      "##teamcity[testFinished name='b' duration='3' status='passed' nodeId='2']",
     ];
 
-    expect(run({ lines, exitCode: 0 }).state().totalTooltip).toBe('1 of 2 tests finished. Click to show the whole tree');
+    expect(run({ lines, exitCode: 0 }).state().totalTooltip).toBe('2 of 2 tests finished. Click to show the whole tree');
   });
 });

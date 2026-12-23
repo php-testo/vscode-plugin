@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.2 |
+| Version | 0.3 |
 | Date | 2026-12-23 |
 | Status | Approved |
-| Approved by | the lead `vscode-plugin-lid`, under the person's delegation in #483, on 2026-12-23: «S4 v0.2 … approved as written» (#487) |
+| Approved by | the lead `vscode-plugin-lid`, under the person's delegation in #483, on 2026-12-23: «S4 v0.2 … approved as written» (#487); v0.3 adds criterion 8a, approved by the lead on 2026-12-23 in #493 |
 | Item | #487 (parent #483); map: `docs/feature-map.md` rows R2, R4, R6, C1–C4, C6, C7, C9, C10; C11 is a check only |
 
 Prefixes:
@@ -84,6 +84,7 @@ Each criterion maps to a test in the test plan by its number. «The panel» is t
    | otherwise | `success` |
 7. If Testo is not found in a folder or a process fails to spawn, then the panel shall show the error text in the Output tab (the verdict comes from criterion 6's third row).
 8. When a run is stopped, the model shall mark every unfinished test `cancelled` and recount the counters from the tree. This follows the mockup (`M:IdeRun.vue:171,191`); the IDEA code recounts too (`K:tests/console/TestoStatusStore.kt:91-104`) but never assigns `cancelled` (`K:tests/console/TestoTestStatus.kt:47-53`), so a stopped run without a real failure gets `successCancelled` here.
+8a. When a run ends without a stop while tests are unfinished (a PHP fatal error, `exit()` in a test, a killed process), the model shall mark each of them `aborted` and recount the counters from the tree; the verdict is then `failure` (criterion 6). IDEA never assigns `aborted` itself (`K:tests/console/TestoTestStatus.kt:29,35,40-41`).
 9. The panel shall show one counter `{n} {status}` per Testo status with a count above 0, in the order passed, failed, error, risky, flaky, skipped, cancelled, aborted, with its status icon (`K:tests/console/TestoTestStatus.kt:22-29`; `B:27-35`).
 10. When the user clicks a counter, the panel shall show in the tree only the tests with that status and the groups that hold them, and mark the counter pressed (`K:tests/console/TestoProgressAction.kt:207-262`).
 10a. While a counter is pressed, the panel shall build the output tabs of a selected group or of the whole run from the tests with that status only (Q1; `D:docs/guide/ide-plugin.md:43`; the IDEA code does not, `K:tests/console/TestoChannelsUi.kt:363-364`).
@@ -181,6 +182,7 @@ All five were decided as recommended by the lead on 2026-12-23 (#487); Q1's answ
 | 5 | `two-processes.*.txt`: both processes' top-level nodes under the root, no id clash; `two-folders.*.txt`: one group per folder with the worst child status. |
 | 7 | A run with no process: verdict and Output text. |
 | 8 | `stopped.txt`: open tests are `cancelled`, counters include them. |
+| 8a | A fixture cut after a `testStarted`, exit code 255, no stop: the open test is `aborted`, the verdict `failure`. |
 | 10, 10a, 11 | Filter function over a fixed tree; the tab sets of a group with a pressed counter. |
 | 12, 13 | Timing maths with fixed timestamps: under and over 60 s, each tooltip line shown and hidden. |
 | 15, 16, 18 | Interleaved messages, an orphan, group duration sums. |
@@ -214,6 +216,6 @@ Each criterion sits in one slice; each slice ends with the panel showing its par
 
 | # | Slice | Criteria | Needs |
 |---|---|---|---|
-| S4.1 | Run model, reader additions, the webview view and build pipeline, summary row and tree | 1–6, 8–22, 39, 44, 45 | #485 on `main`; the S1 tests stay green |
+| S4.1 | Run model, reader additions, the webview view and build pipeline, summary row and tree | 1–6, 8, 8a, 9–22, 39, 44, 45 | #485 on `main`; the S1 tests stay green |
 | S4.2 | Output tabs, cards, flags, merge, truncation, level picker, build problem, a run that never started, counters narrowing the tabs | 7, 10a, 23–38 | S4.1 |
 | S4.3 | Channel icons and tints, stack folding, file links | 40–43 | S4.2 |

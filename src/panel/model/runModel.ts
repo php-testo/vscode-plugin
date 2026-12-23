@@ -53,6 +53,8 @@ export class RunModel implements RunObserver {
   private groupFolders = false;
   private timings = new RunTimings();
   private log = new OutputLog();
+  /** What closed a test before its testFinished, for a Testo that sends no `status` (0.10.39). */
+  private verdicts = new Map<string, TestoStatus>();
   /** The sum of the `assertions` attributes; undefined while none arrived. */
   private assertions: number | undefined;
 
@@ -71,6 +73,7 @@ export class RunModel implements RunObserver {
     this.tree = new RunTree();
     this.timings = new RunTimings();
     this.log = new OutputLog();
+    this.verdicts = new Map();
     this.assertions = undefined;
     this.started = 0;
     this.testCount = 0;
@@ -119,10 +122,9 @@ export class RunModel implements RunObserver {
     }
   }
 
+  /** Settles the tests still open: `cancelled` after a stop (criterion 8), `aborted` otherwise (8a). */
   runEnded(stopped: boolean): void {
-    if (stopped) {
-      this.tree.settleUnfinished('cancelled');
-    }
+    this.tree.settleUnfinished(stopped ? 'cancelled' : 'aborted');
     this.ended = { stopped };
     this.timings.noteEnd(this.now());
   }
@@ -179,7 +181,11 @@ export class RunModel implements RunObserver {
         this.log.std(id, attributes);
         return;
       case 'testFailed':
+        this.verdicts.set(id, 'failed');
         this.log.failed(id, attributes);
+        return;
+      case 'testIgnored':
+        this.verdicts.set(id, 'skipped');
         return;
       case 'testSuiteFinished':
         this.tree.finish(id, toStatus(attributes['status']), undefined);
@@ -189,7 +195,9 @@ export class RunModel implements RunObserver {
 
   private finishTest(id: string, attributes: Readonly<Record<string, string>>): void {
     const duration = toNumber(attributes['duration']);
-    this.tree.finish(id, toStatus(attributes['status']), duration);
+    const status = toStatus(attributes['status']) ?? this.verdicts.get(id) ?? 'passed';
+    this.verdicts.delete(id);
+    this.tree.finish(id, status, duration);
     this.timings.noteTestFinished(id, duration, this.now());
     const assertions = toNumber(attributes['assertions']);
     if (assertions !== undefined) {

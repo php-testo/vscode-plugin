@@ -56,8 +56,10 @@ export class RunTree {
     if (node === undefined) {
       return;
     }
-    if (status !== undefined) {
-      node.status = status;
+    // A Testo that sends no status (0.10.39): a group closes with the worst status of its children.
+    const settled = status ?? (node.start.isSuite ? this.worstChild(node.children) : undefined);
+    if (settled !== undefined) {
+      node.status = settled;
     }
     if (duration !== undefined) {
       node.duration = duration;
@@ -119,6 +121,10 @@ export class RunTree {
       node.status = worstStatus(children) ?? empty;
     }
     return this.statusOf(id);
+  }
+
+  private worstChild(children: readonly string[]): TestoStatus | undefined {
+    return worstStatus(children.map((child) => this.statusOf(child)).filter((status) => status !== undefined));
   }
 
   private statusOf(id: string): TestoStatus | undefined {
