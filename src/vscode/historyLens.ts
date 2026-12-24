@@ -26,7 +26,7 @@ export class HistoryLens implements vscode.CodeLensProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeCodeLenses = this.changed.event;
   private index: HistoryIndex | undefined;
-  private readonly subscription: vscode.Disposable;
+  private readonly subscriptions: vscode.Disposable[];
 
   constructor(
     private readonly history: LensHistory,
@@ -35,10 +35,16 @@ export class HistoryLens implements vscode.CodeLensProvider, vscode.Disposable {
     private readonly revealTest: (keys: readonly string[], folders: readonly KeyFolder[]) => void,
   ) {
     // Criterion 25: a run archived, imported, deleted or given another retention redraws the view and the lenses.
-    this.subscription = history.onDidChangeTreeData(() => {
-      this.index = undefined;
-      this.changed.fire();
-    });
+    // A test added, moved or removed in a file moves the lenses too.
+    this.subscriptions = [
+      history.onDidChangeTreeData(() => {
+        this.index = undefined;
+        this.changed.fire();
+      }),
+      tree.onDidChangeFiles(() => {
+        this.changed.fire();
+      }),
+    ];
   }
 
   register(): vscode.Disposable[] {
@@ -57,7 +63,9 @@ export class HistoryLens implements vscode.CodeLensProvider, vscode.Disposable {
   }
 
   dispose(): void {
-    this.subscription.dispose();
+    for (const each of this.subscriptions) {
+      each.dispose();
+    }
     this.changed.dispose();
   }
 
@@ -120,8 +128,10 @@ export class HistoryLens implements vscode.CodeLensProvider, vscode.Disposable {
       await vscode.commands.executeCommand('testo.history.repeat', chosen.run);
       return;
     }
-    await vscode.commands.executeCommand('testo.history.replay', chosen.run);
-    this.revealTest(keys, workspaceFolders());
+    // A refused replay (a run in progress, criterion 14) leaves the live run in the panel: select nothing there.
+    if ((await vscode.commands.executeCommand<boolean | undefined>('testo.history.replay', chosen.run)) === true) {
+      this.revealTest(keys, workspaceFolders());
+    }
   }
 }
 

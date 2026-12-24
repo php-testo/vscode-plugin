@@ -66,16 +66,20 @@ describe('Testo history (S7.2-S7.4)', () => {
     const earlier = latestRunFolder(api);
     assert.ok(api.panelState().verdict !== undefined);
 
+    const started = new Promise<void>((resolve) => {
+      const subscription = api.onDidStartRun(() => {
+        subscription.dispose();
+        resolve();
+      });
+    });
     const running = api.run(new vscode.TestRunRequest([child(api.controller.items, 'tests/MathTest.php')]));
-    for (let waited = 0; api.panelState().verdict !== undefined; waited += 10) {
-      assert.ok(waited < 60000, 'the run started');
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    await vscode.commands.executeCommand('testo.history.replay', row(earlier));
+    await started;
+    // False tells the «Show history» pick list to select nothing in the live run (S7 #544 point 4).
+    assert.equal(await vscode.commands.executeCommand('testo.history.replay', row(earlier)), false);
     await running;
     const live = api.panelState();
 
-    await vscode.commands.executeCommand('testo.history.replay', row(latestRunFolder(api)));
+    assert.equal(await vscode.commands.executeCommand('testo.history.replay', row(latestRunFolder(api))), true);
     assert.deepEqual({ ...live, time: undefined }, { ...api.panelState(), time: undefined });
   });
 

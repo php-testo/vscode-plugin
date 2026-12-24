@@ -20,7 +20,9 @@ import { registerLaunchProvider, type LaunchHost } from './vscode/launchProvider
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
+import { fanOut } from './testo/runObserver';
 import type { RunScope } from './testo/runScope';
+import { RunsInProgress } from './testo/runsInProgress';
 import { TestRunner } from './vscode/testRunner';
 import { affectsMinLogLevel, readMinLogLevel, type ProfileValues } from './vscode/settings';
 import { TestoGate } from './vscode/testoGate';
@@ -52,6 +54,8 @@ export interface TestoExtensionApi {
   readonly launch: LaunchHost;
   /** The test run profiles of `testo.profiles`. */
   readonly namedProfiles: NamedProfiles;
+  /** Fires when a run starts, before its first process. */
+  readonly onDidStartRun: vscode.Event<void>;
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -107,7 +111,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);
   });
-  const runner = new TestRunner(controller, tree, panel.session, reports, undefined, new PhpLocator(log));
+  const inProgress = new RunsInProgress();
+  const runner = new TestRunner(controller, tree, fanOut([panel.session, inProgress.observer]), reports, undefined, new PhpLocator(log));
   const runProfile = controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   const debugProfile = controller.createRunProfile(
     'Debug',
@@ -123,7 +128,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['run', (request, token) => runner.run(request, token)],
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
-  ]), (folder, scope) => runner.runScope(folder, scope));
+  ]), (folder, scope) => runner.runScope(folder, scope), () => inProgress.any);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;
     const node = keys.map((key) => nodeWithKey(nodes, key, folders)).find((each) => each !== undefined);
@@ -193,6 +198,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       profiles: () => [],
     },
     namedProfiles,
+    onDidStartRun: reports.onDidStartRun,
   };
 }
 
