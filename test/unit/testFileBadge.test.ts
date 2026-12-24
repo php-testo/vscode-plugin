@@ -17,7 +17,7 @@ const SOURCE = '<?php\nfinal class Service\n{\n    public function run(): void {
 const TEST_SOURCE = '<?php\nuse Testo\\Test;\nfinal class Checks\n{\n    #[Test]\n    public function adds(): void {}\n}\n';
 
 function input(path: string, source: string | undefined, extra: Partial<BadgeInput> = {}): BadgeInput {
-  return { path, source: () => source, enabled: true, configured: true, rules: {}, ...extra };
+  return { path, source: () => source, enabled: true, configured: () => true, rules: {}, ...extra };
 }
 
 describe('hasTestFileBadge (S8 criterion 14)', () => {
@@ -39,9 +39,18 @@ describe('hasTestFileBadge (S8 criterion 14)', () => {
     expect(hasTestFileBadge({ ...input('/ws/tests/Notes.md', ''), source: read }, parser)).toBe(false);
   });
 
+  it('asks whether Testo is configured only for a PHP file in a suite location with the setting on', () => {
+    const configured = (): boolean => {
+      throw new Error('configured');
+    };
+    expect(hasTestFileBadge(input('/ws/tests/Notes.md', '', { configured }), parser)).toBe(false);
+    expect(hasTestFileBadge(input('/ws/src/UserTest.php', '', { configured, rules: undefined }), parser)).toBe(false);
+    expect(hasTestFileBadge(input('/ws/tests/UserTest.php', '', { configured, enabled: false }), parser)).toBe(false);
+  });
+
   it('badges nothing outside every suite location, where Testo is not configured, with the setting off, or unread', () => {
     expect(hasTestFileBadge(input('/ws/src/UserTest.php', '', { rules: undefined }), parser)).toBe(false);
-    expect(hasTestFileBadge(input('/ws/tests/UserTest.php', '', { configured: false }), parser)).toBe(false);
+    expect(hasTestFileBadge(input('/ws/tests/UserTest.php', '', { configured: () => false }), parser)).toBe(false);
     expect(hasTestFileBadge(input('/ws/tests/UserTest.php', '', { enabled: false }), parser)).toBe(false);
     expect(hasTestFileBadge(input('/ws/tests/Checks.php', undefined), parser)).toBe(false);
   });

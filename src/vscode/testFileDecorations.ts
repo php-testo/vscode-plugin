@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import { readEditorSettings } from '../testo/editorSettings';
@@ -16,6 +17,8 @@ export class TestFileDecorations implements vscode.FileDecorationProvider, vscod
   readonly onDidChangeFileDecorations = this.changed.event;
   private readonly states = new BadgeStates();
   private readonly disposables: { dispose(): void }[] = [this.changed];
+  /** One watcher per workspace folder on its Testo executable, which the PHP file watcher does not see. */
+  private executableWatchers: vscode.Disposable[] = [];
 
   constructor(
     private readonly parser: Parser,
@@ -39,11 +42,16 @@ export class TestFileDecorations implements vscode.FileDecorationProvider, vscod
       configs.onDidClear(() => { this.refreshAll(); }),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (SETTINGS.some((setting) => event.affectsConfiguration(setting))) {
+          this.watchExecutables();
           this.refreshAll();
         }
       }),
-      vscode.workspace.onDidChangeWorkspaceFolders(() => { this.refreshAll(); }),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        this.watchExecutables();
+        this.refreshAll();
+      }),
     );
+    this.watchExecutables();
   }
 
   provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
@@ -53,9 +61,26 @@ export class TestFileDecorations implements vscode.FileDecorationProvider, vscod
   }
 
   dispose(): void {
-    for (const disposable of this.disposables) {
+    for (const disposable of [...this.disposables, ...this.executableWatchers]) {
       disposable.dispose();
     }
+  }
+
+  /** Watches where each folder's executable is now: Testo installed later makes the folder configured (criterion 14). */
+  private watchExecutables(): void {
+    for (const watcher of this.executableWatchers) {
+      watcher.dispose();
+    }
+    this.executableWatchers = (vscode.workspace.workspaceFolders ?? []).flatMap((folder) => {
+      const executable = executableOf(folder);
+      const watcher = vscode.workspace.createFileSystemWatcher(
+        new vscode.RelativePattern(vscode.Uri.file(path.dirname(executable)), path.basename(executable)),
+        false,
+        true,
+        false,
+      );
+      return [watcher, watcher.onDidCreate(() => { this.refreshAll(); }), watcher.onDidDelete(() => { this.refreshAll(); })];
+    });
   }
 
   /** Every file is decorated again. */
@@ -70,12 +95,11 @@ export class TestFileDecorations implements vscode.FileDecorationProvider, vscod
       return false;
     }
     const setting = vscode.workspace.getConfiguration('testo', uri).get<unknown>('decorations.testFiles');
-    const executable = runPathsOf(folder, readSettings(folder.uri)).executable;
     return hasTestFileBadge(
       {
         path: uri.fsPath,
         enabled: readEditorSettings({ testFiles: setting }).testFiles,
-        configured: testoConfigured(executable, this.configs.reachOf(folder)?.configFile, existsSync),
+        configured: () => testoConfigured(executableOf(folder), this.configs.reachOf(folder)?.configFile, existsSync),
         rules: this.configs.rulesFor(uri.fsPath),
         source: () => readSource(uri),
       },
@@ -84,12 +108,15 @@ export class TestFileDecorations implements vscode.FileDecorationProvider, vscod
   }
 }
 
-/** The text of [uri]: of its open document, else of the file; undefined when it cannot be read. */
+function executableOf(folder: vscode.WorkspaceFolder): string {
+  return runPathsOf(folder, readSettings(folder.uri)).executable;
+}
+
+/**
+ * The text of [uri] on disk; undefined when it cannot be read. Not an open document's unsaved text: the badge follows
+ * the file the watcher announces, so it has one source.
+ */
 function readSource(uri: vscode.Uri): string | undefined {
-  const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
-  if (open !== undefined) {
-    return open.getText();
-  }
   try {
     return readFileSync(uri.fsPath, 'utf8');
   } catch {
