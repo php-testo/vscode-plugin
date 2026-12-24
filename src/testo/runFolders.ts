@@ -75,9 +75,10 @@ export class RunFolders {
    * Copies the reports of run [id] written outside its folder into it (S7 criterion 5), completes its `run.json` with
    * its [ending], then deletes the runs no longer kept, with [keep] the newest runs kept. Returns why a report could not
    * be copied or `run.json` could not be written, so a full disk or a removed storage folder does not keep the run from
-   * ending. Run [id] itself is left out of the cleanup: the panel shows it, so a `discard` one goes at the next run's end.
+   * ending. Run [id] and the run [shown] in the panel are left out of the cleanup, as `clear` spares its shown runs: a
+   * `discard` one goes at a later run's end.
    */
-  end(id: string, ending: Omit<RunEnding, 'endedAt'>, keep: number): string | undefined {
+  end(id: string, ending: Omit<RunEnding, 'endedAt'>, keep: number, shown?: string): string | undefined {
     this.inProgress.delete(id);
     const copied = copyReports(this.folderOf(id), ending.reports);
     const file = recordOf(this.folderOf(id));
@@ -91,7 +92,7 @@ export class RunFolders {
         failure = failure === undefined ? why : `${failure}\n${why}`;
       }
     }
-    const failures = [failure, ...this.prune(keep, id)].filter((each) => each !== undefined);
+    const failures = [failure, ...this.prune(keep, id, shown)].filter((each) => each !== undefined);
     return failures.length === 0 ? undefined : failures.join('\n');
   }
 
@@ -217,10 +218,10 @@ export class RunFolders {
   }
 
   /**
-   * Deletes the runs no longer kept, except the just [ended] one; returns why a folder could not be listed or deleted,
-   * going on with the others.
+   * Deletes the runs no longer kept, except the just [ended] one and the [shown] one; returns why a folder could not be
+   * listed or deleted, going on with the others.
    */
-  private prune(keep: number, ended?: string): string[] {
+  private prune(keep: number, ended?: string, shown?: string): string[] {
     const folder = path.join(this.storage, 'runs');
     let ids: string[];
     try {
@@ -231,7 +232,7 @@ export class RunFolders {
     const runs = ids.flatMap((id) => archivedRun(id, readManifestFile(recordOf(this.folderOf(id)))) ?? []);
     const inProgress = new Set(runs.flatMap((run) => (this.isInProgress(run.id) ? [run.id] : [])));
     return runsToDelete(runs, { keep, now: this.now(), inProgress })
-      .filter((id) => id !== ended)
+      .filter((id) => id !== ended && id !== shown)
       .flatMap((id) => this.delete(id));
   }
 }

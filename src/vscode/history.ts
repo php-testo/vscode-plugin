@@ -157,7 +157,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     this.shownReplay = { id: run.id, replay: true };
     this.panel.setReplayTitle(loaded.manifest.label);
     replayLog(loaded.log, loaded.manifest.startedAt, this.panel.session, this.clock);
-    this.reports.showReplay(replayReports(loaded.manifest.reports ?? [], run.path));
+    this.reports.showReplay(run.id, replayReports(loaded.manifest.reports ?? [], run.path));
     this.refresh();
     return true;
   }
