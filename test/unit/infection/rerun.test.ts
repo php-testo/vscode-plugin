@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { MutatedFile, Mutant } from '../../../src/testo/infection/model';
-import { mutantsUnder, processOfMutationDir, rerunNotice, rerunUnits, sourceOf, type RerunUnit } from '../../../src/testo/infection/rerun';
+import { mutantsUnder, processOfMutationDir, rerunNotice, rerunProgress, rerunUnits, sourceOf, type RerunUnit } from '../../../src/testo/infection/rerun';
 
 type Row = { readonly kind: 'file'; readonly file: MutatedFile } | { readonly kind: 'mutant'; readonly mutant: Mutant };
 
@@ -119,5 +119,19 @@ describe('mutantsUnder (S9 criterion 18)', () => {
 
   it('takes the mutants of the chosen rows and of the rows under them, each once, in order', () => {
     expect(mutantsUnder([{ kind: 'mutant', mutant: m2 }, fileRow], children)).toEqual([m2, m1]);
+  });
+});
+
+// #564 (point 11 of the S9.4 review): the progress of a rerun, `B:192` and `B:191`.
+describe('rerunProgress (S9 criterion 18)', () => {
+  const target = (nodeId: string, finished: boolean): Mutant => ({ nodeId, file: '/app/a.php', mutatorClass: 'Plus', mutator: 'Plus', hash: nodeId, finished });
+
+  it('titles the rerun by its count and run, and counts the targets finished so far', () => {
+    const targets = [target('a', false), target('b', false), target('c', false)];
+    const progress = rerunProgress(targets, 'All tests');
+    expect(progress.title).toBe('Rerunning 3 mutants: All tests');
+    expect(progress.message()).toBe('0 of 3 mutants');
+    (targets[1] as Mutant).finished = true;
+    expect(progress.message()).toBe('1 of 3 mutants');
   });
 });

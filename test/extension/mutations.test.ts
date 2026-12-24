@@ -14,11 +14,11 @@ import { useTestPhp } from './testItems';
 const ESCAPED_HASH = '7fef23dae843ecb8be780d94655a9f77';
 
 /** A kept mutation run of the fixture stream and text log in a fresh folder. */
-function keptRun(localPaths: Readonly<Record<string, string>> = {}): string {
+function keptRun(localPaths: Readonly<Record<string, string>> = {}, processFolder?: string): string {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   assert.ok(workspace !== undefined);
   const fixtures = path.join(workspace, '..', 'infection');
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testo-mutations-')), 'p1', 'infection', '1000');
+  const dir = path.join(processFolder ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testo-mutations-')), 'p1'), 'infection', '1000');
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(fixtures, 'retry.teamcity.txt'), path.join(dir, 'stream.log'));
   fs.copyFileSync(path.join(fixtures, 'retry.mutations.log'), path.join(dir, 'mutations.log'));
@@ -188,6 +188,23 @@ describe('the Mutations view (S9.2)', () => {
 
     const refused: unknown = await vscode.commands.executeCommand('testo.mutate', { id: path.basename(folder), path: folder, manifest });
     assert.equal(refused, ONE_PROCESS_PER_FOLDER);
+  });
+
+  // Criterion 19, #564 point 11: «Rerun Mutation Testing» starts the shown run's own process again, here refused by
+  // criterion 3 as a plain run of the fixture has no coverage reports and a failing test.
+  it('reruns mutation testing of the shown run\'s process', async function () {
+    this.timeout(180000);
+    await useTestPhp();
+    await api.run(new vscode.TestRunRequest());
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html !== undefined);
+    const folder = path.dirname(path.dirname(html.path));
+    const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'run.json'), 'utf8')) as { label: string };
+    assert.equal(api.mutations.showArchived(keptRun({}, path.join(folder, 'p0'))), true);
+
+    const notice: unknown = await vscode.commands.executeCommand('testo.mutations.rerunMutationTesting');
+    assert.equal(typeof notice, 'string');
+    assert.ok(String(notice).startsWith(`Mutation testing: ${manifest.label}. Mutation testing needs a run`), String(notice));
   });
 });
 

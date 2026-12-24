@@ -34,6 +34,8 @@ export class MutationMarks implements vscode.Disposable {
   /** The archived run marked while the view shows none, by its folder. */
   private latest: ShownMutationRun | undefined;
   private marked = new Map<string, MarkedFile>();
+  /** The newest kept run while the view shows none, read once until the history changes; null when there is none. */
+  private newest: string | null | undefined;
   /** The normalised host paths of the marked run's files: an edit of one may move its code off Infection's offsets. */
   private watched = new Set<string>();
 
@@ -116,6 +118,13 @@ export class MutationMarks implements vscode.Disposable {
     return file === undefined || mutants === undefined ? undefined : { run: file.run, mutants };
   }
 
+  /** A mutation run was kept or a Testo run deleted: the newest kept run is read again. */
+  historyChanged(): void {
+    this.newest = undefined;
+    this.latest = undefined;
+    this.refresh();
+  }
+
   /** Throttled, not debounced: Infection reports mutants faster than the delay (`KI:TestoMutationEditorMarks.kt:103-106`). */
   refresh(): void {
     this.timer ??= setTimeout(() => {
@@ -153,7 +162,11 @@ export class MutationMarks implements vscode.Disposable {
 
   private markedRun(): ShownMutationRun | undefined {
     const shown = this.view.shown;
-    const dir = markedRun(this.enabled, shown?.dir, shown === undefined && this.enabled ? this.catalog() : []);
+    const catalog = (): readonly { readonly dir: string; readonly startedAt: number }[] => {
+      this.newest ??= markedRun(true, undefined, this.catalog()) ?? null;
+      return this.newest === null ? [] : [{ dir: this.newest, startedAt: 0 }];
+    };
+    const dir = markedRun(this.enabled, shown?.dir, shown === undefined && this.enabled ? catalog() : []);
     if (dir === undefined || dir === shown?.dir) {
       return dir === undefined ? undefined : shown;
     }

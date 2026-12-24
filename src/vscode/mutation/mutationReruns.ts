@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import { ActiveReruns } from '../../testo/infection/activeReruns';
 import type { Mutant } from '../../testo/infection/model';
-import { mutantsUnder, processOfMutationDir, rerunNotice } from '../../testo/infection/rerun';
+import { mutantsUnder, processOfMutationDir, rerunNotice, rerunProgress } from '../../testo/infection/rerun';
 import type { MutantRerun } from '../../testo/infection/rerunLaunch';
+import { canRerun } from '../../testo/infection/shownRun';
 import type { MutationViewRow } from '../../testo/infection/view';
 import type { MutationsView } from './mutationsView';
 import type { MutationStarter } from './mutationStarter';
@@ -48,7 +49,7 @@ export class MutationReruns {
   async rerun(targets: readonly Mutant[]): Promise<void> {
     const shown = this.view.shown;
     const finished = targets.filter((mutant) => mutant.finished);
-    if (shown === undefined || shown.stop !== undefined || this.active.has(shown.dir) || finished.length === 0) {
+    if (shown === undefined || !canRerun(shown, this.active.has(shown.dir)) || finished.length === 0) {
       return;
     }
     let report: () => void = () => undefined;
@@ -60,6 +61,7 @@ export class MutationReruns {
       return;
     }
     const { rerun, title, lingering } = started;
+    const progressText = rerunProgress(finished, title);
     this.active.start(shown.dir, rerun, new Set(finished.map((mutant) => mutant.nodeId)));
     this.view.refresh();
     void rerun.released.then(() => {
@@ -67,10 +69,10 @@ export class MutationReruns {
       this.view.refresh();
     });
     void vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Rerunning ${String(finished.length)} mutants: ${title}`, cancellable: true },
+      { location: vscode.ProgressLocation.Notification, title: progressText.title, cancellable: true },
       (progress, token) => {
         report = () => {
-          progress.report({ message: `${String(finished.filter((mutant) => mutant.finished).length)} of ${String(finished.length)} mutants` });
+          progress.report({ message: progressText.message() });
         };
         report();
         const cancel = token.onCancellationRequested(() => {
@@ -93,10 +95,8 @@ export class MutationReruns {
   }
 
   /** «Rerun Mutation Testing» (criterion 19): a new mutation run of the shown run's process with the settings of now. */
-  private async restart(): Promise<void> {
+  private async restart(): Promise<string | undefined> {
     const at = this.view.shown === undefined ? undefined : processOfMutationDir(this.view.shown.dir);
-    if (at !== undefined) {
-      await this.starter.restart(at.runFolder, at.processIndex);
-    }
+    return at === undefined ? undefined : this.starter.restart(at.runFolder, at.processIndex);
   }
 }

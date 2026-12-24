@@ -69,13 +69,16 @@ export class MutationStarter {
     return undefined;
   }
 
-  /** «Rerun Mutation Testing» (criterion 19): a new mutation run of process [index] of [runFolder] with the settings of now. */
-  async restart(runFolder: string, index: number): Promise<void> {
+  /**
+   * «Rerun Mutation Testing» (criterion 19): a new mutation run of process [index] of [runFolder] with the settings of
+   * now. Resolves the notice it showed instead, if any.
+   */
+  async restart(runFolder: string, index: number): Promise<string | undefined> {
     const read = readManifestFile(recordOf(runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
     const reserved = this.live.reserve(runFolder, index);
     try {
-      await this.startProcess(runFolder, manifest, index, false, this.recordedValues(manifest), !reserved);
+      return await this.startProcess(runFolder, manifest, index, false, this.recordedValues(manifest), !reserved);
     } finally {
       if (reserved) {
         this.live.unreserve(runFolder, index);
@@ -97,7 +100,7 @@ export class MutationStarter {
     let rerun: MutantRerun | undefined;
     try {
       const ready = await this.prepare(at.runFolder, manifest, at.processIndex, false, this.recordedValues(manifest), !reserved);
-      if (ready === undefined) {
+      if (ready === undefined || typeof ready === 'string') {
         return undefined;
       }
       rerun = rerunMutants({ ...ready.launch, runFolder: at.runFolder, dir, run, info, targets, onChange });
@@ -125,21 +128,22 @@ export class MutationStarter {
     afterProfileRun: boolean,
     values: ProfileValues | undefined,
     busy: boolean,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const ready = await this.prepare(runFolder, manifest, index, afterProfileRun, values, busy);
-    if (ready === undefined) {
-      return;
+    if (ready === undefined || typeof ready === 'string') {
+      return ready;
     }
     const launch = startMutationRun({ ...ready.launch, runFolder, processIndex: index, title: ready.manifest.label });
     if (launch.kind === 'refused') {
       void vscode.window.showErrorMessage(launch.message);
-      return;
+      return launch.message;
     }
     this.live.add(runFolder, index, launch, launch.finished);
     void this.commands.follow(launch, ready.manifest.label, ready.toHost);
+    return undefined;
   }
 
-  /** What Infection needs to run for process [index] of [runFolder]; undefined after telling the user why it does not. */
+  /** What Infection needs to run for process [index] of [runFolder]; the notice it showed when it does not run, undefined when silent. */
   private async prepare(
     runFolder: string,
     manifest: RunManifest | undefined,
@@ -147,7 +151,7 @@ export class MutationStarter {
     afterProfileRun: boolean,
     values: ProfileValues | undefined,
     busy: boolean,
-  ): Promise<PreparedProcess | undefined> {
+  ): Promise<PreparedProcess | string | undefined> {
     const folder = vscode.workspace.workspaceFolders?.find((each) => each.name === manifest?.processes?.[index]?.folder);
     const settings = folder === undefined ? undefined : readSettings(folder.uri, values);
     const paths = folder === undefined || settings === undefined ? undefined : runPathsOf(folder, settings);
@@ -172,7 +176,7 @@ export class MutationStarter {
       }
       case 'notice':
         void (decision.severity === 'error' ? vscode.window.showErrorMessage(decision.text) : vscode.window.showInformationMessage(decision.text));
-        return undefined;
+        return decision.text;
     }
     if (folder === undefined || settings === undefined || manifest === undefined) {
       return undefined;
@@ -180,7 +184,7 @@ export class MutationStarter {
     const refusal = containerRefusal(manifest.processes?.[index], settings.commandPrefix);
     if (refusal !== undefined) {
       void vscode.window.showErrorMessage(refusal);
-      return undefined;
+      return refusal;
     }
     const prefix = settings.commandPrefix;
     const container = infectionContainer({
