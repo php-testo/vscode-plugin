@@ -3,6 +3,9 @@ import { rmSync } from 'node:fs';
 import type { ProcessCommand } from '../containerCommand';
 import { closeOrTimeout } from '../containerStop';
 import type { StopInContainer } from './container';
+import { killProcessTree, type KillTree } from './treeKill';
+
+export type { KillTree } from './treeKill';
 import type { MutationStream } from './stream';
 
 /** How an Infection process ended, or what a stop of it found. */
@@ -28,12 +31,6 @@ export type SpawnTool = (
   options: { readonly cwd: string; readonly env?: Readonly<Record<string, string | undefined>> },
 ) => ToolChild;
 
-/**
- * Ends the process [pid] and its children; resolves why it could not, or undefined. [closed] resolves once the process
- * has closed: nothing may be signalled after it, since the id may belong to another process by then.
- */
-export type KillTree = (pid: number, closed: Promise<void>) => Promise<string | undefined>;
-
 export interface InfectionProcessSpec {
   /** `<testo.php> <infection> <arguments>` (criterion 6); one under a command prefix needs [stopInContainer] ({@link PREFIX_REFUSED}). */
   readonly command: ProcessCommand;
@@ -52,6 +49,8 @@ export interface InfectionProcessSpec {
   readonly killTree?: KillTree;
   /** Deletes the coverage copy; `rmSync` unless a test gives another. */
   readonly remove?: (path: string) => void;
+  /** Gets the reason of each stop that left the process unconfirmed, the first and every later one. */
+  readonly onUnconfirmed?: (reason: string) => void;
   /** Gets why a clean-up after the process failed; the outcome stands. */
   readonly warn?: (message: string) => void;
   /** How long a stop waits for the process to close; 10 s unless a test gives another. */
@@ -181,6 +180,11 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     reading = false;
     const outcome: ToolOutcome = { kind: 'unconfirmed', reason };
     settle(outcome);
+    try {
+      spec.onUnconfirmed?.(reason);
+    } catch (error) {
+      warn(error);
+    }
     return outcome;
   };
 
@@ -218,7 +222,8 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     if (pid === undefined) {
       reason = 'Infection has no process id';
     } else {
-      killTree(pid, closed.then(() => undefined)).then(
+      // A kill that throws becomes the reason too, as one that rejects (`KI:TestoToolEnvironment.kt` stop).
+      Promise.resolve().then(() => killTree(pid, closed.then(() => undefined))).then(
         (why) => {
           reason = why;
         },
@@ -243,11 +248,6 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
   };
 }
 
-/** The command that ends a process tree on [platform]; undefined where the process group is signalled instead. */
-export function treeKillCommand(platform: NodeJS.Platform, pid: number): { file: string; args: string[] } | undefined {
-  return platform === 'win32' ? { file: 'taskkill', args: ['/PID', String(pid), '/T', '/F'] } : undefined;
-}
-
 /** `B:300`. */
 export function unconfirmedText(reason: string): string {
   return `Could not confirm that Infection has stopped: ${reason}. Its temporary files are kept. Use Stop to try again.`;
@@ -261,64 +261,6 @@ export function unconfirmedRestoredText(reason: string): string {
 /** `B:302`: before a new start on a process whose earlier run went unconfirmed. */
 export function mayLingerText(reason: string): string {
   return `An earlier Infection process of this run may still be running (${reason}): check the processes in that interpreter.`;
-}
-
-/** The time a process group gets after SIGTERM before SIGKILL. */
-const KILL_GRACE_MS = 3_000;
-
-/**
- * Sends SIGTERM to the group [pid] leads, then SIGKILL after [graceMs] unless the group closed first: its id may be
- * reused by then.
- */
-export function signalTree(
-  pid: number,
-  closed: Promise<void>,
-  signal: (pid: number, signal: NodeJS.Signals) => void = signalGroup,
-  graceMs: number = KILL_GRACE_MS,
-): Promise<string | undefined> {
-  signal(pid, 'SIGTERM');
-  const timer = setTimeout(() => {
-    signal(pid, 'SIGKILL');
-  }, graceMs);
-  timer.unref();
-  void closed.then(() => {
-    clearTimeout(timer);
-  });
-  return Promise.resolve(undefined);
-}
-
-const killProcessTree: KillTree = (pid, closed) => {
-  const command = treeKillCommand(process.platform, pid);
-  if (command === undefined) {
-    return signalTree(pid, closed);
-  }
-  return new Promise((resolve) => {
-    let errors = '';
-    const taskkill = spawn(command.file, command.args, { windowsHide: true });
-    taskkill.stderr.on('data', (chunk: Buffer) => {
-      errors += chunk.toString();
-    });
-    taskkill.on('error', (error) => {
-      resolve(`taskkill could not start: ${error.message}`);
-    });
-    taskkill.on('close', (code) => {
-      // 128: the process was already gone.
-      resolve(code === 0 || code === 128 ? undefined : `taskkill exited with code ${String(code)}: ${errors.trim()}`);
-    });
-  });
-};
-
-/** Signals the group Infection leads (it was spawned detached), or the process alone when there is no group. */
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // Already gone.
-    }
-  }
 }
 
 function messageOf(error: unknown): string {
