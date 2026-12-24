@@ -309,6 +309,15 @@ describe('StartedTests', () => {
     tests.finished('x');
     expect(tests.pending()).toEqual(['a', 'c']);
   });
+
+  it('lists every test that started, finished or not, once each in start order (S7 criterion 4)', () => {
+    const tests = new StartedTests<string>();
+    tests.started('a');
+    tests.started('b');
+    tests.finished('a');
+    tests.started('a');
+    expect(tests.all()).toEqual(['a', 'b']);
+  });
 });
 
 describe('isStopRequest', () => {

@@ -23,7 +23,7 @@ import { CoverageJob, CoverageStore } from './coverage';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
 import { runProcess, stopInContainer, type ProcessSpec } from './testoProcess';
-import { silentObserver, type RunObserver } from './runObserver';
+import { fanOut, silentObserver, type RunObserver } from './runObserver';
 import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
 import { readDebugPort, readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
@@ -130,6 +130,7 @@ export class TestRunner {
       copies: copyOutcomes(this.tree, items ?? this.tree.roots()),
       processes: { next: 0 },
       reports: undefined,
+      observer: this.observer,
       began: false,
       staging: new RunStaging(String(Date.now()), nodeStagingFs),
       ...(debugPort === undefined ? {} : { debugPort }),
@@ -150,7 +151,10 @@ export class TestRunner {
       job.staging = new RunStaging(job.reports.id, nodeStagingFs);
     }
     job.began = true;
-    this.observer.runStarted(folders);
+    if (job.reports !== undefined) {
+      job.observer = fanOut(this.observer, job.reports.recording);
+    }
+    job.observer.runStarted(folders);
   }
 
   /** The location keys of the items [request] includes and excludes (S7 criteria 2, 4). */
@@ -158,25 +162,29 @@ export class TestRunner {
     if (request.include === undefined && (request.exclude ?? []).length === 0) {
       return 'all';
     }
-    const keys = (items: readonly vscode.TestItem[]): string[] =>
-      items.flatMap((item) => {
-        const location = this.tree.locationOf(item);
-        const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
-        return location === undefined || folder === undefined ? [] : [locationKey(folder.name, folder.uri.fsPath, location)];
-      });
-    return { include: keys(request.include ?? []), exclude: keys(request.exclude ?? []) };
+    return { include: this.keysOf(request.include ?? []), exclude: this.keysOf(request.exclude ?? []) };
+  }
+
+  /** The location keys of [items], leaving out those with no location or workspace folder. */
+  private keysOf(items: readonly vscode.TestItem[]): string[] {
+    return items.flatMap((item) => {
+      const location = this.tree.locationOf(item);
+      const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
+      return location === undefined || folder === undefined ? [] : [locationKey(folder.name, folder.uri.fsPath, location)];
+    });
   }
 
   private endJob(job: RunJob, stopped: boolean): void {
     for (const line of job.reports?.end(stopped) ?? []) {
       job.run.appendOutput(`${line.text}\r\n`);
-      this.observer.notice(line.folder, line.text, false);
+      job.observer.notice(line.folder, line.text, false);
     }
     reportAbstract(job.run, this.tree, job.copies);
     job.run.end();
     if (job.began) {
-      this.observer.runEnded(stopped);
+      job.observer.runEnded(stopped);
     }
+    job.reports?.close(this.keysOf(job.started.all()));
   }
 
   private async runFolders(job: RunJob, stop: StopToken): Promise<void> {
@@ -248,12 +256,12 @@ export class TestRunner {
     for (const outside of invocations.outside) {
       const notice = `Skipped ${outside}: it is outside the working directory ${cwd}.`;
       run.appendOutput(`${notice}\r\n`);
-      this.observer.notice(folder.uri.fsPath, notice, false);
+      job.observer.notice(folder.uri.fsPath, notice, false);
     }
     if (!existsSync(executable)) {
       const message = `Testo is not found at ${executable}. Install testo/testo with Composer or set testo.executable.`;
       run.appendOutput(`${message}\r\n`);
-      this.observer.notice(folder.uri.fsPath, message, true);
+      job.observer.notice(folder.uri.fsPath, message, true);
       void vscode.window.showErrorMessage(message);
       return;
     }
@@ -279,7 +287,7 @@ export class TestRunner {
       );
       if (report?.notice !== undefined) {
         run.appendOutput(`${report.notice}\r\n`);
-        this.observer.notice(folder.uri.fsPath, report.notice, false);
+        job.observer.notice(folder.uri.fsPath, report.notice, false);
       }
       const testo = [...testoArguments, ...(coverage?.testoArguments ?? []), ...(report?.flags ?? [])];
       const command = processCommand({
@@ -329,7 +337,7 @@ export class TestRunner {
         cwd: coverage?.cwd ?? cwd,
         folder: folder.uri.fsPath,
         index,
-        observer: this.observer,
+        observer: job.observer,
       };
       const end = await runProcess(spec, token);
       // A process still running in the container keeps its staging folder and pid file (S10 criterion 19).
@@ -392,6 +400,8 @@ interface RunJob {
   readonly processes: { next: number };
   /** Set when the run begins. */
   reports: ReportRun | undefined;
+  /** Hears the run's events: the runner's observer, and from the run's begin also its recording (S7 criterion 1). */
+  observer: RunObserver;
   began: boolean;
   /** The staging folders of processes under a prefix; named after the run folder once the run begins. */
   staging: RunStaging;

@@ -22,6 +22,7 @@ import {
 import { historyKeep } from '../testo/runArchive';
 import { RunFolders, type RunFolder, type RunStart, type WrittenReport } from '../testo/runFolders';
 import type { RunEvent } from '../testo/runReader';
+import { RunRecording, type RunSummary } from '../testo/runRecording';
 
 type ReportEvent = Extract<RunEvent, { kind: 'report' }>;
 
@@ -75,11 +76,14 @@ export class ReportService implements vscode.Disposable {
     const run: ReportRun = new ReportRun(
       folder,
       new RunReports(readReportSettings(undefined)),
-      (id, written, number, cancelled) => this.ended(id, written, number, cancelled),
+      (id, written, number, cancelled, summary) => this.ended(id, written, number, cancelled, summary),
       (buttons) => {
         if (this.current.is(run)) {
           this.buttons(buttons);
         }
+      },
+      (message) => {
+        this.log.error(message);
       },
     );
     return run;
@@ -132,9 +136,9 @@ export class ReportService implements vscode.Disposable {
     }
   }
 
-  private ended(id: string, written: readonly WrittenReport[], number: NameNumber, cancelled: boolean): RunEndActions {
+  private ended(id: string, written: readonly WrittenReport[], number: NameNumber, cancelled: boolean, summary: RunSummary): RunEndActions {
     const keep = historyKeep(vscode.workspace.getConfiguration('testo.history').get<unknown>('keep'));
-    const failure = this.folders.end(id, { processes: [], counts: {}, reports: written, cancelled }, keep);
+    const failure = this.folders.end(id, { ...summary, reports: written, cancelled }, keep);
     if (failure !== undefined) {
       this.log.error(failure);
     }
@@ -208,14 +212,26 @@ interface RunEndActions {
 /** The reports of one run: its folder, each process's flags and announced reports, and what its end does. */
 export class ReportRun {
   private readonly announced: AnnouncedReports;
+  /** The archive of this run: give it the run's events (S7 criteria 1, 3, 6). */
+  readonly recording: RunRecording;
+  /** Set by {@link end}, taken by {@link close}. */
+  private ending: { cancelled: boolean; written: readonly WrittenReport[]; decided: ReturnType<RunReports['end']> } | undefined;
 
   constructor(
     private readonly folder: RunFolder,
     private readonly decisions: RunReports,
-    private readonly ended: (id: string, written: readonly WrittenReport[], number: NameNumber, cancelled: boolean) => RunEndActions,
+    private readonly ended: (
+      id: string,
+      written: readonly WrittenReport[],
+      number: NameNumber,
+      cancelled: boolean,
+      summary: RunSummary,
+    ) => RunEndActions,
     private readonly buttons: (buttons: readonly ReportButton[]) => void,
+    logError: (message: string) => void,
   ) {
     this.announced = new AnnouncedReports(folder.startedAt);
+    this.recording = new RunRecording({ folder: folder.path, startedAt: folder.startedAt, now: Date.now, folderName, failed: logError });
   }
 
   /** The run's id, the name of its folder. */
@@ -272,14 +288,30 @@ export class ReportRun {
   }
 
   /**
-   * Ends the run: records its written reports, then opens and notifies as criteria 14 and 21 say. Returns the output
-   * lines of criterion 8, each with the workspace folder of its report.
+   * Ends the run's reports: decides what its end opens and notifies (criteria 14, 21). Returns the output lines of
+   * criterion 8, each with the workspace folder of its report; {@link close} then records the run.
    */
   end(cancelled: boolean): readonly { readonly folder: string; readonly text: string }[] {
     const written = this.announced.written();
     const decided = this.decisions.end(cancelled, written, this.announced.announcedPaths());
     this.showButtons();
-    const actions = this.ended(this.folder.id, written, (report) => this.decisions.nameNumber(report), cancelled);
+    this.ending = { cancelled, written, decided };
+    return decided.lines;
+  }
+
+  /**
+   * Records the ended run: `tests.txt` from the location [testKeys] of the tests that started, then `run.json` with what
+   * {@link recording} gathered (S7 criteria 3, 4); then opens and notifies as {@link end} decided.
+   */
+  close(testKeys: readonly string[]): void {
+    if (this.ending === undefined) {
+      return;
+    }
+    const { cancelled, written, decided } = this.ending;
+    this.ending = undefined;
+    this.recording.writeTests(testKeys);
+    const summary = this.recording.summary();
+    const actions = this.ended(this.folder.id, written, (report) => this.decisions.nameNumber(report), cancelled, summary);
     for (const { report, how } of decided.open) {
       void actions.open(report, how);
     }
@@ -290,8 +322,12 @@ export class ReportRun {
         }
       });
     }
-    return decided.lines;
   }
+}
+
+/** The name of the workspace folder at [folderPath], as `run.json` and the location keys use it. */
+function folderName(folderPath: string): string {
+  return vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folderPath))?.name ?? path.basename(folderPath);
 }
 
 /** The label VS Code gives `revealFileInOS` here. */

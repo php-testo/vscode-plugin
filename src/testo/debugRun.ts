@@ -198,9 +198,16 @@ async function runUnder(host: DebugRunHost, session: DebugSessionHandle): Promis
 /** The tests of a run that started and have no outcome yet. */
 export class StartedTests<T> {
   private readonly open = new Set<T>();
+  private readonly ever = new Set<T>();
 
   started(test: T): void {
     this.open.add(test);
+    this.ever.add(test);
+  }
+
+  /** Every test that started in the run, once each, in the order of its first start. */
+  all(): T[] {
+    return [...this.ever];
   }
 
   finished(test: T): void {
