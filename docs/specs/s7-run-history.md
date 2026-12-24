@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.8 (the run that just ended keeps its files until the next run's end; a report inside the run folder records its place in `run.json`) |
+| Version | 0.9 (the history lens matches `<key>@<kind>` for any kind; a run's end also spares the run the panel shows) |
 | Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506); 0.7 approved by the lead, 2026-12-24 (#506); 0.8 approved by the lead, 2026-12-24 (#544) |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506); 0.7 approved by the lead, 2026-12-24 (#506); 0.8 approved by the lead, 2026-12-24 (#544); 0.9 approved by the lead, 2026-12-24 (#544) |
 | Item | #496 (parent #490); map `docs/feature-map.md` rows Y1–Y6, slice S7, decision Q6 |
 
 Prefixes:
@@ -66,7 +66,7 @@ Every run is kept on disk. The user finds past runs in a history view, replays o
 
 ### Retention
 
-7. When a run ends, the extension shall delete the run folders that are complete and `discard`; incomplete ones not in progress whose run id is older than 24 hours; and complete `auto` runs beyond the newest `testo.history.keep`; never a `locked` run, a run in progress, a run with a mutation run in progress (S9), or the run of criterion 10, which takes none of the newest `testo.history.keep` places; the run that just ended is not deleted by its own end, so a `discard` one keeps its files until the next run's end (0.8). This replaces the deletion of `S5:` criterion 5 (Q3).
+7. When a run ends, the extension shall delete the run folders that are complete and `discard`; incomplete ones not in progress whose run id is older than 24 hours; and complete `auto` runs beyond the newest `testo.history.keep`; never a `locked` run, a run in progress, a run with a mutation run in progress (S9), or the run of criterion 10, which takes none of the newest `testo.history.keep` places; neither the run that just ended nor the run the panel shows is deleted by that end, so a `discard` one keeps its files until a later run's end (0.8, 0.9). This replaces the deletion of `S5:` criterion 5 (Q3).
 8. When the user chooses Keep, Do Not Keep or Lock on a run, the extension shall set its retention to `auto`, `discard` or `locked`, for a run in progress at its end; a `discard` run shall leave the history at once.
 9. When the user runs «Clear History», the extension shall ask in a modal warning «Delete the archived Testo runs of this workspace, including the reports captured with them? The run the panel shows leaves the history but keeps its files until the next cleanup.» (`B:116-117`) with «Delete Unlocked», «Delete All» and Cancel, then delete those complete runs, except that a run in progress, with a mutation run in progress (S9) or shown in the panel becomes `discard`, and the run of criterion 10 stays.
 10. While a workspace folder has complete runs of profile `coverage` or `mutation` whose `run.json` lists a report, the extension shall keep the newest of them on disk; once it is `discard` it shall leave the history, and it shall be deleted when a newer such run exists and no mutation run of it is in progress (Q7). The end of a mutation run starts no prune.
@@ -95,7 +95,7 @@ Every run is kept on disk. The user finds past runs in a history view, replays o
 
 ### CodeLens and settings
 
-24. While a complete run that is not `discard` lists in `tests.txt` a key that matches a test's location key: `<key>`, `<key>::` followed by more, or `<key>@<kind>` for one of its kinds, as criterion 4 keys a test reported with a test type; the extension shall show «Show history» above that test function, method or benchmark declaration, never above a class (`K:ui/TestoHistoryCodeVisionProvider.kt:50-52`).
+24. While a complete run that is not `discard` lists in `tests.txt` a key that matches a test's location key: `<key>`, `<key>::` followed by more, or `<key>@<kind>` for any kind, as criterion 4 keys a test reported with a test type (0.9: a run records a test only under a kind it was reported with); the extension shall show «Show history» above that test function, method or benchmark declaration, never above a class (`K:ui/TestoHistoryCodeVisionProvider.kt:50-52`).
 25. When a run is archived, Clear or retention deletes runs, a retention changes or a run is imported, the extension shall fire `onDidChangeCodeLenses`.
 26. When the user clicks the lens, the extension shall show a pick list «Runs with this test», newest first, rows as in criterion 11, each with the buttons «Load replay» (replay, then reveal the test in the panel) and «Repeat run»; with no such run left it shall show «No archived Testo run contains this test yet — run it to record one.» (`B:110`).
 27. When `testo.history.keep` holds a value that is not an integer from 1 up, the extension shall use 10.
