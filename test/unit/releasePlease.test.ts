@@ -47,6 +47,14 @@ describe('releases through release-please', () => {
     expect(ci).toContain('name: testo-vscode-${{ inputs.ref || github.sha }}');
   });
 
+  // 0.1.0 went out by hand (tag v0.1.0, Open VSX) before release-please: its notes need their own heading, or
+  // release-please puts them under the next version's entry.
+  it.runIf(released)('keeps the published 0.1.0 notes under their own heading below the changelog title', () => {
+    const changelog = read('CHANGELOG.md');
+    expect(changelog.startsWith('# Changelog\n')).toBe(true);
+    expect(changelog).toMatch(/^## 0\.1\.0 \(2026-12-24\)\n\nThe first preview \(alpha\) release/m);
+  });
+
   it.runIf(!released)('leaves the changelog title and the 0.1.0 heading to release-please until the first release', () => {
     const changelog = read('CHANGELOG.md');
     expect(changelog.startsWith('The first preview (alpha) release')).toBe(true);

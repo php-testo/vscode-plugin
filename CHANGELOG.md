@@ -1,3 +1,7 @@
+# Changelog
+
+## 0.1.0 (2026-12-24)
+
 The first preview (alpha) release, published by `Testo` as `Testo.testo-vscode` on the Visual Studio Marketplace and
 Open VSX.
 
@@ -31,16 +35,15 @@ Open VSX.
 * export a run as a zip and import one back, and reveal a run's folder
 * show a «Show history» lens above each test an archived run holds
 * open the file `testo` as PHP, and warn on `#[Group]` names the command line cannot select
-* in the class body of a Testo test class, complete `test`, `data` and `bench` into a test method, a data provider
-  and a bench method, adding the `use` their attribute needs
-* **Generate Testo Test Method**: a source action that adds a `#[Test]` method after the member at the cursor, as
-  PhpStorm's Generate does
 * run Testo in a container through `testo.commandPrefix` (for example `docker compose exec`) with
   `testo.pathMappings`: results, failures and stack frames map back to the host files, and Cancel stops PHP in the
   container
 * with `testo.php` empty, run the PHP of DEVSENSE PHP Tools, else of `php.executablePath`,
   `php.validate.executablePath` or `php.debug.executablePath`, else `php` on the `PATH`; the Testo output channel names it
-* start Testo from Run and Debug: launch configurations of type `testo` with `kind`, `profile` and `paths`
-* run named profiles from `testo.profiles` in Run, Debug and Coverage: a type, suite and group filter and settings of
-  their own; pass PHP options (`testo.phpOptions`) and environment variables (`testo.env`) to every Testo process
 * package the extension as a VSIX (`npm run vsix`)
+
+### Continuous integration
+
+* check the extension on Ubuntu and Windows and build the VSIX on every push to `main` and every pull request
+* publish a tagged version `v*` to Open VSX and attach the VSIX to a GitHub release, for the upload to the Visual
+  Studio Marketplace
