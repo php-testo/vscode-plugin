@@ -64,7 +64,40 @@ export interface Invocations {
   readonly argumentLists: readonly (readonly string[])[];
   /** The targets each process of {@link argumentLists} runs, in the same order; none for a run of everything. */
   readonly targetLists: readonly (readonly TestLocation[])[];
+  /** The parts of each process of {@link argumentLists}, for a caller that adds coverage, filter or report arguments. */
+  readonly processes: readonly ProcessArguments[];
   readonly outside: readonly string[];
+}
+
+/** The parts of one process's Testo arguments, which {@link processArguments} puts in order. */
+export interface ProcessArguments {
+  /** `run` and the runner options with `--teamcity`. */
+  readonly leading: readonly string[];
+  readonly coverage?: readonly string[];
+  /** Each one becomes `--type <t>`. */
+  readonly types?: readonly string[];
+  /** `--suite` and `--group` arguments of a profile (spec S11, criterion 8). */
+  readonly filter?: readonly string[];
+  readonly reports?: readonly string[];
+  readonly config?: string;
+  /** `--path` and `--filter` arguments. */
+  readonly selectors: readonly string[];
+}
+
+/**
+ * The arguments of one process in the order of spec S11 criterion 8 (`BL:command-run.txt:80,98,128-152`): runner
+ * options, coverage, `--type`, `--suite` and `--group`, reports, `--config`, selectors.
+ */
+export function processArguments(parts: ProcessArguments): string[] {
+  return [
+    ...parts.leading,
+    ...(parts.coverage ?? []),
+    ...(parts.types ?? []).flatMap((type) => ['--type', type]),
+    ...(parts.filter ?? []),
+    ...(parts.reports ?? []),
+    ...(parts.config === undefined ? [] : ['--config', parts.config]),
+    ...parts.selectors,
+  ];
 }
 
 /**
@@ -77,9 +110,11 @@ export function buildInvocations(
   workingDirectory: string,
   options: CommandOptions,
 ): Invocations {
-  const base = baseArguments(options);
+  const leading = leadingArguments(options);
+  const config = options.config === undefined ? {} : { config: options.config };
   if (targets === undefined) {
-    return { argumentLists: [base], targetLists: [[]], outside: [] };
+    const parts: ProcessArguments = { leading, ...config, selectors: [] };
+    return { argumentLists: [processArguments(parts)], targetLists: [[]], processes: [parts], outside: [] };
   }
   const outside: string[] = [];
   const whole: Selector[] = [];
@@ -109,23 +144,26 @@ export function buildInvocations(
       processes.push(type === undefined ? { selectors } : { type, selectors });
     }
   }
-  const argumentLists = processes.map(({ type, selectors }) => [
-    ...base,
-    ...(type === undefined ? [] : ['--type', type]),
-    ...selectorArguments(selectors),
-  ]);
+  const parts = processes.map(
+    ({ type, selectors }): ProcessArguments => ({
+      leading,
+      ...(type === undefined ? {} : { types: [type] }),
+      ...config,
+      selectors: selectorArguments(selectors),
+    }),
+  );
   const targetLists = processes.map(({ selectors }) => selectors.map((selector) => selector.target));
-  return { argumentLists, targetLists, outside };
+  return { argumentLists: parts.map(processArguments), targetLists, processes: parts, outside };
 }
 
 /** `run`, the runner options with `--teamcity`, and `--config` when given: what every process starts with. */
 export function baseArguments(options: CommandOptions): string[] {
-  return [
-    'run',
-    ...options.runnerOptions,
-    ...(options.runnerOptions.includes(TEAMCITY) ? [] : [TEAMCITY]),
-    ...(options.config === undefined ? [] : ['--config', options.config]),
-  ];
+  return [...leadingArguments(options), ...(options.config === undefined ? [] : ['--config', options.config])];
+}
+
+/** `run` and the runner options with `--teamcity`. */
+function leadingArguments(options: CommandOptions): string[] {
+  return ['run', ...options.runnerOptions, ...(options.runnerOptions.includes(TEAMCITY) ? [] : [TEAMCITY])];
 }
 
 /**

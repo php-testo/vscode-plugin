@@ -4,6 +4,7 @@ import {
   buildInvocations,
   filterOf,
   htmlNeedsNewerTesto,
+  processArguments,
   reportArguments,
   SELECTOR_BUDGET,
   testTypeOf,
@@ -17,7 +18,7 @@ const BASE = ['run', '-q', '-n', '--teamcity'];
 
 describe('buildInvocations', () => {
   it('runs everything with no targets', () => {
-    expect(buildInvocations(undefined, 'd:/p', OPTIONS)).toEqual({ argumentLists: [BASE], targetLists: [[]], outside: [] });
+    expect(buildInvocations(undefined, 'd:/p', OPTIONS)).toEqual({ argumentLists: [BASE], targetLists: [[]], processes: [{ leading: BASE, selectors: [] }], outside: [] });
   });
 
   it('narrows to files by relative path', () => {
@@ -173,7 +174,7 @@ describe('buildInvocations', () => {
 
   it('reports targets outside the working directory instead of running everything', () => {
     const result = buildInvocations([{ path: '/elsewhere/a.php' }], '/p', OPTIONS);
-    expect(result).toEqual({ argumentLists: [], targetLists: [], outside: ['/elsewhere/a.php'] });
+    expect(result).toEqual({ argumentLists: [], targetLists: [], processes: [], outside: ['/elsewhere/a.php'] });
   });
 
   it('sends no path for a target that is the working directory itself', () => {
@@ -286,5 +287,51 @@ describe('reportArguments (S5 criteria 1–4)', () => {
     expect(htmlNeedsNewerTesto([], { html: false, junit: true })).toBe(false);
     expect(htmlNeedsNewerTesto(['--log-html=x'], { html: true, junit: true })).toBe(false);
     expect(htmlNeedsNewerTesto([], { html: true, junit: true, testoVersion: '0.10.41' })).toBe(false);
+  });
+});
+
+describe('processArguments (S11 criterion 8)', () => {
+  it('puts runner options, coverage, --type, --suite, --group, reports, --config and selectors in this order', () => {
+    // BL:command-run.txt «suites and type» and «configuration file from framework settings», with S6 coverage added.
+    expect(
+      processArguments({
+        leading: BASE,
+        coverage: ['--coverage-clover=/r/p0/clover.xml', '--type=!bench'],
+        types: ['bench'],
+        filter: ['--suite', 'Unit', '--suite', 'My Suite', '--group', '!slow'],
+        reports: ['--log-junit=/r/p0/junit.xml'],
+        config: '/w/testo.php',
+        selectors: ['--path', 'tests/CalcTest.php'],
+      }),
+    ).toEqual([
+      ...BASE,
+      '--coverage-clover=/r/p0/clover.xml',
+      '--type=!bench',
+      '--type',
+      'bench',
+      '--suite',
+      'Unit',
+      '--suite',
+      'My Suite',
+      '--group',
+      '!slow',
+      '--log-junit=/r/p0/junit.xml',
+      '--config',
+      '/w/testo.php',
+      '--path',
+      'tests/CalcTest.php',
+    ]);
+  });
+
+  it('gives buildInvocations the parts of each process, which put together are its argument list', () => {
+    const result = buildInvocations([{ path: '/p/tests/CalcBench.php', symbol: '\\CalcBench', member: 'sum', kind: 'bench' }], '/p', {
+      ...OPTIONS,
+      config: '/p/testo.php',
+    });
+    expect(result.processes).toEqual([
+      { leading: BASE, types: ['bench'], config: '/p/testo.php', selectors: ['--path', 'tests/CalcBench.php', '--filter', 'CalcBench::sum'] },
+    ]);
+    expect(result.argumentLists).toEqual(result.processes.map(processArguments));
+    expect(result.argumentLists[0]).toEqual([...BASE, '--type', 'bench', '--config', '/p/testo.php', '--path', 'tests/CalcBench.php', '--filter', 'CalcBench::sum']);
   });
 });

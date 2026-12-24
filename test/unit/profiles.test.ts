@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffProfiles, profileLabel, readProfiles, type TestoProfile } from '../../src/testo/profiles';
+import { diffProfiles, filterArguments, processTypes, profileLabel, profileSettings, readProfiles, skippedTypeNotice, type TestoProfile } from '../../src/testo/profiles';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -204,5 +204,64 @@ describe('diffProfiles (S11 criterion 6)', () => {
     expect(slots(diff.remove)).toEqual(['P/debug']);
     expect(slots(diff.add)).toEqual(['P/mutation']);
     expect(diff.keep).toEqual([{ name: 'P', kind: 'run', profile: next }]);
+  });
+});
+
+describe('filterArguments (S11 criterion 8)', () => {
+  it('gives --suite per suite, --group per group and --group !<g> per excluded group, a leading ! kept once', () => {
+    // BL:command-run.txt «groups and excluded groups» and «suites and type».
+    expect(filterArguments({ suites: ['Unit', 'My Suite'], groups: ['db', 'a b'], excludeGroups: ['slow', '!flaky'] })).toEqual([
+      '--suite',
+      'Unit',
+      '--suite',
+      'My Suite',
+      '--group',
+      'db',
+      '--group',
+      'a b',
+      '--group',
+      '!slow',
+      '--group',
+      '!flaky',
+    ]);
+    expect(filterArguments({ suites: [], groups: [], excludeGroups: [] })).toEqual([]);
+  });
+});
+
+describe('processTypes (S11 criterion 9)', () => {
+  it('gives a process without a type of its own every type of the profile', () => {
+    expect(processTypes(['bench', '!test'], undefined)).toEqual(['bench', '!test']);
+    expect(processTypes([], undefined)).toEqual([]);
+  });
+
+  it('keeps an own type the profile allows, and skips one it leaves out', () => {
+    expect(processTypes([], 'bench')).toEqual(['bench']);
+    expect(processTypes(['!bench'], 'test')).toEqual(['test']);
+    expect(processTypes(['test'], 'test')).toEqual(['test']);
+    expect(processTypes(['!bench'], 'bench')).toBeUndefined();
+    expect(processTypes(['test'], 'bench')).toBeUndefined();
+    expect(processTypes(['test', '!test'], 'test')).toBeUndefined();
+  });
+
+  it('words the skip notice', () => {
+    expect(skippedTypeNotice('tests/CalcBench.php', 'Fast', 'bench')).toBe('Skipped tests/CalcBench.php: profile Fast leaves out type bench.');
+  });
+});
+
+describe('profileSettings (S11 criterion 7, «Run-time keys»)', () => {
+  const folder: Record<string, unknown> = { php: 'php', env: { A: 'folder', B: 'folder' }, runnerOptions: ['-q'] };
+  const get = (key: string): unknown => folder[key];
+
+  it('gives the profile value of a run-time key over the folder value, and the folder value for the rest', () => {
+    const read = profileSettings(get, { php: '/opt/php', runnerOptions: [] });
+    expect(read('php')).toBe('/opt/php');
+    expect(read('runnerOptions')).toEqual([]);
+    expect(read('include')).toBeUndefined();
+  });
+
+  it('merges env by variable name, the profile winning', () => {
+    expect(profileSettings(get, { env: { B: 'profile', C: 'profile' } })('env')).toEqual({ A: 'folder', B: 'profile', C: 'profile' });
+    expect(profileSettings(get, {})('env')).toEqual({ A: 'folder', B: 'folder' });
+    expect(profileSettings(() => undefined, { env: { C: 'profile' } })('env')).toEqual({ C: 'profile' });
   });
 });
