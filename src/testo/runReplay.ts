@@ -1,3 +1,6 @@
+import * as path from 'node:path';
+import { RunReports } from './reports';
+import type { WrittenReport } from './runManifest';
 import { readEventLog, type RecordedEvent } from './runArchive';
 import type { RunObserver } from './runObserver';
 
@@ -62,4 +65,18 @@ function dispatch(event: RecordedEvent, target: RunObserver): void {
       target.runEnded(event.stopped);
       return;
   }
+}
+
+/**
+ * The report buttons of a replayed run (criterion 15): one ready button per HTML report `run.json` lists, at its copy
+ * in the run folder [runFolder] when it has one; never the time rule of S5 criterion 7, and nothing opens on its own.
+ */
+export function replayReports(reports: readonly WrittenReport[], runFolder: string): RunReports {
+  const decisions = new RunReports({ autoOpen: 'never', notify: false });
+  const located = reports.map((report) => (report.copy === undefined ? report : { ...report, path: path.join(runFolder, report.copy) }));
+  for (const report of located) {
+    decisions.announce(report);
+  }
+  decisions.end(true, located);
+  return decisions;
 }
