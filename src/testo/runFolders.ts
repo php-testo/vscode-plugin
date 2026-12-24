@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { normalizePath } from './locationHint';
 import { copyReports } from './reportCopies';
 import { keptReportRuns, runsToDelete, type ArchivedRun, type Retention } from './retention';
-import { archivedRun, readManifestFile, reason, recordOf, runIdsIn, writeAtomically } from './runFolderFiles';
+import { archivedRun, readManifestFile, reason, recordOf, runIdsIn, runStamp, writeAtomically } from './runFolderFiles';
 import { endedManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
 
 /** What a run's `run.json` says when it starts, besides what [RunFolders] adds (S7 criterion 2). */
@@ -190,7 +190,7 @@ export class RunFolders {
 
   /** A UTC time stamp to the millisecond, with `-01`, `-02` … for runs started within the same one. */
   private nextId(startedAt: number): string {
-    const stamp = new Date(startedAt).toISOString().replace(/[-:]/g, '').replace('.', '');
+    const stamp = runStamp(startedAt);
     let id = stamp;
     for (let n = 1; id <= this.lastId; n++) {
       id = `${stamp}-${String(n).padStart(2, '0')}`;

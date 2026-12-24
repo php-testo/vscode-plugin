@@ -16,6 +16,11 @@ export function runIdsIn(runs: string): string[] {
     .map((entry) => entry.name);
 }
 
+/** The run id stamp of a run started at [startedAt]: its UTC time to the millisecond, `YYYYMMDDTHHMMSSmmmZ`. */
+export function runStamp(startedAt: number): string {
+  return new Date(startedAt).toISOString().replace(/[-:]/g, '').replace('.', '');
+}
+
 /** Writes [value] as JSON to [file] through a temporary file, so a reader never sees half of it. */
 export function writeAtomically(file: string, value: unknown): void {
   const temporary = `${file}.tmp`;
