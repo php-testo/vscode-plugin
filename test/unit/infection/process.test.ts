@@ -176,6 +176,7 @@ describe('startInfection (spec S9, criterion 6)', () => {
         order.push('container');
         return Promise.resolve('77');
       },
+      stopTimeoutMs: 5_000,
       killTree: (pid) => {
         order.push(`client ${String(pid)}`);
         child.close(137);
@@ -224,6 +225,7 @@ describe('startInfection (spec S9, criterion 6)', () => {
         container: { prefix: ['docker', 'exec', 'app'], mappings: [], echo: 'php vendor/bin/infection', cwd: '/app' },
       },
       stopInContainer: () => Promise.resolve(pids.shift()),
+      stopTimeoutMs: 5_000,
       killTree: (pid) => {
         test.kills.push(pid);
         child.close(137);
@@ -261,6 +263,7 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
   it('ends the process tree and gives the code it closed with', async () => {
     const child = new FakeChild();
     const test = harness(child, {
+      stopTimeoutMs: 5_000,
       killTree: (pid) => {
         test.kills.push(pid);
         child.close(143);
@@ -339,6 +342,7 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
   it('kills once for two stops at the same time and gives both the same outcome', async () => {
     const child = new FakeChild();
     const test = harness(child, {
+      stopTimeoutMs: 5_000,
       killTree: (pid) => {
         test.kills.push(pid);
         child.close(143);
@@ -390,6 +394,7 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
     const child = new FakeChild();
     let closedSeen = false;
     const test = harness(child, {
+      stopTimeoutMs: 5_000,
       killTree: (_pid, closed) => {
         void closed.then(() => {
           closedSeen = true;
