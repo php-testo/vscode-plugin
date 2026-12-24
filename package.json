@@ -85,6 +85,24 @@
         "icon": "$(run)"
       },
       {
+        "command": "testo.runFile",
+        "title": "Run Testo Tests in File",
+        "category": "Testo",
+        "icon": {
+          "light": "resources/icons/testo/icon.svg",
+          "dark": "resources/icons/testo/icon_dark.svg"
+        }
+      },
+      {
+        "command": "testo.debugFile",
+        "title": "Debug Testo Tests in File",
+        "category": "Testo",
+        "icon": {
+          "light": "resources/icons/testo/icon.svg",
+          "dark": "resources/icons/testo/icon_dark.svg"
+        }
+      },
+      {
         "command": "testo.panel.expandAll",
         "title": "Expand Selected or All",
         "category": "Testo",
@@ -116,6 +134,18 @@
           "group": "navigation@2"
         }
       ],
+      "editor/title/run": [
+        {
+          "command": "testo.runFile",
+          "when": "resourcePath in testo.testFiles",
+          "group": "testo@1"
+        },
+        {
+          "command": "testo.debugFile",
+          "when": "resourcePath in testo.testFiles",
+          "group": "testo@2"
+        }
+      ],
       "explorer/context": [
         {
           "command": "testo.runPath",
@@ -135,6 +165,14 @@
         {
           "command": "testo.panel.collapseAll",
           "when": "false"
+        },
+        {
+          "command": "testo.runFile",
+          "when": "resourcePath in testo.testFiles"
+        },
+        {
+          "command": "testo.debugFile",
+          "when": "resourcePath in testo.testFiles"
         }
       ]
     },
