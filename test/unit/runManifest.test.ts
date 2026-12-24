@@ -55,6 +55,14 @@ describe('readManifest (S7 criteria 3, 16)', () => {
     expect(readManifest(JSON.stringify({ ...STARTED, label: 7 }))).toEqual({ kind: 'invalid' });
   });
 
+  it('reads the copy of a report (criterion 5) and refuses a copy that is no string', () => {
+    const report = { format: 'junit', path: '/b/junit.xml', name: 'JUnit report', folder: '/w', copy: 'reports/junit.xml' };
+    const ended = endedManifest(STARTED, { processes: [], counts: {}, reports: [report], cancelled: false, endedAt: 1_700_000_001_000 });
+
+    expect(readManifest(JSON.stringify(ended))).toEqual({ kind: 'manifest', manifest: ended, complete: true });
+    expect(readManifest(JSON.stringify({ ...ended, reports: [{ ...report, copy: 3 }] }))).toEqual({ kind: 'invalid' });
+  });
+
   it('reads a run.json that S5 wrote, with no format, as not a manifest', () => {
     expect(readManifest(JSON.stringify({ profile: 'run', folders: ['/w'] }))).toEqual({ kind: 'invalid' });
   });

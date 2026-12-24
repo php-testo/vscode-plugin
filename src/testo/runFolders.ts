@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { copyReports } from './reportCopies';
 import { runsToDelete, type ArchivedRun } from './retention';
 import { endedManifest, readManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
 
@@ -9,6 +10,8 @@ export interface WrittenReport {
   readonly path: string;
   readonly name: string;
   readonly folder: string;
+  /** Where the run folder keeps a copy of a report written outside it, relative to the run folder (S7 criterion 5). */
+  readonly copy?: string;
 }
 
 /** What a run's `run.json` says when it starts, besides what [RunFolders] adds (S7 criterion 2). */
@@ -51,20 +54,23 @@ export class RunFolders {
   }
 
   /**
-   * Completes `run.json` of run [id] with its [ending], then deletes the runs no longer kept, with [keep] the newest
-   * runs kept. Returns why `run.json` could not be written, so a full disk or a removed storage folder does not keep
-   * the run from ending.
+   * Copies the reports of run [id] written outside its folder into it (S7 criterion 5), completes its `run.json` with
+   * its [ending], then deletes the runs no longer kept, with [keep] the newest runs kept. Returns why a report could not
+   * be copied or `run.json` could not be written, so a full disk or a removed storage folder does not keep the run from
+   * ending.
    */
   end(id: string, ending: Omit<RunEnding, 'endedAt'>, keep: number): string | undefined {
     this.inProgress.delete(id);
+    const copied = copyReports(this.folderOf(id), ending.reports);
     const file = path.join(this.folderOf(id), RECORD);
     const read = readManifestFile(file);
-    let failure: string | undefined;
+    let failure = copied.failure;
     if (read.kind === 'manifest') {
       try {
-        writeAtomically(file, endedManifest(read.manifest, { ...ending, endedAt: this.now() }));
+        writeAtomically(file, endedManifest(read.manifest, { ...ending, reports: copied.reports, endedAt: this.now() }));
       } catch (error) {
-        failure = `Cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`;
+        const why = `Cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`;
+        failure = failure === undefined ? why : `${failure}\n${why}`;
       }
     }
     this.prune(keep);
