@@ -33,20 +33,21 @@ export class MutationStarter {
   /**
    * One mutation run per process of the run in [runFolder]; [afterProfileRun]: it follows a run of the Mutation profile.
    * Without [given], the run-time keys of the named profile the run recorded, while it exists (spec S11, criterion 23).
+   * Resolves the refusal it showed for the whole run, if any.
    */
-  async start(runFolder: string, afterProfileRun: boolean, given?: ProfileValues): Promise<void> {
+  async start(runFolder: string, afterProfileRun: boolean, given?: ProfileValues): Promise<string | undefined> {
     const read = readManifestFile(recordOf(runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
     const values = given ?? recordedProfile(manifest?.profileName, this.namedProfiles())?.settings;
     const refusal = afterProfileRun || manifest === undefined ? undefined : manifestRefusal(manifest);
     if (refusal !== undefined) {
       void vscode.window.showErrorMessage(refusal);
-      return;
+      return refusal;
     }
     const processes = manifest?.processes?.length ?? 0;
     if (processes === 0 && afterProfileRun) {
       // The profile run already said why it started no process.
-      return;
+      return undefined;
     }
     for (let index = 0; index < Math.max(processes, 1); index++) {
       // Reserved before the first await, so a second start meanwhile sees the process busy (criterion 5).
@@ -61,6 +62,7 @@ export class MutationStarter {
         }
       }
     }
+    return undefined;
   }
 
   private async startProcess(

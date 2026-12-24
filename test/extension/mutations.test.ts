@@ -6,6 +6,8 @@ import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import type { MutationRunResult } from '../../src/testo/infection/launch';
 import { MutationRun } from '../../src/testo/infection/model';
+import { ONE_PROCESS_PER_FOLDER } from '../../src/testo/infection/mutationProfile';
+import { useTestPhp } from './testItems';
 
 // Spec S9 criteria 13-16 on a kept mutation run made of the fixture of `KT:TestoMutationStreamTest.kt`: 19 mutants of
 // one file, 16 killed, 2 timed out, 1 escaped (ReturnRemoval); Infection printed «Covered Code MSI: 94%».
@@ -139,5 +141,23 @@ describe('the Mutations view (S9.2)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(api.mutations.rows(file).map((row) => row.icon), ['killed', 'unfinished']);
     assert.equal(api.mutations.message(), 'MSI 100%  ·  covered 100%  ·  0 escaped  ·  1 of 2  ·  3s');
+  });
+
+  // Criterion 2, #558 point 11: «Mutate» on a run whose workspace folder had two processes is refused through the command.
+  it('refuses Mutate on a run with two processes in one folder', async function () {
+    this.timeout(180000);
+    await useTestPhp();
+    await api.run(new vscode.TestRunRequest());
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html !== undefined);
+    const folder = path.dirname(path.dirname(html.path));
+    const record = path.join(folder, 'run.json');
+    const manifest = JSON.parse(fs.readFileSync(record, 'utf8')) as { processes: unknown[] };
+    const [first] = manifest.processes;
+    assert.ok(first !== undefined);
+    fs.writeFileSync(record, JSON.stringify({ ...manifest, processes: [first, first] }));
+
+    const refused: unknown = await vscode.commands.executeCommand('testo.mutate', { id: path.basename(folder), path: folder, manifest });
+    assert.equal(refused, ONE_PROCESS_PER_FOLDER);
   });
 });
