@@ -182,6 +182,23 @@ describe('WorkspaceIndex: updates', () => {
     expect(index.pathsUnder('D:\\ws\\tests\\Base')).toEqual(['d:/ws/tests/Base/A.php', 'd:/ws/tests/Base/Deep/B.php']);
   });
 
+  it('finds the dependants of a base class with 2 000 subclasses in well under a second (review of a028f95)', () => {
+    // An edit to a project's base TestCase rebuilds its subclasses; finding them ran in O(dependants x files) and took
+    // 17.7 s for 2 000 subclasses, on the extension host thread at every keystroke.
+    const index = new WorkspaceIndex(parser);
+    const base = '<?php abstract class Base { #[\\Testo\\Test] public function a(): void {} }';
+    index.set('/ws/Base.php', base);
+    const subclasses = Array.from({ length: 2000 }, (_, i) => `/ws/T${String(i).padStart(4, '0')}.php`);
+    subclasses.forEach((path, i) => {
+      index.set(path, `<?php final class T${String(i)} extends Base {}`);
+    });
+    const started = performance.now();
+    const dependants = index.update('/ws/Base.php', `${base} `);
+    const elapsed = performance.now() - started;
+    expect(dependants).toEqual(subclasses);
+    expect(elapsed).toBeLessThan(1000);
+  });
+
   it('gives the dependants of a deleted file', () => {
     expect(fixtureIndex().delete('/ws/InheritedNameBase.php')).toEqual(['/ws/InheritedNameChild.php']);
   });
