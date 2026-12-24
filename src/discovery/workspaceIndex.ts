@@ -1,6 +1,6 @@
 import type { Parser } from 'web-tree-sitter';
 import { readDeclarations, type DeclaredClass, type FileDeclarations } from './declarations';
-import { relatedFiles } from './dependants';
+import { NameIndex, relatedFiles } from './dependants';
 import { FolderCounts } from './folderCounts';
 import { normalizePath } from '../testo/locationHint';
 import { testsOf, type FoundTests, type Subclass } from './findTests';
@@ -12,6 +12,7 @@ import type { DiscoveryRules } from './testoRules';
 export class WorkspaceIndex {
   private readonly files = new Map<string, FileDeclarations>();
   private readonly folders = new FolderCounts();
+  private readonly names = new NameIndex();
   private symbols: SymbolTable | undefined;
   /** While {@link setAll} runs: the paths set or deleted since it began. */
   private touched: Set<string> | undefined;
@@ -27,10 +28,15 @@ export class WorkspaceIndex {
   }
 
   private store(path: string, source: string): void {
-    if (!this.files.has(path)) {
+    const previous = this.files.get(path);
+    if (previous === undefined) {
       this.folders.add(path);
+    } else {
+      this.names.delete(path, previous);
     }
-    this.files.set(path, readDeclarations(source, this.parser));
+    const declarations = readDeclarations(source, this.parser);
+    this.files.set(path, declarations);
+    this.names.add(path, declarations);
     this.symbols = undefined;
   }
 
@@ -58,19 +64,21 @@ export class WorkspaceIndex {
 
   /** Reads [path] again from [source]; gives the other files to rebuild, those it was or is related to, in path order. */
   update(path: string, source: string): string[] {
-    const before = this.files.has(path) ? relatedFiles(this.files, path) : new Set<string>();
+    const before = this.files.has(path) ? relatedFiles(this.files, path, this.names) : new Set<string>();
     this.set(path, source);
-    return sorted([...before, ...relatedFiles(this.files, path)]);
+    return sorted([...before, ...relatedFiles(this.files, path, this.names)]);
   }
 
   /** Forgets [path]: a file deleted or left out of the scope. Gives the other files to rebuild, in path order. */
   delete(path: string): string[] {
     this.touched?.add(path);
-    if (!this.files.has(path)) {
+    const declarations = this.files.get(path);
+    if (declarations === undefined) {
       return [];
     }
-    const before = relatedFiles(this.files, path);
+    const before = relatedFiles(this.files, path, this.names);
     this.files.delete(path);
+    this.names.delete(path, declarations);
     this.folders.delete(path);
     this.symbols = undefined;
     return sorted(before);

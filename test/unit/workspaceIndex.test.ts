@@ -342,3 +342,37 @@ describe('WorkspaceIndex: a deleted path that holds no indexed file (#530)', () 
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });
+
+describe('WorkspaceIndex: the names behind the dependants, kept up to date (#542)', () => {
+  it('forgets the references of a deleted file', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set('/ws/Base.php', '<?php abstract class Base {}');
+    index.set('/ws/Child.php', '<?php final class Child extends Base {}');
+    index.delete('/ws/Child.php');
+    expect(index.update('/ws/Base.php', '<?php abstract class Base { }')).toEqual([]);
+  });
+
+  it('keeps a class name that a second file still declares after the first one is deleted', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set('/ws/a/Base.php', '<?php abstract class Base {}');
+    index.set('/ws/b/Base.php', '<?php abstract class Base {}');
+    index.set('/ws/Child.php', '<?php final class Child extends Base {}');
+    index.delete('/ws/a/Base.php');
+    expect(index.update('/ws/b/Base.php', '<?php abstract class Base { }')).toEqual(['/ws/Child.php']);
+    expect(index.update('/ws/Child.php', '<?php final class Child extends Base { }')).toEqual(['/ws/b/Base.php']);
+  });
+
+  it('takes 20 edits of one file in an index of 20 000 files in well under a second', () => {
+    // Each edit rebuilt the maps of declared and referenced names from every file, twice: about 94 ms a time at 20 000
+    // files, on the extension host thread at every keystroke.
+    const index = new WorkspaceIndex(parser);
+    for (let i = 0; i < 20000; i++) {
+      index.set(`/ws/T${String(i)}.php`, `<?php final class T${String(i)} extends Base${String(i % 50)} {}`);
+    }
+    const started = performance.now();
+    for (let k = 0; k < 20; k++) {
+      expect(index.update('/ws/T7.php', `<?php final class T7 extends Base7 {} // ${String(k)}`)).toEqual([]);
+    }
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
