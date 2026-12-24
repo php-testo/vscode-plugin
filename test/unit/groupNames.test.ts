@@ -118,6 +118,24 @@ describe('groupNameProblems: the attribute (spec S8, criteria 10, 11; TestoGroup
     ]);
   });
 
+  it('strips the closing marker indentation from a heredoc and a nowdoc body, as PHP 7.3 does (review of 197f1b7)', () => {
+    const attribute = [
+      '#[\\Testo\\Filter\\Group(<<<EOT',
+      '        slow',
+      '        EOT, <<<\'N\'',
+      '        fast',
+      '        N, <<<EOT',
+      '          padded',
+      '        EOT, <<<\'N\'',
+      '        !x',
+      '      N)]',
+    ].join('\n');
+    expect(problems(method(attribute))).toEqual([
+      ['<<<EOT\n          padded\n        EOT', WHITESPACE],
+      ["<<<'N'\n        !x\n      N", WHITESPACE],
+    ]);
+  });
+
   it('checks a Group wherever an attribute can stand: a class, a function, a property', () => {
     const source = [
       '<?php',
