@@ -1,4 +1,6 @@
+import * as path from 'node:path';
 import { baseArguments, type CommandOptions } from './commandLine';
+import { normalizePath } from './locationHint';
 
 /**
  * What a run from a CodeLens selects instead of test items (spec S2, criteria 29–31): the tests of some groups
@@ -18,6 +20,18 @@ export function scopeTitle(scope: RunScope): string {
       return `Run suite ${scope.suite}`;
     case 'config':
       return 'Run all';
+  }
+}
+
+/** The label of a run of [scope] (S7 0.6, criterion 2): «Group a, b», «Suite <name>», or the config file's name. */
+export function scopeLabel(scope: RunScope): string {
+  switch (scope.kind) {
+    case 'group':
+      return `Group ${scope.groups.join(', ')}`;
+    case 'suite':
+      return `Suite ${scope.suite}`;
+    case 'config':
+      return path.posix.basename(normalizePath(scope.config));
   }
 }
 

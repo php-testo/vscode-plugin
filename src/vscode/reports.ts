@@ -89,14 +89,15 @@ export class ReportService implements vscode.Disposable {
 
   /** Starts the reports of a run that [start] describes (criterion 5; S7 criterion 2); undefined when its folder cannot be made. */
   startRun(start: RunStart): ReportRun | undefined {
+    this.replay = undefined;
     try {
-      this.replay = undefined;
-      const run = this.current.start(() => this.newRun(this.folders.start(start)));
-      this.started.fire();
-      return run;
+      return this.current.start(() => this.newRun(this.folders.start(start)));
     } catch (error) {
       this.log.error(`Cannot create the Testo run folder, so this run writes no report: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
+    } finally {
+      // The panel shows the live run from now on, also one without a folder: a replay's title and actions go.
+      this.started.fire();
     }
   }
 

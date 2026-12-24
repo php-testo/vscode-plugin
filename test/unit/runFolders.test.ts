@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, u
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { reportCandidates, RunFolders, writtenReportPath, type RunStart } from '../../src/testo/runFolders';
+import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, reportCandidates, RunFolders, writtenReportPath, type RunStart } from '../../src/testo/runFolders';
 import type { HistoryProfile } from '../../src/testo/retention';
 
 let storage: string;
@@ -337,7 +337,21 @@ describe('RunFolders: the history (S7 criteria 8, 9, 11)', { timeout: 30_000 }, 
     expect(runIds()).toEqual([shown, running.id]);
     expect(listed()).toEqual([]);
     folders.end(running.id, { ...ENDING, reports: [] }, 5);
-    expect(runIds()).toEqual([]);
+    expect(runIds()).toEqual([running.id]);
+  });
+
+  it('leaves a run that ends as discard on disk, since the panel shows it, until the next run ends', () => {
+    const running = folders.start(start());
+    mkdirSync(running.processFolder(0));
+    folders.setRetention(running.id, 'discard');
+    folders.end(running.id, { ...ENDING, reports: [] }, 5);
+
+    expect(runIds()).toEqual([running.id]);
+    expect(readdirSync(running.path).sort()).toEqual(['p0', 'run.json']);
+    expect(listed()).toEqual([]);
+
+    const next = finishedRun();
+    expect(runIds()).toEqual([next]);
   });
 
   it('Delete Unlocked leaves a locked run alone, also when the panel shows it or it is in progress', () => {
@@ -361,5 +375,15 @@ describe('RunFolders: the history (S7 criteria 8, 9, 11)', { timeout: 30_000 }, 
 
     expect(runIds()).toEqual([coverage]);
     expect(listed()).toEqual([coverage]);
+  });
+});
+
+describe('the «Clear History» question (S7 criterion 9)', () => {
+  it('asks the text of B:116-117 and maps each button to its mode, Cancel to none', () => {
+    expect(CLEAR_QUESTION).toBe(
+      'Delete the archived Testo runs of this workspace, including the reports captured with them? The run the panel shows leaves the history but keeps its files until the next cleanup.',
+    );
+    expect(CLEAR_CHOICES.map(clearMode)).toEqual(['unlocked', 'all']);
+    expect(clearMode(undefined)).toBeUndefined();
   });
 });

@@ -48,7 +48,7 @@ export function repeatRequest<T>(request: RunRequest, folders: readonly NamedFol
   }
   if ('scope' in request) {
     const folder = folderNamed(request.folder, folders);
-    return folder === undefined ? { kind: 'none', missing: [request.folder] } : { kind: 'scope', folder, scope: mapConfig(request.scope, (config) => path.posix.join(normalizePath(folder.path), config)), missing: [] };
+    return folder === undefined ? { kind: 'none', missing: [] } : { kind: 'scope', folder, scope: mapConfig(request.scope, (config) => path.posix.join(normalizePath(folder.path), config)), missing: [] };
   }
   const exclude = resolve(request.exclude).found;
   if (request.include.length === 0) {
@@ -58,6 +58,14 @@ export function repeatRequest<T>(request: RunRequest, folders: readonly NamedFol
   return include.found.length === 0
     ? { kind: 'none', missing: include.missing }
     : { kind: 'some', include: include.found, exclude, missing: include.missing };
+}
+
+/** The one notice Repeat Run shows for [rebuilt] (criterion 17): the tests left out, or that none is left. */
+export function repeatNotice(rebuilt: RepeatRequest<unknown>): { readonly severity: 'warning' | 'info'; readonly text: string } | undefined {
+  if (rebuilt.kind === 'none') {
+    return { severity: 'info', text: NONE_LEFT };
+  }
+  return rebuilt.missing.length === 0 ? undefined : { severity: 'warning', text: `These tests of the run no longer exist: ${rebuilt.missing.join(', ')}` };
 }
 
 /** The profile a repeated run takes: the recorded one when it is registered, else Run (criterion 17). */
@@ -88,16 +96,4 @@ function mapConfig(scope: RunScope, map: (config: string) => string): RunScope {
 /** The request `run.json` records for [scope] run in [folder]: its config file relative to the folder (S7 0.6, criterion 2). */
 export function scopeRequest(scope: RunScope, folder: NamedFolder): RunRequest {
   return { scope: mapConfig(scope, (config) => path.posix.relative(normalizePath(folder.path), normalizePath(config))), folder: folder.name };
-}
-
-/** The label of a run of [scope] (S7 0.6, criterion 2): «Group a, b», «Suite <name>», or the config file's name. */
-export function scopeLabel(scope: RunScope): string {
-  switch (scope.kind) {
-    case 'group':
-      return `Group ${scope.groups.join(', ')}`;
-    case 'suite':
-      return `Suite ${scope.suite}`;
-    case 'config':
-      return path.posix.basename(normalizePath(scope.config));
-  }
 }
