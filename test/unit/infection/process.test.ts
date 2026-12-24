@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MutationRun } from '../../../src/testo/infection/model';
 import {
   mayLingerText,
+  PREFIX_REFUSED,
   startInfection,
   treeKillCommand,
   unconfirmedRestoredText,
@@ -139,6 +140,28 @@ describe('startInfection (spec S9, criterion 6)', () => {
     expect(test.released).toBe(1);
   });
 
+  it('starts nothing under a command prefix, whose tree a local kill cannot stop, and releases the inputs', async () => {
+    const child = new FakeChild();
+    const spawned: string[] = [];
+    const test = harness(child, {
+      command: {
+        file: 'docker',
+        args: ['exec', 'app', 'php', 'vendor/bin/infection'],
+        echo: 'docker exec app php vendor/bin/infection',
+        container: { prefix: ['docker', 'exec', 'app'], mappings: [], echo: 'php vendor/bin/infection', cwd: '/app' },
+      },
+      spawn: (file) => {
+        spawned.push(file);
+        return child;
+      },
+    });
+    const infection = startInfection(test.spec);
+
+    expect(await infection.ended).toEqual({ kind: 'notStarted', reason: PREFIX_REFUSED });
+    expect(spawned).toEqual([]);
+    expect(test.released).toBe(1);
+  });
+
   it("tells a start that fails with the child's error event", async () => {
     const child = new FakeChild(undefined);
     const test = harness(child);
@@ -216,6 +239,54 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
 
     expect(infection.holdsProcess).toBe(false);
     expect(test.released).toBe(1);
+  });
+
+  it('kills no reused process id once an unconfirmed process closed by itself', async () => {
+    const child = new FakeChild();
+    const test = harness(child);
+    const infection = startInfection(test.spec);
+    await infection.stop();
+    child.close(0);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(await infection.stop()).toEqual({ kind: 'stopped', exitCode: 0 });
+    expect(test.kills).toEqual([4242]);
+  });
+
+  it('settles and releases the inputs when the coverage copy cannot be deleted, and tells why', async () => {
+    const child = new FakeChild();
+    const warnings: string[] = [];
+    const test = harness(child, {
+      remove: () => {
+        throw new Error('EBUSY: resource busy or locked');
+      },
+      warn: (message) => warnings.push(message),
+    });
+    const infection = startInfection(test.spec);
+    const stop = infection.stop();
+    child.close(1);
+
+    expect(await stop).toEqual({ kind: 'stopped', exitCode: 1 });
+    expect(await infection.ended).toEqual({ kind: 'stopped', exitCode: 1 });
+    expect(test.released).toBe(1);
+    expect(warnings).toEqual([`Could not delete ${test.coverage}: EBUSY: resource busy or locked`]);
+  });
+
+  it('settles when releasing the inputs throws, and tells why', async () => {
+    const child = new FakeChild();
+    const warnings: string[] = [];
+    const test = harness(child, {
+      onReleased: () => {
+        throw new Error('ENOSPC: no space left on device');
+      },
+      warn: (message) => warnings.push(message),
+    });
+    const infection = startInfection(test.spec);
+    child.close(0);
+
+    expect(await infection.ended).toEqual({ kind: 'exited', exitCode: 0 });
+    expect(await infection.stop()).toEqual({ kind: 'exited', exitCode: 0 });
+    expect(warnings).toEqual(['ENOSPC: no space left on device']);
   });
 
   it('kills nothing after Infection exited', async () => {

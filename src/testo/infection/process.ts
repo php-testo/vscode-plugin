@@ -30,7 +30,7 @@ export type SpawnTool = (
 export type KillTree = (pid: number) => Promise<string | undefined>;
 
 export interface InfectionProcessSpec {
-  /** `<testo.php> <infection> <arguments>` (criterion 6), or that under a command prefix. */
+  /** `<testo.php> <infection> <arguments>` (criterion 6); one under a command prefix is refused ({@link PREFIX_REFUSED}). */
   readonly command: ProcessCommand;
   readonly cwd: string;
   /** The child's whole environment; absent: the extension's own is inherited. */
@@ -43,6 +43,10 @@ export interface InfectionProcessSpec {
   readonly onReleased?: () => void;
   readonly spawn?: SpawnTool;
   readonly killTree?: KillTree;
+  /** Deletes the coverage copy; `rmSync` unless a test gives another. */
+  readonly remove?: (path: string) => void;
+  /** Gets why a clean-up after the process failed; the outcome stands. */
+  readonly warn?: (message: string) => void;
   /** How long a stop waits for the process to close; 10 s unless a test gives another. */
   readonly stopTimeoutMs?: number;
 }
@@ -57,6 +61,12 @@ export interface InfectionProcess {
 }
 
 const STOP_TIMEOUT_MS = 10_000;
+
+/**
+ * Why a command under `testo.commandPrefix` is not run: a stop would kill only the local client, while Infection in
+ * the container kept running and reading the copy deleted under it. S9.3 brings the pid-file stop of S10.
+ */
+export const PREFIX_REFUSED = 'Mutation testing does not run under testo.commandPrefix yet';
 
 /**
  * Runs Infection in the process's working directory (spec S9, criteria 6, 9; `KI:TestoToolProcess.kt`): its output
@@ -76,15 +86,34 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
       }
     };
   });
+  const remove = spec.remove ?? ((target: string) => { rmSync(target, { recursive: true, force: true }); });
+  const warn = (error: unknown): void => {
+    spec.warn?.(messageOf(error));
+  };
   let released = false;
+  // Runs from the 'close' listener too: a throw there would skip the outcome and leak the lease (an indexer's EBUSY).
   const release = (): void => {
-    if (!released) {
-      released = true;
-      rmSync(spec.coverage, { recursive: true, force: true });
+    if (released) {
+      return;
+    }
+    released = true;
+    try {
+      remove(spec.coverage);
+    } catch (error) {
+      spec.warn?.(`Could not delete ${spec.coverage}: ${messageOf(error)}`);
+    }
+    try {
       spec.onReleased?.();
+    } catch (error) {
+      warn(error);
     }
   };
 
+  if ((spec.command.container?.prefix.length ?? 0) > 0) {
+    release();
+    settle({ kind: 'notStarted', reason: PREFIX_REFUSED });
+    return { ended, stop: () => ended, holdsProcess: false };
+  }
   spec.stream.feed(`$ ${spec.command.echo}\n`, 'stdout');
   let child: ToolChild;
   try {
@@ -129,14 +158,15 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
       } else {
         settle(stopping ? { kind: 'stopped', exitCode: code } : { kind: 'exited', exitCode: code });
       }
-      release();
       resolve(code);
+      release();
     });
   });
 
   const stop = async (): Promise<ToolOutcome> => {
-    if (closedCode !== undefined && !unconfirmed) {
-      return ended;
+    if (closedCode !== undefined) {
+      // After an unconfirmed stop the process closed by itself: its id may belong to another process now.
+      return unconfirmed ? { kind: 'stopped', exitCode: closedCode.code } : ended;
     }
     stopping = true;
     const pid = child.pid;
