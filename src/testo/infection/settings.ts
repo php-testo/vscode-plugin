@@ -1,0 +1,55 @@
+/** What `testo.infection.scope` mutates: the covered code, the changed lines, or everything (spec S9, criterion 7). */
+export type InfectionScope = 'covered' | 'git-lines' | 'all';
+
+/** The `testo.infection.*` settings (spec S9, Q3). */
+export interface InfectionSettings {
+  readonly scope: InfectionScope;
+  readonly gitDiffBase: string;
+  readonly threads: string;
+  readonly onlyCoveringTestCases: boolean;
+  readonly withUncovered: boolean;
+  readonly timeoutsAsEscaped: boolean;
+  readonly mutators: string;
+  readonly staticAnalysisTool: string;
+  /** Infection options added last, one argument each. */
+  readonly options: readonly string[];
+}
+
+export const DEFAULT_INFECTION_SETTINGS: InfectionSettings = {
+  scope: 'covered',
+  gitDiffBase: '',
+  threads: '',
+  onlyCoveringTestCases: false,
+  withUncovered: false,
+  timeoutsAsEscaped: false,
+  mutators: '',
+  staticAnalysisTool: '',
+  options: [],
+};
+
+const SCOPES: readonly string[] = ['covered', 'git-lines', 'all'];
+
+/** The settings read through [get] by key under `testo.infection`; a value outside its type or choices gets the default (criterion 8). */
+export function readInfectionSettings(get: (key: keyof InfectionSettings) => unknown): InfectionSettings {
+  const text = (key: 'gitDiffBase' | 'threads' | 'mutators' | 'staticAnalysisTool'): string => {
+    const value = get(key);
+    return typeof value === 'string' ? value : DEFAULT_INFECTION_SETTINGS[key];
+  };
+  const flag = (key: 'onlyCoveringTestCases' | 'withUncovered' | 'timeoutsAsEscaped'): boolean => {
+    const value = get(key);
+    return typeof value === 'boolean' ? value : DEFAULT_INFECTION_SETTINGS[key];
+  };
+  const scope = get('scope');
+  const options = get('options');
+  return {
+    scope: typeof scope === 'string' && SCOPES.includes(scope) ? (scope as InfectionScope) : DEFAULT_INFECTION_SETTINGS.scope,
+    gitDiffBase: text('gitDiffBase'),
+    threads: text('threads'),
+    onlyCoveringTestCases: flag('onlyCoveringTestCases'),
+    withUncovered: flag('withUncovered'),
+    timeoutsAsEscaped: flag('timeoutsAsEscaped'),
+    mutators: text('mutators'),
+    staticAnalysisTool: text('staticAnalysisTool'),
+    options: Array.isArray(options) && options.every((each) => typeof each === 'string') ? options : DEFAULT_INFECTION_SETTINGS.options,
+  };
+}
