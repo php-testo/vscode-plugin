@@ -387,3 +387,36 @@ describe('the «Clear History» question (S7 criterion 9)', () => {
     expect(clearMode(undefined)).toBeUndefined();
   });
 });
+
+describe('RunFolders: a Testo run with a mutation run going (S9 criterion 27)', { timeout: 30_000 }, () => {
+  let mutating: Set<string>;
+
+  beforeEach(() => {
+    mutating = new Set();
+    folders = new RunFolders(storage, () => clock, undefined, (folder) => mutating.has(path.basename(folder)));
+  });
+
+  it('keeps the run beyond the newest runs while it mutates, and deletes it at the next cleanup after', () => {
+    const mutated = finishedRun('coverage');
+    mutating.add(mutated);
+    const newer = finishedRun('run', [], 1);
+
+    expect(runIds()).toEqual([mutated, newer]);
+    mutating.delete(mutated);
+    expect(folders.cleanUp(1)).toEqual([]);
+    expect(runIds()).toEqual([newer]);
+  });
+
+  it('makes the run discard on Clear instead of deleting it, and deletes it once the mutation run ended', () => {
+    const mutated = finishedRun('coverage');
+    mutating.add(mutated);
+
+    expect(folders.clear('all', new Set())).toEqual([]);
+    expect(runIds()).toEqual([mutated]);
+    expect(readRecord(mutated)).toMatchObject({ retention: 'discard' });
+
+    mutating.delete(mutated);
+    folders.cleanUp(5);
+    expect(runIds()).toEqual([]);
+  });
+});
