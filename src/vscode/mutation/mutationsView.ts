@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { normalizePath } from '../../testo/locationHint';
 import { changedFiles } from '../../testo/infection/changed';
+import { mutantContext } from '../../testo/infection/apply';
 import { mutantDiff } from '../../testo/infection/diff';
 import type { Mutant } from '../../testo/infection/model';
 import { mutantLine } from '../../testo/infection/mutantLine';
@@ -89,7 +90,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       escapedOnly: this.escapedOnly,
       hiddenMutators: this.hiddenMutators,
       changed: this.changed,
-      applied: new Set(),
+      applied: this.appliedMutants(),
       rerunning: this.rerunning,
       running: isRunning(this.shownRun),
       lineOf: (mutant) => mutantLine(mutant, this.content(mutant.file)),
@@ -190,7 +191,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     } else if (row.kind === 'group') {
       item.contextValue = 'testoMutationGroup';
     } else {
-      item.contextValue = 'testoMutant';
+      item.contextValue = mutantContext(this.currentText(row.mutant.file), row.mutant);
       item.tooltip = this.tooltip(row.mutant);
       item.command = { command: 'testo.mutations.showDiff', title: 'Show Diff', arguments: [row] };
     }
@@ -283,7 +284,8 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   }
 
   /** The host path of the run's [file] to read or open; undefined outside the workspace folders (an imported run). */
-  private localPath(file: string): string | undefined {
+  /** The host path of a mutated file, inside the workspace folders only. */
+  localPath(file: string): string | undefined {
     return runFilePath(this.shownRun?.localPaths.get(file) ?? file, this.roots());
   }
 
@@ -294,6 +296,19 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   private isRunFile(fsPath: string): boolean {
     const target = normalizePath(fsPath);
     return this.shownRun?.run.files.some((file) => this.localPath(file.path) === target) === true;
+  }
+
+  /** The text of a mutated file as the editor holds it, or as saved when it is not open (criterion 20). */
+  currentText(file: string): string | undefined {
+    const local = this.localPath(file);
+    const open = local === undefined ? undefined : vscode.workspace.textDocuments.find((document) => document.uri.scheme === 'file' && normalizePath(document.uri.fsPath) === local);
+    return open?.getText() ?? this.content(file)?.toString('utf8');
+  }
+
+  /** The node ids of the shown run's mutants written into their files (criterion 13, «applied»). */
+  private appliedMutants(): ReadonlySet<string> {
+    const mutants = this.shownRun?.run.mutants ?? [];
+    return new Set(mutants.filter((mutant) => mutantContext(this.currentText(mutant.file), mutant) === 'testoMutant.revert').map((mutant) => mutant.nodeId));
   }
 
   /** The bytes of a mutated file as saved, read once per shown run and change check. */

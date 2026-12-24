@@ -1,0 +1,44 @@
+import * as vscode from 'vscode';
+import { mutantEdit } from '../../testo/infection/apply';
+import type { Mutant } from '../../testo/infection/model';
+import type { MutationViewRow } from '../../testo/infection/view';
+import type { MutationsView } from './mutationsView';
+
+/** Apply and Revert of a mutant in the Mutations view (spec S9, criterion 20). */
+export class MutationEdits {
+  constructor(
+    private readonly view: MutationsView,
+    /** A mutant's file on the host; undefined outside the workspace folders. */
+    private readonly localPath: (mutant: Mutant) => string | undefined,
+  ) {}
+
+  register(): vscode.Disposable[] {
+    const mutantOf = (row?: MutationViewRow): Mutant | undefined => (row?.kind === 'mutant' ? row.mutant : undefined);
+    return [
+      vscode.commands.registerCommand('testo.mutations.apply', (row?: MutationViewRow) => this.edit(mutantOf(row), 'apply')),
+      vscode.commands.registerCommand('testo.mutations.revert', (row?: MutationViewRow) => this.edit(mutantOf(row), 'revert')),
+    ];
+  }
+
+  /** Writes [mutant] into its file or takes it out, as one undoable edit, and reveals its line; false when not possible. */
+  async edit(mutant: Mutant | undefined, direction: 'apply' | 'revert'): Promise<boolean> {
+    const local = mutant === undefined ? undefined : this.localPath(mutant);
+    if (mutant === undefined || local === undefined) {
+      return false;
+    }
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(local));
+    const edit = mutantEdit(document.getText(), mutant, direction);
+    if (edit === undefined) {
+      return false;
+    }
+    const change = new vscode.WorkspaceEdit();
+    change.replace(document.uri, new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.replacement);
+    if (!(await vscode.workspace.applyEdit(change))) {
+      return false;
+    }
+    const position = new vscode.Position(edit.line - 1, 0);
+    await vscode.window.showTextDocument(document, { selection: new vscode.Range(position, position) });
+    this.view.refresh();
+    return true;
+  }
+}
