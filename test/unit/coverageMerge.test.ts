@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCobertura } from '../../src/coverage/cobertura';
 import { fileSummary, mergeReports, statementsOf } from '../../src/coverage/merge';
 import type { ReportFile } from '../../src/coverage/model';
-import { inScope } from '../../src/coverage/paths';
+import { inScope, resolvePath } from '../../src/coverage/paths';
 
 /** Reports of Testo 0.10.63 on Windows for the fixture workspace plus a `MathTest` that calls `sum`, at `C:/work/app`. */
 const TESTO = path.join(__dirname, '..', 'fixtures', 'coverage', 'testo');
@@ -29,7 +29,19 @@ describe('real Testo Cobertura reports (criteria 8, 11, 12)', () => {
   });
 });
 
+describe('resolvePath', () => {
+  it('keeps the leading // of a UNC path, absolute or as the base', () => {
+    expect(resolvePath('c:/work', '\\\\server\\share\\app\\src\\a.php')).toBe('//server/share/app/src/a.php');
+    expect(resolvePath('\\\\wsl.localhost\\Ubuntu\\app', './src/../src/a.php')).toBe('//wsl.localhost/Ubuntu/app/src/a.php');
+  });
+});
+
 describe('inScope (criteria 11, 12)', () => {
+  it('keeps a file of a workspace folder on a UNC share', () => {
+    const file = resolvePath('\\\\server\\share\\app', 'src/a.php');
+    expect(inScope(file, '\\\\server\\share\\app', '\\\\server\\share\\app')).toBe(true);
+  });
+
   it('keeps a file of the workspace folder, in any form of its path', () => {
     expect(inScope('c:/work/app/src/a.php', 'C:\\work\\app', 'C:\\work\\app')).toBe(true);
     expect(inScope('/work/app/src/a.php', '/work/app/', '/work/app')).toBe(true);
