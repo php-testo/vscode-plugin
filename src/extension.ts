@@ -5,7 +5,9 @@ import { errorLine } from './discovery/discoveryLog';
 import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
+import type { WrittenReport } from './testo/runFolders';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
+import { ReportService } from './vscode/reports';
 import { TestRunner } from './vscode/testRunner';
 import { affectsMinLogLevel, readMinLogLevel } from './vscode/settings';
 import { TestTree } from './vscode/testTree';
@@ -24,6 +26,8 @@ export interface TestoExtensionApi {
   panelMessage(message: unknown): void;
   /** The latest info and error lines of the «Testo» output channel. */
   discoveryLog(): readonly string[];
+  /** The written reports of the latest ended run. */
+  latestReports(): readonly WrittenReport[];
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
@@ -44,7 +48,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   const tree = new TestTree(controller, parser, log);
   const panel = new PanelView(context.extensionUri, tree);
   panel.session.setMinLevel(readMinLogLevel());
-  const runner = new TestRunner(controller, tree, panel.session);
+  const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log);
+  const runner = new TestRunner(controller, tree, panel.session, reports);
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   controller.refreshHandler = () => tree.discoverAll();
   tree.watch();
@@ -52,7 +57,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     controller,
     tree,
     { dispose: () => { parser.delete(); } },
+    reports,
     vscode.commands.registerCommand('testo.refresh', () => tree.discoverAll()),
+    vscode.commands.registerCommand('testo.openReport', () => reports.openLatest()),
     vscode.commands.registerCommand('testo.runPath', (clicked?: vscode.Uri, selected?: vscode.Uri[]) =>
       runPaths(runner, tree, selected ?? (clicked === undefined ? [] : [clicked])),
     ),
@@ -75,6 +82,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     panelState: () => panel.session.state(),
     panelMessage: (message) => { panel.receive(message); },
     discoveryLog: () => log.lines(),
+    latestReports: () => reports.latestReports(),
   };
 }
 
