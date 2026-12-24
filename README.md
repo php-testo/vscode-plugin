@@ -194,30 +194,40 @@ npm run vsix
 
 ## Releasing
 
-`.github/workflows/release.yml` runs only on a pushed tag `v*`. It calls `ci.yml` and then publishes:
+Releases go through [release-please](https://github.com/googleapis/release-please). `.github/workflows/release.yml`
+runs on every push to `main`:
 
-1. `check`, on Ubuntu and Windows: the same steps as CI.
-2. `package`, after both checks pass: `npm run vsix` once, uploaded as the artefact `testo-vscode-<commit>`.
-3. `release`: refuses the tag unless it equals `v` + `version` in `package.json`, its commit is on `main`, and
-   `CHANGELOG.md` has a `## <version>` heading. Then it downloads that one VSIX, publishes it to Open VSX
-   (`ovsx publish`, secret `OVSX_PAT`) and attaches it to a GitHub release of the tag, with that CHANGELOG section as
-   the notes.
+1. `release-please` keeps one release pull request open, «chore(main): release <version>». It takes the version
+   from the conventional commits since the last release (`feat` a minor version, `fix` and the rest a patch, a
+   breaking change a major one; 0.1.0 while there is no release yet) and writes it into `package.json`,
+   `package-lock.json` and a new section of `CHANGELOG.md`: features, bug fixes, performance, reverts,
+   dependencies and CI (`release-please-config.json`). Commits of other types are left out of the changelog.
+   Do not edit `CHANGELOG.md` by hand or add an «Unreleased» section to it: the commit subjects are the changelog.
+2. When that pull request is merged, the same workflow creates the GitHub release and its tag, the bare version without a
+   `v` (`0.1.0`, `0.2.0`). Then `ci` checks and packages the tagged commit as CI does, and `publish` checks that
+   `package.json` holds the released version, publishes that one VSIX to Open VSX (namespace `Testo`, secret
+   `OVSX_PAT`), attaches it to the GitHub release and sets the release notes to its `CHANGELOG.md` section.
 
-The Visual Studio Marketplace gets the same VSIX by hand; the workflow holds no Marketplace token.
+Neither store reads tags: both take the version from `package.json` inside the VSIX. The Visual Studio Marketplace gets
+the same VSIX by hand; the workflow holds no Marketplace token.
 
 To release:
 
-1. Set `version` in `package.json`, add a `## <version>` heading to `CHANGELOG.md` above the changes since the previous
-   version, and land both on `main`.
-2. `git tag v<version>` on that commit and `git push origin v<version>`. Wait for the Release run to pass.
-3. Download `testo-vscode-<version>.vsix` from the GitHub release of the tag.
+1. Read the open release pull request: its version and changelog section. Edit the section only through new commits on
+   `main`: release-please rewrites the pull request on every push.
+2. Merge it. Only the person who owns the release merges it. Wait for the Release run to pass.
+3. Download `testo-vscode-<version>.vsix` from the GitHub release.
 4. At <https://marketplace.visualstudio.com/manage/publishers/Testo>, signed in as an owner of the publisher `Testo`:
    the first version is uploaded as a new Visual Studio Code extension; a later one as an update of `Testo PHP`. Upload
    that file.
 5. Check the extension's page in both stores after their checks finish (the Marketplace takes a few minutes).
 
-Rollback: a published version cannot be replaced in either store, so a bad release is undone by the next one. Publish
-the fix, or the previous code, under a new version and tag; installed copies update to it.
+The first release pull request starts from `bootstrap-sha` in `release-please-config.json`: its 0.1.0 section lists
+the commits after it, above the text written by hand that `CHANGELOG.md` held before (release-please adds the title
+and the heading). Later releases start from the previous release.
+
+Rollback: a published version cannot be replaced in either store, so a bad release is undone by the next one. Land the
+fix, or a `revert` of the bad commits, and merge the next release pull request; installed copies update to it.
 
 ## Licence
 
