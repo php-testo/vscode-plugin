@@ -66,7 +66,7 @@ describe('Testo coverage', () => {
       await vscode.workspace.getConfiguration('testo').update('php', fromEnvironment, vscode.ConfigurationTarget.Global);
     }
     php = fromEnvironment !== undefined && fromEnvironment !== '' ? fromEnvironment : 'php';
-    const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await (await extension.activate()).api;
     await api.discovered;

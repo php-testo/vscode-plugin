@@ -2,7 +2,8 @@
 
 ## 0.1.0
 
-The first preview release on the Visual Studio Marketplace and Open VSX.
+The first preview (alpha) release, published by `Testo` as `Testo.testo-vscode` on the Visual Studio Marketplace and
+Open VSX.
 
 ### Features
 
@@ -29,6 +30,11 @@ The first preview release on the Visual Studio Marketplace and Open VSX.
 * run a group, a suite or the config file from a CodeLens
 * write, open and announce the reports of every run, with report buttons in the Testo view
 * keep a folder per run with its output, tests and `run.json` manifest, cleaned up by `testo.history.keep`
+* list the archived runs in a Testo History view: replay one into the Testo view, repeat it, keep, lock or drop it,
+  and clear the history
+* export a run as a zip and import one back, and reveal a run's folder
+* show a «Show history» lens above each test an archived run holds
+* open the file `testo` as PHP, and warn on `#[Group]` names the command line cannot select
 * run Testo in a container through `testo.commandPrefix` (for example `docker compose exec`) with
   `testo.pathMappings`: results, failures and stack frames map back to the host files, and Cancel stops PHP in the
   container

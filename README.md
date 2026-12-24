@@ -29,12 +29,12 @@ VS Code allows.
 
 ## Installation
 
-Install **Testo PHP** (`testo.testo-vscode`) from the
-[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=testo.testo-vscode) or from
-[Open VSX](https://open-vsx.org/extension/testo/testo-vscode), or run:
+Install **Testo PHP** (`Testo.testo-vscode`) from the
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Testo.testo-vscode) or from
+[Open VSX](https://open-vsx.org/extension/Testo/testo-vscode), or run:
 
 ```bash
-code --install-extension testo.testo-vscode
+code --install-extension Testo.testo-vscode
 ```
 
 The extension is a preview: settings and views may still change between versions.
@@ -199,7 +199,7 @@ To release:
    version, and land both on `main`.
 2. `git tag v<version>` on that commit and `git push origin v<version>`. Wait for the Release run to pass.
 3. Download `testo-vscode-<version>.vsix` from the GitHub release of the tag.
-4. At <https://marketplace.visualstudio.com/manage/publishers/testo>, signed in as an owner of the publisher `testo`:
+4. At <https://marketplace.visualstudio.com/manage/publishers/Testo>, signed in as an owner of the publisher `Testo`:
    the first version is uploaded as a new Visual Studio Code extension; a later one as an update of `Testo PHP`. Upload
    that file.
 5. Check the extension's page in both stores after their checks finish (the Marketplace takes a few minutes).

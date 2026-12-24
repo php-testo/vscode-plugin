@@ -419,7 +419,7 @@ export class TestRunner {
 }
 
 /** This extension's version, for `run.json` (S7 criterion 2). */
-const EXTENSION_VERSION = extensionVersion(vscode.extensions.getExtension('testo.testo-vscode')?.packageJSON);
+const EXTENSION_VERSION = extensionVersion(vscode.extensions.getExtension('Testo.testo-vscode')?.packageJSON);
 
 /** The Testo version Composer installed for the run's first workspace folder, for `run.json` (S7 criterion 2). */
 function testoVersion(folders: readonly vscode.WorkspaceFolder[]): { testo?: string } {

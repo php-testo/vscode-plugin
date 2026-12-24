@@ -3,7 +3,7 @@
   "displayName": "Testo PHP",
   "description": "Run Testo PHP tests from the VS Code Test Explorer.",
   "version": "0.1.0",
-  "publisher": "testo",
+  "publisher": "Testo",
   "license": "BSD-3-Clause",
   "icon": "resources/icon.png",
   "galleryBanner": {

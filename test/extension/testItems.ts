@@ -53,7 +53,7 @@ export async function activateTesto(): Promise<TestoExtensionApi> {
   if (php !== undefined && php !== '') {
     await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
   }
-  const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
+  const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
   assert.ok(extension, 'the extension is installed');
   const api = await (await extension.activate()).api;
   await api.discovered;
