@@ -2,9 +2,24 @@
   "name": "testo-vscode",
   "displayName": "Testo PHP",
   "description": "Run Testo PHP tests from the VS Code Test Explorer.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "testo",
   "license": "BSD-3-Clause",
+  "icon": "resources/icon.png",
+  "galleryBanner": {
+    "color": "#2B2D30",
+    "theme": "dark"
+  },
+  "preview": true,
+  "pricing": "Free",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/php-testo/vscode-plugin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/php-testo/vscode-plugin/issues"
+  },
+  "homepage": "https://github.com/php-testo/vscode-plugin#readme",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -15,7 +30,12 @@
     "php",
     "testo",
     "test",
-    "testing"
+    "testing",
+    "test explorer",
+    "unit test",
+    "coverage",
+    "xdebug",
+    "docker"
   ],
   "activationEvents": [
     "workspaceContains:**/vendor/bin/testo",
@@ -363,7 +383,7 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "package": "node esbuild.mjs --production",
-    "vsix": "vsce package --no-dependencies --no-rewrite-relative-links --allow-missing-repository --out testo-vscode.vsix",
+    "vsix": "vsce package --no-dependencies --out testo-vscode.vsix",
     "typecheck": "tsc --noEmit && tsc --noEmit -p media/panel && tsc --noEmit -p test/unit/panel/dom",
     "lint": "eslint .",
     "test": "vitest run",
