@@ -31,7 +31,8 @@ function finishedRun(profile: 'run' | 'debug' | 'coverage' = 'run', reports: { f
   return run.id;
 }
 
-describe('RunFolders (S5 criterion 5)', () => {
+// Each test makes and deletes run folders on disk: under a loaded machine one took 8.5 s, past vitest's 5 s.
+describe('RunFolders (S5 criterion 5)', { timeout: 30_000 }, () => {
   it('creates runs/<run id>/ with its run.json, and process folders p<N> in it', () => {
     const run = folders.start({ profile: 'run', folders: ['/w', '/v'] });
 
