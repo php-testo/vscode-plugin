@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MutationRun } from '../../../src/testo/infection/model';
 import {
   mayLingerText,
   PREFIX_REFUSED,
+  signalTree,
   startInfection,
   treeKillCommand,
   unconfirmedRestoredText,
@@ -337,6 +338,54 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
     expect(test.kills).toEqual([4242]);
   });
 
+  it('kills once for two stops at the same time and gives both the same outcome', async () => {
+    const child = new FakeChild();
+    const test = harness(child, {
+      killTree: (pid) => {
+        test.kills.push(pid);
+        child.close(143);
+        return Promise.resolve(undefined);
+      },
+    });
+    const infection = startInfection(test.spec);
+
+    const [first, second] = await Promise.all([infection.stop(), infection.stop()]);
+
+    expect(first).toEqual({ kind: 'stopped', exitCode: 143 });
+    expect(second).toEqual(first);
+    expect(test.kills).toEqual([4242]);
+  });
+
+  it('leaves the stop unconfirmed in time when the tree kill itself never ends', async () => {
+    const child = new FakeChild();
+    const test = harness(child, { killTree: () => new Promise<string | undefined>(() => undefined) });
+    const infection = startInfection(test.spec);
+
+    expect(await infection.stop()).toEqual({ kind: 'unconfirmed', reason: 'Infection did not exit within 0.02 s after it was told to stop' });
+    expect(infection.holdsProcess).toBe(true);
+    child.close(1);
+  });
+
+  it('tells the tree kill when the process has closed', async () => {
+    const child = new FakeChild();
+    let closedSeen = false;
+    const test = harness(child, {
+      killTree: (_pid, closed) => {
+        void closed.then(() => {
+          closedSeen = true;
+        });
+        child.close(143);
+        return Promise.resolve(undefined);
+      },
+    });
+    const infection = startInfection(test.spec);
+
+    await infection.stop();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(closedSeen).toBe(true);
+  });
+
   it('settles and releases the inputs when the coverage copy cannot be deleted, and tells why', async () => {
     const child = new FakeChild();
     const warnings: string[] = [];
@@ -394,6 +443,40 @@ describe('treeKillCommand (spec S9, criterion 9)', () => {
   it('signals the process group elsewhere', () => {
     expect(treeKillCommand('linux', 4242)).toBeUndefined();
     expect(treeKillCommand('darwin', 4242)).toBeUndefined();
+  });
+});
+
+describe('signalTree (spec S9, criterion 9)', () => {
+  it('sends SIGTERM, then SIGKILL after the grace time to a group still running', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: string[] = [];
+      const reason = await signalTree(4242, new Promise<void>(() => undefined), (pid, signal) => sent.push(`${String(pid)} ${signal}`), 3_000);
+      expect(reason).toBeUndefined();
+      expect(sent).toEqual(['4242 SIGTERM']);
+      vi.advanceTimersByTime(3_000);
+      expect(sent).toEqual(['4242 SIGTERM', '4242 SIGKILL']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends no SIGKILL once the group has closed, since its id may be reused', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: string[] = [];
+      let close: () => void = () => undefined;
+      const closed = new Promise<void>((resolve) => {
+        close = resolve;
+      });
+      await signalTree(4242, closed, (pid, signal) => sent.push(`${String(pid)} ${signal}`), 3_000);
+      close();
+      await Promise.resolve();
+      vi.advanceTimersByTime(3_000);
+      expect(sent).toEqual(['4242 SIGTERM']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -27,8 +27,11 @@ export type SpawnTool = (
   options: { readonly cwd: string; readonly env?: Readonly<Record<string, string | undefined>> },
 ) => ToolChild;
 
-/** Ends the process [pid] and its children; resolves why it could not, or undefined. */
-export type KillTree = (pid: number) => Promise<string | undefined>;
+/**
+ * Ends the process [pid] and its children; resolves why it could not, or undefined. [closed] resolves once the process
+ * has closed: nothing may be signalled after it, since the id may belong to another process by then.
+ */
+export type KillTree = (pid: number, closed: Promise<void>) => Promise<string | undefined>;
 
 export interface InfectionProcessSpec {
   /** `<testo.php> <infection> <arguments>` (criterion 6); one under a command prefix needs [stopInContainer] ({@link PREFIX_REFUSED}). */
@@ -180,7 +183,16 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     return outcome;
   };
 
-  const stop = async (): Promise<ToolOutcome> => {
+  let stopInFlight: Promise<ToolOutcome> | undefined;
+  // One kill for stops asked at the same time (`KI:TestoToolEnvironment.kt` stop: the attempt not done is returned).
+  const stop = (): Promise<ToolOutcome> => {
+    stopInFlight ??= stopOnce().finally(() => {
+      stopInFlight = undefined;
+    });
+    return stopInFlight;
+  };
+
+  const stopOnce = async (): Promise<ToolOutcome> => {
     if (closedCode !== undefined) {
       // After an unconfirmed stop the process closed by itself: its id may belong to another process now.
       return unconfirmed ? { kind: 'stopped', exitCode: closedCode.code } : ended;
@@ -200,12 +212,21 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     }
     const pid = child.pid;
     let reason: string | undefined;
-    try {
-      reason = pid === undefined ? 'Infection has no process id' : await killTree(pid);
-    } catch (error) {
-      reason = messageOf(error);
+    // The wait starts with the kill, so a kill that never ends (a hung taskkill) still ends the stop in time.
+    const within = closedWithin(closed, stopTimeout);
+    if (pid === undefined) {
+      reason = 'Infection has no process id';
+    } else {
+      killTree(pid, closed.then(() => undefined)).then(
+        (why) => {
+          reason = why;
+        },
+        (error: unknown) => {
+          reason = messageOf(error);
+        },
+      );
     }
-    const code = await closedWithin(closed, stopTimeout);
+    const code = await within;
     if (code !== undefined) {
       return { kind: 'stopped', exitCode: code.code };
     }
@@ -244,14 +265,31 @@ export function mayLingerText(reason: string): string {
 /** The time a process group gets after SIGTERM before SIGKILL. */
 const KILL_GRACE_MS = 3_000;
 
-const killProcessTree: KillTree = (pid) => {
+/**
+ * Sends SIGTERM to the group [pid] leads, then SIGKILL after [graceMs] unless the group closed first: its id may be
+ * reused by then.
+ */
+export function signalTree(
+  pid: number,
+  closed: Promise<void>,
+  signal: (pid: number, signal: NodeJS.Signals) => void = signalGroup,
+  graceMs: number = KILL_GRACE_MS,
+): Promise<string | undefined> {
+  signal(pid, 'SIGTERM');
+  const timer = setTimeout(() => {
+    signal(pid, 'SIGKILL');
+  }, graceMs);
+  timer.unref();
+  void closed.then(() => {
+    clearTimeout(timer);
+  });
+  return Promise.resolve(undefined);
+}
+
+const killProcessTree: KillTree = (pid, closed) => {
   const command = treeKillCommand(process.platform, pid);
   if (command === undefined) {
-    signalGroup(pid, 'SIGTERM');
-    setTimeout(() => {
-      signalGroup(pid, 'SIGKILL');
-    }, KILL_GRACE_MS).unref();
-    return Promise.resolve(undefined);
+    return signalTree(pid, closed);
   }
   return new Promise((resolve) => {
     let errors = '';
