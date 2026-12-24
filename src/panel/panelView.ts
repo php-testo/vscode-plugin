@@ -14,15 +14,35 @@ export const PANEL_VIEW_ID = 'testo.panel';
 
 /** The Testo panel: a webview view in the bottom panel that shows the latest run (spec S4). */
 export class PanelView implements vscode.WebviewViewProvider, PanelSink {
-  readonly session = new PanelSession(this);
+  readonly session: PanelSession;
   private view: vscode.WebviewView | undefined;
+  /** The title of a replay, «<label> (replay)»; undefined for a live run (S7 criterion 13). */
+  private replayTitle: string | undefined;
+  private viewTitle: string | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly tree: TestTree,
     /** A press of a report button, or an entry of its menu (S5 criteria 18, 19). */
     readonly report: (path: string, action: ReportAction) => void,
-  ) {}
+    /** The clock of the run model; a replay sets it to each event's recorded time (S7 criterion 13). */
+    now: () => number = Date.now,
+  ) {
+    this.session = new PanelSession(this, undefined, now);
+  }
+
+  /** Titles the panel «[label] (replay)», or gives it back its own title for a live run when [label] is undefined. */
+  setReplayTitle(label: string | undefined): void {
+    this.replayTitle = label === undefined ? undefined : `${label} (replay)`;
+    this.showTitle();
+  }
+
+  private showTitle(): void {
+    const title = this.replayTitle ?? this.viewTitle;
+    if (this.view !== undefined && title !== undefined) {
+      this.view.title = title;
+    }
+  }
 
   get resolved(): boolean {
     return this.view !== undefined;
@@ -30,6 +50,8 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
+    this.viewTitle = view.title;
+    this.showTitle();
     const webview = view.webview;
     webview.options = {
       enableScripts: true,

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { RunReports } from './reports';
-import type { WrittenReport } from './runManifest';
+import { readManifestFile, recordOf } from './runFolderFiles';
+import type { RunManifest, WrittenReport } from './runManifest';
 import { readEventLog, type RecordedEvent } from './runArchive';
 import type { RunObserver } from './runObserver';
 
@@ -79,4 +81,31 @@ export function replayReports(reports: readonly WrittenReport[], runFolder: stri
   }
   decisions.end(true, located);
   return decisions;
+}
+
+/** Shown instead of a replay while a run is in progress (criterion 14). */
+export const REPLAY_BUSY = 'Wait for the current Testo run to end before loading a replay.';
+
+/** Shown instead of a replay of a run of a newer `run.json` format (criterion 16). */
+export const REPLAY_NEWER = 'This Testo run was recorded by a newer extension.';
+
+/** What a run folder holds for a replay: its complete `run.json` and `output.log`, a newer format, or no run. */
+export type LoadedReplay =
+  | { readonly kind: 'replay'; readonly manifest: RunManifest; readonly log: string }
+  | { readonly kind: 'newer' }
+  | { readonly kind: 'invalid' };
+
+/** Reads the run folder [folder] for a replay; a missing `output.log` replays as an empty run. */
+export function loadReplay(folder: string): LoadedReplay {
+  const read = readManifestFile(recordOf(folder));
+  if (read.kind !== 'manifest' || !read.complete) {
+    return read.kind === 'newer' ? read : { kind: 'invalid' };
+  }
+  let log = '';
+  try {
+    log = readFileSync(path.join(folder, 'output.log'), 'utf8');
+  } catch {
+    // A run whose recording failed before its first event has no log; it replays as ended with nothing in it.
+  }
+  return { kind: 'replay', manifest: read.manifest, log };
 }

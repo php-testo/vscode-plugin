@@ -6,10 +6,12 @@ import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import type { WrittenReport } from './testo/runManifest';
+import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile } from './vscode/coverage';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { EditorRun, startRequest } from './vscode/editorRun';
+import { History } from './vscode/history';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
@@ -59,7 +61,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   const controller = vscode.tests.createTestController('testo', 'Testo');
   const configs = new SuiteConfigs(parser, log);
   const tree = new TestTree(controller, parser, log, configs);
-  const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action));
+  const clock = new ReplayClock();
+  const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action), clock.now);
   panel.session.setMinLevel(readMinLogLevel());
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);
@@ -74,6 +77,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   );
   const coverageProfile = registerCoverageProfile(controller, runner);
   const coveringTests = new CoveringTestsLens(parser);
+  const history = new History(reports, panel, clock, tree, new Map([
+    ['run', (request, token) => runner.run(request, token)],
+    ['debug', (request, token) => runner.debug(request, token)],
+    ['coverage', (request, token) => runner.coverage(request, token)],
+  ]));
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
@@ -104,6 +112,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
+    history,
+    ...history.register(),
     runner.coverageStore.onDidAddPerTest(({ run, startedAt, files }) => {
       coveringTests.record(run, startedAt, files);
     }),
