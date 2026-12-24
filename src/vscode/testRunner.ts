@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
-import { containerCwdWarning, debugRefusal, prefixStartError, processCommand } from '../testo/containerCommand';
+import { containerCwdWarning, coverageRefusal, debugRefusal, prefixStartError, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { HistoryProfile } from '../testo/retention';
 import { locationKey, runLabel } from '../testo/runArchive';
@@ -68,6 +68,9 @@ export class TestRunner {
   async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const startedAt = Date.now();
     const job = this.startJob(request, undefined);
+    if (this.refused(job, coverageRefusal(this.prefixesOf(job)))) {
+      return;
+    }
     job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree);
     this.begin(job);
     try {
@@ -78,15 +81,27 @@ export class TestRunner {
     }
   }
 
+  /** The `testo.commandPrefix` of each folder of [job]. */
+  private prefixesOf(job: RunJob): (readonly string[])[] {
+    return [...job.byFolder.keys()].map((folder) => readSettings(folder.uri).commandPrefix);
+  }
+
+  /** Ends [job] before it starts any process when [refusal] says why it must not run (S10 criterion 22). */
+  private refused(job: RunJob, refusal: string | undefined): boolean {
+    if (refusal === undefined) {
+      return false;
+    }
+    job.run.appendOutput(`${refusal}\r\n`);
+    void vscode.window.showErrorMessage(refusal);
+    this.endJob(job, true);
+    return true;
+  }
+
   /** Runs a request under one PHP Debug session that Xdebug in every Testo process connects to. */
   async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const port = readDebugPort();
     const job = this.startJob(request, port);
-    const refusal = debugRefusal([...job.byFolder.keys()].map((folder) => readSettings(folder.uri).commandPrefix));
-    if (refusal !== undefined) {
-      job.run.appendOutput(`${refusal}\r\n`);
-      void vscode.window.showErrorMessage(refusal);
-      this.endJob(job, true);
+    if (this.refused(job, debugRefusal(this.prefixesOf(job)))) {
       return;
     }
     let end: DebugRunEnd = 'cancelled';

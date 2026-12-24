@@ -192,7 +192,7 @@
           },
           "default": [],
           "scope": "resource",
-          "markdownDescription": "A command that runs PHP somewhere else, such as a Docker Compose service: `[\"docker\", \"compose\", \"exec\", \"-T\", \"-w\", \"${containerCwd}\", \"app\"]`. `${containerCwd}` is the working directory as the container sees it, through `#testo.pathMappings#`. The prefix must pass its arguments on unchanged, as `docker compose exec` does; `ssh` does not, since it joins them into one shell line. The container needs `sh`. Debugging through a prefix is not supported yet."
+          "markdownDescription": "A command that runs PHP somewhere else, such as a Docker Compose service: `[\"docker\", \"compose\", \"exec\", \"-T\", \"-w\", \"${containerCwd}\", \"app\"]`. `${containerCwd}` is the working directory as the container sees it, through `#testo.pathMappings#`. The prefix must pass its arguments on unchanged, as `docker compose exec` does; `ssh` does not, since it joins them into one shell line. The container needs `sh`. Coverage and debugging through a prefix are not supported yet."
         },
         "testo.pathMappings": {
           "type": "array",
