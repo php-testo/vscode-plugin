@@ -68,6 +68,12 @@ The extension is a preview: settings and views may still change between versions
 - **Run.** Run everything, a file, a class, a method, a function or one data set from the Testing view, from the run icons
   in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder). In a file with
   Testo tests, the run button of the editor title offers **Run Testo Tests in File** and **Debug Testo Tests in File**.
+- **Run with arguments.** **Testo: Run with Arguments…** asks for the arguments after `testo run` (the last ones are
+  filled in), and runs one workspace folder with them in the Testing view; tests Testo does not report keep their
+  state. A `--config` among them replaces `testo.config`. Repeating such a run from the history shows its arguments in
+  the same box first. Tasks of type `testo` run Testo in a terminal: the extension lists **testo run** per folder, and
+  a task in `tasks.json` takes `args` and an optional `folder` name; `--config` is added from `testo.config` unless
+  `args` name one.
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
 - **Hidden tests.** Tests hidden in the Testing view stay out of a run. Testo has no option to leave a test out, so
   such a run selects the listed tests that remain: a test the list does not show does not run then. Data sets of one

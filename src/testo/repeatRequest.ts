@@ -106,7 +106,7 @@ function folderNamed(name: string, folders: readonly NamedFolder[]): NamedFolder
 }
 
 function mapConfig(scope: RunScope, map: (config: string) => string): RunScope {
-  return scope.kind === 'group' ? scope : { ...scope, config: map(scope.config) };
+  return scope.kind === 'group' || scope.kind === 'arguments' ? scope : { ...scope, config: map(scope.config) };
 }
 
 /** The request `run.json` records for [scope] run in [folder]: its config file relative to the folder (S7 0.6, criterion 2). */

@@ -15,6 +15,8 @@ import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringT
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { registerEditorHelpers } from './vscode/editorHelpers';
 import { registerNewTestCommands } from './vscode/newTestCommands';
+import { registerRunWithArguments, repeatWithArguments } from './vscode/runWithArguments';
+import { TestoTaskProvider } from './vscode/testoTasks';
 import { EditorRun, startRequest } from './vscode/editorRun';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
@@ -170,7 +172,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
     ['mutation', (request, token) => runner.mutation(request, token)],
-  ]), (folder, scope) => runner.runScope(folder, scope), () => inProgress.any, (run) =>
+  ]), (folder, scope) => (scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments) : runner.runScope(folder, scope)), () => inProgress.any, (run) =>
     latestReport(mutationCatalog([run], mutationArchive), run.id, existsSync) !== undefined);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;
@@ -217,6 +219,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       const folder = vscode.workspace.getWorkspaceFolder(folderUri);
       return folder === undefined ? undefined : runner.runScope(folder, scope);
     }),
+    registerRunWithArguments(context.workspaceState, (folder, scope) => runner.runScope(folder, scope)),
+    vscode.tasks.registerTaskProvider('testo', new TestoTaskProvider(phpLocator)),
     vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
     namedProfiles,

@@ -56,6 +56,27 @@
     "virtualWorkspaces": false
   },
   "contributes": {
+    "taskDefinitions": [
+      {
+        "type": "testo",
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Testo arguments after the executable, such as [\"run\", \"--group\", \"db\"]. --config <testo.config> is added when that setting is set and the arguments hold no --config."
+          },
+          "folder": {
+            "type": "string",
+            "description": "The name of the workspace folder to run in; else the folder the task belongs to."
+          }
+        }
+      }
+    ],
     "debuggers": [
       {
         "type": "testo",
@@ -230,6 +251,11 @@
       {
         "command": "testo.newTestForClass",
         "title": "New Test for Class",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.runWithArguments",
+        "title": "Run with Arguments…",
         "category": "Testo"
       },
       {
@@ -599,6 +625,10 @@
         {
           "command": "testo.newTestForClass",
           "when": "testo.enabled && editorLangId == php"
+        },
+        {
+          "command": "testo.runWithArguments",
+          "when": "testo.enabled"
         },
         {
           "command": "testo.mutate",

@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { baseArguments, type CommandOptions } from './commandLine';
+import { baseArguments, namesConfig, type CommandOptions } from './commandLine';
 import { normalizePath } from './locationHint';
 
 /**
@@ -9,7 +9,9 @@ import { normalizePath } from './locationHint';
 export type RunScope =
   | { readonly kind: 'group'; readonly groups: readonly string[] }
   | { readonly kind: 'suite'; readonly config: string; readonly suite: string }
-  | { readonly kind: 'config'; readonly config: string };
+  | { readonly kind: 'config'; readonly config: string }
+  /** «Testo: Run with Arguments…» (spec S8, criterion 16): free arguments after the base. */
+  | { readonly kind: 'arguments'; readonly arguments: readonly string[] };
 
 /** What a lens for [scope] says, and the name of the test run it starts. */
 export function scopeTitle(scope: RunScope): string {
@@ -20,6 +22,8 @@ export function scopeTitle(scope: RunScope): string {
       return `Run suite ${scope.suite}`;
     case 'config':
       return 'Run all';
+    case 'arguments':
+      return `Run with arguments ${argumentsText(scope.arguments)}`.trimEnd();
   }
 }
 
@@ -32,7 +36,25 @@ export function scopeLabel(scope: RunScope): string {
       return `Suite ${scope.suite}`;
     case 'config':
       return path.posix.basename(normalizePath(scope.config));
+    case 'arguments':
+      return `Arguments ${argumentsText(scope.arguments)}`.trimEnd();
   }
+}
+
+/**
+ * [args] as text that `freeArguments` reads back: an empty argument or one with a space or quote is quoted, and so is
+ * a leading `run` (or `testo` before `run`), which it would drop.
+ */
+export function argumentsText(args: readonly string[]): string {
+  const leading = args[0] === 'run' || (args[0] === 'testo' && args[1] === 'run');
+  return args.map((arg, index) => quoted(arg, index === 0 && leading)).join(' ');
+}
+
+function quoted(arg: string, always: boolean): string {
+  if (!always && arg !== '' && !/[ "']/.test(arg)) {
+    return arg;
+  }
+  return arg.includes('"') ? `'${arg}'` : `"${arg}"`;
 }
 
 /**
@@ -40,6 +62,11 @@ export function scopeLabel(scope: RunScope): string {
  * own config file in place of the configured one.
  */
 export function scopeInvocation(scope: RunScope, options: CommandOptions): string[] {
+  if (scope.kind === 'arguments') {
+    // The user's --config wins over testo.config: two would leave the choice to Testo's option parser.
+    const base = namesConfig(scope.arguments) ? { runnerOptions: options.runnerOptions } : options;
+    return [...baseArguments(base), ...scope.arguments];
+  }
   if (scope.kind === 'group') {
     // One `--group` per name: Testo ORs repeated flags (IDEA `TestoCommandLine.kt` selectionArguments).
     return [...baseArguments(options), ...scope.groups.flatMap((group) => ['--group', group])];
@@ -50,5 +77,5 @@ export function scopeInvocation(scope: RunScope, options: CommandOptions): strin
 
 /** [scope] with its config file as the container sees it, through [toContainer] (spec S10, path mapping). */
 export function scopeInContainer(scope: RunScope, toContainer: (hostPath: string) => string): RunScope {
-  return scope.kind === 'group' ? scope : { ...scope, config: toContainer(scope.config) };
+  return scope.kind === 'group' || scope.kind === 'arguments' ? scope : { ...scope, config: toContainer(scope.config) };
 }
