@@ -8,7 +8,7 @@ import type { HistoryProfile } from '../testo/retention';
 import { locationKey, runLabel } from '../testo/runArchive';
 import type { RunRequest } from '../testo/runManifest';
 import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '../testo/debugLaunch';
-import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
+import { DebugRunLock, eitherStop, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import { folderProblem, PathMapper } from '../testo/pathMapping';
 import { scopeInContainer, scopeInvocation, scopeTitle, type RunScope } from '../testo/runScope';
@@ -57,11 +57,12 @@ export class TestRunner {
   }
 
   private async runJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
+    const stop = eitherStop(token, job.run.token);
     this.begin(job);
     try {
-      await this.runFolders(job, token);
+      await this.runFolders(job, stop);
     } finally {
-      this.endJob(job, token.isCancellationRequested);
+      this.endJob(job, stop.isCancellationRequested);
     }
   }
 
@@ -70,12 +71,13 @@ export class TestRunner {
     const startedAt = Date.now();
     const job = this.startJob(request, undefined);
     job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree);
+    const stop = eitherStop(token, job.run.token);
     this.begin(job);
     try {
-      await this.runFolders(job, token);
-      await job.coverage.finish(token);
+      await this.runFolders(job, stop);
+      await job.coverage.finish(stop);
     } finally {
-      this.endJob(job, token.isCancellationRequested);
+      this.endJob(job, stop.isCancellationRequested);
     }
   }
 
@@ -105,7 +107,7 @@ export class TestRunner {
     let end: DebugRunEnd = 'cancelled';
     try {
       end = await runDebug({
-        cancel: token,
+        cancel: eitherStop(token, job.run.token),
         lock: this.debugLock,
         // A run refused as busy must not reset the views or the reports of the debug run in progress.
         begin: () => {

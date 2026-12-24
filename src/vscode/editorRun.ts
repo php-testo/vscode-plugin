@@ -3,6 +3,19 @@ import { coalesce } from '../coalesce';
 import type { TestRunner } from './testRunner';
 import type { TestTree } from './testTree';
 
+/**
+ * Runs or debugs [request] started outside the Test Explorer's own buttons. It has no stop of its own: Stop in Test
+ * Results stops it through the run's token, which the runner follows.
+ */
+export async function startRequest(runner: TestRunner, request: vscode.TestRunRequest, debug = false): Promise<void> {
+  const cancellation = new vscode.CancellationTokenSource();
+  try {
+    await (debug ? runner.debug(request, cancellation.token) : runner.run(request, cancellation.token));
+  } finally {
+    cancellation.dispose();
+  }
+}
+
 /** The context key the editor title run menu reads: the paths of the files with Testo tests, as `resourcePath` gives them. */
 const TEST_FILES_KEY = 'testo.testFiles';
 
@@ -58,13 +71,7 @@ export class EditorRun implements vscode.Disposable {
       void vscode.window.showInformationMessage('No Testo tests found in this file.');
       return;
     }
-    const request = new vscode.TestRunRequest(items);
-    const cancellation = new vscode.CancellationTokenSource();
-    try {
-      await (debug ? this.runner.debug(request, cancellation.token) : this.runner.run(request, cancellation.token));
-    } finally {
-      cancellation.dispose();
-    }
+    await startRequest(this.runner, new vscode.TestRunRequest(items), debug);
   }
 
   dispose(): void {

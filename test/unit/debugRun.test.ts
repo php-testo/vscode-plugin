@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DebugRunLock,
+  eitherStop,
   isStopRequest,
   runDebug,
   StartedTests,
@@ -443,5 +444,22 @@ describe('runDebug cancelled during the checks', () => {
     };
     expect(await runDebug(host)).toBe('cancelled');
     expect(host.log).toEqual(['begin']);
+  });
+});
+
+describe('eitherStop (S7 criterion 18)', () => {
+  it('is requested once either token is, and tells its listeners once', () => {
+    const caller = new StopSource();
+    const testRun = new StopSource();
+    const either = eitherStop(caller.token, testRun.token);
+    let heard = 0;
+    either.onCancellationRequested(() => heard++);
+
+    expect(either.isCancellationRequested).toBe(false);
+    testRun.stop();
+    caller.stop();
+
+    expect(either.isCancellationRequested).toBe(true);
+    expect(heard).toBe(1);
   });
 });
