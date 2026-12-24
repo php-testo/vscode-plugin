@@ -1,0 +1,284 @@
+import { describe, expect, it } from 'vitest';
+import type { FolderSnapshot, SettingsSnapshot } from '../../../src/form/model/drafts';
+import { newProfileName } from '../../../src/form/model/drafts';
+import { FormModel } from '../../../src/form/model/formModel';
+import type { FieldView } from '../../../src/form/model/fieldView';
+
+const app: FolderSnapshot = {
+  uri: 'file:///app',
+  name: 'app',
+  values: {
+    php: 'php',
+    executable: 'vendor/bin/testo',
+    config: '',
+    cwd: '',
+    runnerOptions: ['-q', '-n', '--teamcity'],
+    phpOptions: [],
+    env: { APP_ENV: 'test', SHARED: 'user' },
+    'reports.html': true,
+    'reports.junit': false,
+  },
+  ownEnv: { APP_ENV: 'test' },
+  widerEnv: [{ name: 'SHARED', value: 'user', level: 'User' }],
+};
+
+const lib: FolderSnapshot = { ...app, uri: 'file:///lib', name: 'lib', values: { ...app.values, php: '/usr/bin/php8.4' }, ownEnv: {}, widerEnv: [] };
+
+function snapshot(user: unknown, workspace: unknown, folders: FolderSnapshot[] = [app]): SettingsSnapshot {
+  return { folders, profiles: { user, workspace } };
+}
+
+function field(model: FormModel, key: string): FieldView {
+  const found = model.view().sections.flatMap((section) => section.fields).find((candidate) => candidate.key === key);
+  if (found === undefined) {
+    throw new Error(`no field ${key}`);
+  }
+  return found;
+}
+
+function selectProfile(model: FormModel, name: string): string {
+  const id = model.view().entries.find((entry) => entry.label === name)?.id;
+  if (id === undefined) {
+    throw new Error(`no profile ${name}`);
+  }
+  model.select(id);
+  return id;
+}
+
+describe('the left list and the sections (criterion 12)', () => {
+  it('lists the folder defaults, then each profile with its source', () => {
+    const model = new FormModel(snapshot([{ name: 'Mine' }], [{ name: 'Db' }], [app, lib]));
+    expect(model.view().entries.map((entry) => `${entry.label} | ${entry.detail}`)).toEqual([
+      'app | Folder defaults',
+      'lib | Folder defaults',
+      'Mine | User',
+      'Db | Workspace',
+    ]);
+  });
+
+  it('shows Filter and the header for a named profile only, the folder choice in a multi-root workspace only', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }], [app, lib]));
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Reports']);
+    expect(model.view().header).toBeUndefined();
+    selectProfile(model, 'Db');
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports']);
+    expect(model.view().header?.folders?.map((folder) => folder.name)).toEqual(['app', 'lib']);
+    const single = new FormModel(snapshot([], [{ name: 'Db' }]));
+    selectProfile(single, 'Db');
+    expect(single.view().header?.folders).toBeUndefined();
+  });
+});
+
+describe('the flag notes (criterion 13)', () => {
+  it("shows IDEA's hints under the Filter fields", () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    selectProfile(model, 'Db');
+    expect(field(model, 'types').note).toBe('One --type=<name> per tag, e.g. test, inline, bench; !<name> excludes the type');
+    expect(field(model, 'excludeGroups').note).toBe('One --group=!<name> per tag: the CLI reads the ! prefix as an exclusion');
+  });
+
+  it('names the flag of every field', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    selectProfile(model, 'Db');
+    expect(field(model, 'config').note).toContain('--config');
+    expect(field(model, 'reports.html').note).toContain('--log-html');
+    expect(field(model, 'reports.junit').note).toContain('--log-junit');
+  });
+});
+
+describe('unset profile fields (criterion 15)', () => {
+  it("shows the chosen folder's value as the placeholder of an unset field", () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', settings: { php: 'php8.3' } }], [app, lib]));
+    selectProfile(model, 'Db');
+    expect(field(model, 'php').value).toBe('php8.3');
+    expect(field(model, 'executable')).toMatchObject({ value: null, placeholder: 'vendor/bin/testo', inheritable: true });
+    expect(field(model, 'reports.html')).toMatchObject({ value: null, placeholder: true });
+    model.chooseFolder('file:///lib');
+    model.setField(model.view().selected, 'php', null);
+    expect(field(model, 'php')).toMatchObject({ value: null, placeholder: '/usr/bin/php8.4' });
+  });
+
+  it('keeps an empty list apart from inherit, and stores it as []', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const id = selectProfile(model, 'Db');
+    model.setField(id, 'runnerOptions', []);
+    expect(field(model, 'runnerOptions').value).toEqual([]);
+    expect(model.writes().profiles.workspace).toEqual([{ name: 'Db', settings: { runnerOptions: [] } }]);
+    model.setField(id, 'runnerOptions', null);
+    expect(field(model, 'runnerOptions').value).toBeNull();
+    expect(model.isDirty()).toBe(false);
+  });
+
+  it('removes the key when a text is cleared or a boolean set to inherit', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', settings: { php: 'php8.3', 'reports.html': false } }]));
+    const id = selectProfile(model, 'Db');
+    model.setField(id, 'php', '');
+    model.setField(id, 'reports.html', null);
+    expect(model.writes().profiles.workspace).toEqual([{ name: 'Db', settings: {} }]);
+  });
+
+  it("offers the folder's variables, wider levels marked, to a profile's environment", () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', settings: { env: { DB: 'mysql' } } }]));
+    selectProfile(model, 'Db');
+    expect(field(model, 'env')).toMatchObject({
+      value: [{ name: 'DB', value: 'mysql' }],
+      inherited: [
+        { name: 'SHARED', value: 'user', level: 'User' },
+        { name: 'APP_ENV', value: 'test', level: 'Folder' },
+      ],
+    });
+  });
+
+  it('drops repeated and blank list items (criterion 14)', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const id = selectProfile(model, 'Db');
+    model.setField(id, 'groups', ['db', ' db ', '', 'slow']);
+    expect(field(model, 'groups').value).toEqual(['db', 'slow']);
+  });
+});
+
+describe('what a save writes (criterion 16)', () => {
+  it('writes only the folder keys the user changed, a cleared text as a removal', () => {
+    const model = new FormModel(snapshot([], []));
+    model.setField('folder:file:///app', 'php', '/opt/php');
+    model.setField('folder:file:///app', 'cwd', '');
+    model.setField('folder:file:///app', 'config', 'tests/testo.php');
+    model.setField('folder:file:///app', 'config', '');
+    expect(model.writes()).toEqual({ folders: [{ uri: 'file:///app', key: 'php', value: '/opt/php' }], profiles: {} });
+  });
+
+  it("writes the folder's own variables as an object; the wider ones stay apart", () => {
+    const model = new FormModel(snapshot([], []));
+    expect(field(model, 'env')).toMatchObject({ value: [{ name: 'APP_ENV', value: 'test' }], inherited: [{ name: 'SHARED', level: 'User' }] });
+    model.setField('folder:file:///app', 'env', [{ name: 'APP_ENV', value: 'test' }, { name: 'SHARED', value: 'folder' }]);
+    expect(model.writes().folders).toEqual([{ uri: 'file:///app', key: 'env', value: { APP_ENV: 'test', SHARED: 'folder' } }]);
+  });
+
+  it('writes each list back to its source, keeping unknown keys and entries the form does not show', () => {
+    const user = [{ name: 'Mine', note: 'kept', settings: { 'coverage.engine': 'pcov' } }, { name: '' }];
+    const workspace = [{ name: 'Db', groups: ['db'] }, 'not an entry'];
+    const model = new FormModel(snapshot(user, workspace));
+    const mine = selectProfile(model, 'Mine');
+    model.setField(mine, 'php', 'php8.4');
+    expect(model.writes().profiles).toEqual({
+      user: [{ name: 'Mine', note: 'kept', settings: { 'coverage.engine': 'pcov', php: 'php8.4' } }, { name: '' }],
+    });
+  });
+
+  it('adds a new profile to the workspace list and drops a deleted one from its own list', () => {
+    const model = new FormModel(snapshot([{ name: 'Mine' }], [{ name: 'Db' }]));
+    selectProfile(model, 'Mine');
+    model.remove();
+    model.add();
+    model.setKinds(model.view().selected, ['run', 'debug']);
+    expect(model.writes().profiles).toEqual({ user: [], workspace: [{ name: 'Db' }, { name: 'Unnamed', kinds: ['run', 'debug'] }] });
+  });
+
+  it('writes a renamed profile under its new name, its filters as lists', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', groups: ['db'] }]));
+    const id = selectProfile(model, 'Db');
+    model.setName(id, ' Database ');
+    model.setField(id, 'groups', []);
+    model.setField(id, 'excludeGroups', ['slow']);
+    expect(model.writes().profiles.workspace).toEqual([{ name: 'Database', excludeGroups: ['slow'] }]);
+  });
+});
+
+describe('validation (criterion 17)', () => {
+  it('marks an empty or duplicate name, no kind and an empty variable name, and disables Save and Run', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }, { name: 'Unit' }]));
+    const id = selectProfile(model, 'Unit');
+    model.setName(id, 'Db');
+    model.setKinds(id, []);
+    model.setField(id, 'env', [{ name: ' ', value: 'x' }]);
+    expect(model.errors().filter((error) => error.entryId === id).map((error) => `${error.key}: ${error.reason}`)).toEqual([
+      'name: Another profile has this name.',
+      'kinds: A profile needs at least one kind.',
+      'env: A variable needs a name.',
+    ]);
+    expect(model.view().entries.map((entry) => entry.invalid)).toEqual([false, true, true]);
+    expect(model.view()).toMatchObject({ canSave: false, runDisabled: 'Fix the marked fields to run.' });
+    model.setName(id, '');
+    expect(model.view().header?.nameError).toBe('A profile needs a name.');
+  });
+
+  it('marks a name a built-in profile has', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const id = selectProfile(model, 'Db');
+    model.setName(id, 'Coverage');
+    expect(model.view().header?.nameError).toBe('A built-in profile has this name.');
+  });
+});
+
+describe('names of new profiles (criterion 18)', () => {
+  it('counts Unnamed and copies up from 2', () => {
+    expect(newProfileName([])).toBe('Unnamed');
+    expect(newProfileName(['Unnamed', 'Unnamed 2'])).toBe('Unnamed 3');
+    expect(newProfileName(['Db'], 'Db')).toBe('Db copy');
+    expect(newProfileName(['Db', 'Db copy'], 'Db')).toBe('Db copy 2');
+  });
+
+  it('duplicates a profile with all four kinds and its values', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', kinds: ['run'], groups: ['db'], settings: { php: 'php8' } }]));
+    selectProfile(model, 'Db');
+    model.duplicate();
+    expect(model.view().header).toMatchObject({ name: 'Db copy', kinds: ['run', 'debug', 'coverage', 'mutation'] });
+    expect(model.writes().profiles.workspace?.[1]).toEqual({ name: 'Db copy', groups: ['db'], settings: { php: 'php8' } });
+  });
+});
+
+describe('Run (criterion 19)', () => {
+  it("runs a folder's built-in profile, or the shown profile's Run kind", () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }, { name: 'Dbg', kinds: ['debug'] }]));
+    expect(model.runTarget()).toEqual({ kind: 'folder', uri: 'file:///app' });
+    selectProfile(model, 'Db');
+    expect(model.runTarget()).toEqual({ kind: 'profile', name: 'Db' });
+    selectProfile(model, 'Dbg');
+    expect(model.view().runDisabled).toBe('Dbg has no Run kind.');
+  });
+});
+
+describe('saving, outside changes and closing (criteria 20–22)', () => {
+  it('keeps the edits when a write fails', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    model.setField('folder:file:///app', 'php', 'php8');
+    model.saveFailed('the file is read-only');
+    expect(model.view()).toMatchObject({ dirty: true, saveError: 'Could not save the Testo run configurations: the file is read-only.' });
+  });
+
+  it('shows an outside change at once without edits, and offers Reload with edits', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    selectProfile(model, 'Db');
+    model.settingsChanged(snapshot([], [{ name: 'Db', settings: { php: 'php8' } }]));
+    expect(field(model, 'php').value).toBe('php8');
+    model.setField(model.view().selected, 'php', 'php9');
+    model.settingsChanged(snapshot([], [{ name: 'Db', settings: { php: 'php7' } }]));
+    expect(model.view()).toMatchObject({ outsideChange: true, dirty: true });
+    expect(field(model, 'php').value).toBe('php9');
+    model.reload();
+    expect(model.view()).toMatchObject({ outsideChange: false, dirty: false });
+    expect(field(model, 'php').value).toBe('php7');
+  });
+
+  it('shows the same profile after a save', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    model.add();
+    model.saved(snapshot([], [{ name: 'Db' }, { name: 'Unnamed' }]));
+    expect(model.view()).toMatchObject({ dirty: false, header: { name: 'Unnamed' } });
+  });
+
+  it('offers Save on closing only while every field is valid', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    expect(model.closeChoices()).toEqual(['Save', "Don't Save", 'Cancel']);
+    model.setName(selectProfile(model, 'Db'), '');
+    expect(model.closeChoices()).toEqual(["Don't Save", 'Cancel']);
+  });
+
+  it('opens at a named profile or at a folder (criterion 11)', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }], [app, lib]));
+    model.show({ profile: 'Db' });
+    expect(model.view().header?.name).toBe('Db');
+    model.show({ folder: 'file:///lib' });
+    expect(model.view().selected).toBe('folder:file:///lib');
+  });
+});

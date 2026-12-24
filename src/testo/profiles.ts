@@ -104,14 +104,7 @@ function readEntry(entry: unknown, position: string, source: ProfileSource, warn
     return undefined;
   }
   const name = typeof entry['name'] === 'string' ? entry['name'].trim() : '';
-  const nameProblem =
-    name === ''
-      ? 'it has no name'
-      : name.endsWith(MUTATION_SUFFIX)
-        ? `a name must not end in «${MUTATION_SUFFIX}»`
-        : BUILT_IN_NAMES.has(name)
-          ? 'a built-in profile has this name'
-          : undefined;
+  const nameProblem = profileNameProblem(name);
   if (nameProblem !== undefined) {
     warnings.push(warning(name === '' ? position : name, nameProblem));
     return undefined;
@@ -140,6 +133,17 @@ function readEntry(entry: unknown, position: string, source: ProfileSource, warn
   };
   warnings.push(...problems.map((problem) => warning(name, problem)));
   return profile;
+}
+
+/** Why [name], trimmed, cannot name a profile; undefined when it can (criteria 4, 17). */
+export function profileNameProblem(name: string): string | undefined {
+  return name === ''
+    ? 'it has no name'
+    : name.endsWith(MUTATION_SUFFIX)
+      ? `a name must not end in «${MUTATION_SUFFIX}»`
+      : BUILT_IN_NAMES.has(name)
+        ? 'a built-in profile has this name'
+        : undefined;
 }
 
 function readKinds(value: unknown, problems: string[]): ProfileKind[] {
