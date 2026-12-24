@@ -5,10 +5,11 @@ import { collectCoverage, type CoverageFiles, type CoverageProcess } from '../co
 import { fileSummary, statementsOf, type MergedFile } from '../coverage/merge';
 import { listPhpModules, probeVerdict } from '../coverage/moduleProbe';
 import { coverageSettings, type CoverageSettings } from '../coverage/settings';
-import { coveringTests, keyOfItem, linesOfTest } from '../coverage/perTest';
+import { keyOfItem, linesOfTest, testsByLine } from '../coverage/perTest';
 import { CoverageByRun } from '../coverage/store';
 import type { StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
+import type { ReportedTests } from './coveringTestsLens';
 import type { RunObserver } from './runObserver';
 import type { TestRunner } from './testRunner';
 import type { TestTree } from './testTree';
@@ -34,6 +35,10 @@ interface StoredFile {
 export class CoverageStore {
   private readonly byRun = new CoverageByRun<vscode.TestRun, vscode.FileCoverage, StoredFile>();
 
+  private readonly perTestAdded = new vscode.EventEmitter<{ run: vscode.TestRun; files: readonly ReportedTests[] }>();
+  /** The covering test items of each line of the files a run added, for the lens (criterion 19). */
+  readonly onDidAddPerTest = this.perTestAdded.event;
+
   /**
    * Adds one `FileCoverage` per merged file to [run] (criterion 14), with the items of its covering tests among
    * [items], the method and function items by key (criterion 16).
@@ -43,9 +48,15 @@ export class CoverageStore {
       return;
     }
     const added: [vscode.FileCoverage, StoredFile][] = [];
+    const perTest: ReportedTests[] = [];
+    const keyedItems = new Map([...items].map(([key, item]) => [key, [item, key] as const]));
     for (const file of merged) {
       const summary = fileSummary(file);
-      const keyed = coveringTests(file, new Map([...items].map(([key, item]) => [key, [item, key] as const])));
+      const byLine = testsByLine(file, keyedItems);
+      const keyed = [...new Set([...byLine.values()].flat())];
+      if (byLine.size > 0) {
+        perTest.push({ path: file.path, tests: new Map([...byLine].map(([line, tests]) => [line, tests.map(([item]) => item)])) });
+      }
       const coverage = new vscode.FileCoverage(
         vscode.Uri.file(file.path),
         new vscode.TestCoverageCount(summary.statements.covered, summary.statements.total),
@@ -60,6 +71,9 @@ export class CoverageStore {
     run.onDidDispose(() => {
       this.byRun.forget(run);
     });
+    if (perTest.length > 0) {
+      this.perTestAdded.fire({ run, files: perTest });
+    }
   }
 
   /** The statements of [coverage], one per merged line with its branches (criterion 15). */

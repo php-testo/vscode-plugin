@@ -33,17 +33,7 @@ function keyOf(symbol: string, member: string | undefined): string {
 
 /** The items of [file]'s covering tests, each once, in line order; a name with no item in [items] is left out. */
 export function coveringTests<T>(file: MergedFile, items: ReadonlyMap<string, T>): T[] {
-  const found = new Set<T>();
-  for (const names of file.tests.values()) {
-    for (const name of names) {
-      const key = keyOfCoveringName(name);
-      const item = key === undefined ? undefined : items.get(key);
-      if (item !== undefined) {
-        found.add(item);
-      }
-    }
-  }
-  return [...found];
+  return [...new Set([...testsByLine(file, items).values()].flat())];
 }
 
 /** The one-based lines of [file] the test with [key] covers, in order (criterion 17). */
@@ -52,4 +42,23 @@ export function linesOfTest(file: MergedFile, key: string): number[] {
     .filter(([, names]) => [...names].some((name) => keyOfCoveringName(name) === key))
     .map(([line]) => line)
     .sort((a, b) => a - b);
+}
+
+/** The items covering each one-based line of [file], each once, in line order; lines with none are left out. */
+export function testsByLine<T>(file: MergedFile, items: ReadonlyMap<string, T>): Map<number, T[]> {
+  const byLine = new Map<number, T[]>();
+  for (const [line, names] of [...file.tests].sort(([a], [b]) => a - b)) {
+    const found = new Set<T>();
+    for (const name of names) {
+      const key = keyOfCoveringName(name);
+      const item = key === undefined ? undefined : items.get(key);
+      if (item !== undefined) {
+        found.add(item);
+      }
+    }
+    if (found.size > 0) {
+      byLine.set(line, [...found]);
+    }
+  }
+  return byLine;
 }

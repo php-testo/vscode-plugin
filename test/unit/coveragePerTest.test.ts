@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MergedFile } from '../../src/coverage/merge';
-import { coveringTests, keyOfCoveringName, keyOfItem, linesOfTest } from '../../src/coverage/perTest';
+import { coveringTests, keyOfCoveringName, keyOfItem, linesOfTest, testsByLine } from '../../src/coverage/perTest';
 
 // Names as Testo's coverage-xml writes them (spec S6, assumption 3; IDEA fixture coverage-xml/*.php.xml).
 const METHOD = 'Tests\\Data\\Unit\\Internal\\DataProviderInterceptorTest::collectsResultsFromAllProviders';
@@ -52,6 +52,13 @@ describe('coveringTests and linesOfTest (criteria 16, 17)', () => {
 
   it('gives the items of the covering tests once each, leaving out a name with no item', () => {
     expect(coveringTests(file, items)).toEqual(['method item', 'function item']);
+  });
+
+  it('gives the items covering each line, leaving out lines with none (criterion 19)', () => {
+    expect([...testsByLine(file, items)]).toEqual([
+      [3, ['method item', 'function item']],
+      [5, ['method item']],
+    ]);
   });
 
   it('gives the lines one test covers, and no other', () => {
