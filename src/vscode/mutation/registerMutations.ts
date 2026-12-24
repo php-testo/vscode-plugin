@@ -1,0 +1,119 @@
+import * as vscode from 'vscode';
+import type { Parser } from 'web-tree-sitter';
+import type { FormTarget } from '../../form/target';
+import type { MutationArchive } from '../../testo/infection/archive';
+import { mutationCatalog } from '../../testo/infection/catalog';
+import type { MutationViewRow } from '../../testo/infection/view';
+import type { ListedRun } from '../../testo/runFolders';
+import type { TestoProfile } from '../../testo/profiles';
+import type { PhpLocator } from '../phpLocator';
+import type { ProfileValues } from '../settings';
+import { MutationCommands, type StartedMutationRun } from './mutationCommands';
+import { MutationDocuments } from './mutationDocuments';
+import { MutationEdits } from './mutationEdits';
+import { MutationLineActions } from './mutationLineActions';
+import { MutationMarks } from './mutationMarks';
+import { MutationOpeners } from './mutationOpeners';
+import { MutationReruns } from './mutationReruns';
+import { MutationStarter } from './mutationStarter';
+import { MutationTests } from './mutationTests';
+import { MutationsView } from './mutationsView';
+
+/** What the extension tests read of mutation testing: the Mutations view and the editor marks. */
+export interface MutationsApi {
+  showArchived(dir: string): boolean;
+  /** Shows a started mutation run while it goes; settles once its end notice is answered. */
+  follow(launch: StartedMutationRun, title: string): Promise<void>;
+  rows(row?: MutationViewRow): MutationViewRow[];
+  message(): string | undefined;
+  /** The editor marks of the marked run (criteria 23, 24). */
+  readonly marks: MutationMarks;
+}
+
+/** What mutation testing needs of the rest of the extension. */
+export interface MutationHost {
+  readonly context: vscode.ExtensionContext;
+  readonly parser: Parser;
+  readonly archive: MutationArchive;
+  readonly phpLocator: PhpLocator;
+  /** The Testo runs of the history. */
+  readonly runs: () => readonly ListedRun[];
+  /** The folder of a history row, or of the run the panel shows when there is no row. */
+  readonly runFolderOf: (row: ListedRun | undefined) => string | undefined;
+  /** Hears that a followed mutation run ended. */
+  readonly runEnded: () => void;
+  /** Opens the run configuration form at a target (spec S11, criterion 23). */
+  readonly openOptions: (target: FormTarget) => void;
+  readonly optionsFallback: () => string;
+  readonly namedProfiles: () => readonly TestoProfile[];
+  readonly coverageProfile: vscode.TestRunProfile;
+  /** The method and function items of Test Explorer, by covering-test key. */
+  readonly testItemsByKey: () => ReadonlyMap<string, vscode.TestItem>;
+}
+
+/** The parts of spec S9 the rest of the extension calls. */
+export interface Mutations {
+  readonly disposables: readonly { dispose(): void }[];
+  readonly api: MutationsApi;
+  /** Starts mutation testing of the processes of a run: after a Mutation profile run, or from «Mutate». */
+  start(runFolder: string, afterProfileRun: boolean, values?: ProfileValues): Promise<string | undefined>;
+  /** The Testo run in [runFolder] was deleted: its mutation runs leave the view and the marks. */
+  runRemoved(runFolder: string): void;
+}
+
+/** Builds the Mutations view, its commands, the starter, the reruns, the edits and the editor marks (spec S9). */
+export function registerMutations(host: MutationHost): Mutations {
+  const { context, parser, archive } = host;
+  const statusIcons = vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons');
+  const workspaceRoots = (): string[] => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const documents = new MutationDocuments();
+  const view = new MutationsView(context.workspaceState, statusIcons, workspaceRoots);
+  view.parser = parser;
+  const commands = new MutationCommands(view, archive, host.runs, host.runFolderOf);
+  commands.runEnded = () => {
+    host.runEnded();
+    marks.historyChanged();
+  };
+  commands.openOptions = host.openOptions;
+  commands.optionsFallback = host.optionsFallback;
+  commands.optionsProfiles = () => host.namedProfiles().map((profile) => profile.name);
+  const starter = new MutationStarter(archive, commands, host.phpLocator);
+  starter.namedProfiles = host.namedProfiles;
+  const reruns = new MutationReruns(view, starter);
+  commands.stopRerun = (dir) => reruns.stop(dir);
+  const edits = new MutationEdits(view, (mutant) => view.localPath(mutant.file), parser);
+  const tests = new MutationTests(view, host.coverageProfile, host.testItemsByKey);
+  const marks = new MutationMarks(view, context.globalState, statusIcons, () => mutationCatalog(host.runs(), archive), (dir) => archive.load(dir), workspaceRoots);
+  const lineActions = new MutationLineActions(marks, view, (dir) => commands.showArchived(dir), reruns, edits, parser);
+  return {
+    disposables: [
+      documents.register(),
+      view,
+      ...view.register(),
+      ...commands.register(),
+      ...reruns.register(),
+      ...edits.register(),
+      ...new MutationOpeners(view, documents).register(),
+      ...tests.register(),
+      ...marks.register(),
+      ...lineActions.register(),
+      // «Mutate» on a history row or the panel's run (criterion 2).
+      vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
+        const runFolder = host.runFolderOf(row);
+        return runFolder === undefined ? undefined : starter.start(runFolder, false);
+      }),
+    ],
+    api: {
+      showArchived: (dir) => commands.showArchived(dir),
+      follow: (launch, title) => commands.follow(launch, title),
+      rows: (row) => view.getChildren(row),
+      message: () => view.message(),
+      marks,
+    },
+    start: (runFolder, afterProfileRun, values) => starter.start(runFolder, afterProfileRun, values),
+    runRemoved: (runFolder) => {
+      view.runRemoved(runFolder);
+      marks.historyChanged();
+    },
+  };
+}
