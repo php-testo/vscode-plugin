@@ -46,6 +46,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     private readonly profiles: ReadonlyMap<HistoryProfile, ProfileRunner>,
     /** Runs a CodeLens scope again (S7 0.6, criterion 17). */
     private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope) => Promise<void>,
+    /** Whether a run is in progress, one whose folder could not be made included (criterion 14). */
+    private readonly running: () => boolean,
   ) {
     this.subscriptions = [
       this.changed,
@@ -117,7 +119,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
 
   /** Whether a run is in progress; read anew after each await. */
   private busy(): boolean {
-    return this.reports.history.running;
+    return this.running();
   }
 
   private shown(): Shown | undefined {
@@ -131,32 +133,33 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     return id === undefined ? undefined : { id, path: this.reports.history.pathOf(id) };
   }
 
-  /** Criteria 13, 14, 16. */
-  private async replay(row: ListedRun | undefined): Promise<void> {
+  /** Criteria 13, 14, 16: true when the panel shows the run now, false when it was refused or unreadable. */
+  private async replay(row: ListedRun | undefined): Promise<boolean> {
     const run = this.target(row);
     if (run === undefined) {
-      return;
+      return false;
     }
     if (this.busy()) {
       void vscode.window.showInformationMessage(REPLAY_BUSY);
-      return;
+      return false;
     }
     const loaded = loadReplay(run.path);
     if (loaded.kind !== 'replay') {
       void vscode.window.showErrorMessage(loaded.kind === 'newer' ? REPLAY_NEWER : `Cannot read the Testo run ${run.id}.`);
-      return;
+      return false;
     }
     await vscode.commands.executeCommand('testo.panel.focus');
     // A run may have started while the panel opened; it owns the panel now (criterion 14).
     if (this.busy()) {
       void vscode.window.showInformationMessage(REPLAY_BUSY);
-      return;
+      return false;
     }
     this.shownReplay = { id: run.id, replay: true };
     this.panel.setReplayTitle(loaded.manifest.label);
     replayLog(loaded.log, loaded.manifest.startedAt, this.panel.session, this.clock);
     this.reports.showReplay(replayReports(loaded.manifest.reports ?? [], run.path));
     this.refresh();
+    return true;
   }
 
   /** Criteria 17, 18: the request is rebuilt over the tests that exist now. */
