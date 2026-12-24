@@ -5,6 +5,8 @@ import {
   failedText,
   finishedText,
   MutationRun,
+  mutationTitle,
+  progressText,
   mutationScore,
   parseInfectionLocation,
   statusFromMessage,
@@ -142,6 +144,20 @@ describe('finishedText and failedText (spec S9, criteria 11, 12)', () => {
   it('names the exit code of a run that mutated nothing', () => {
     expect(failedText(2)).toBe('Infection exited with code 2 before mutating anything.');
     expect(failedText(null)).toBe('Infection exited with code – before mutating anything.');
+  });
+});
+
+describe('mutationTitle and progressText (spec S9, criteria 10, 11; B:182, B:190-191)', () => {
+  it('names the run as the PhpStorm plugin does', () => {
+    expect(mutationTitle('All tests')).toBe('Mutation testing: All tests');
+  });
+
+  it('counts the finished mutants of all Infection announced, or of all seen when it announced fewer', () => {
+    expect(progressText(replay(4096))).toBe('19 of 19 mutants');
+    const run = new MutationRun();
+    run.expected = 7;
+    expect(progressText(run)).toBe('0 of 7 mutants');
+    expect(progressText(new MutationRun())).toBe('0 of 0 mutants');
   });
 });
 

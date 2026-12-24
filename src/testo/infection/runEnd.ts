@@ -1,5 +1,5 @@
 import type { MutationRunResult } from './launch';
-import { failedText, finishedText } from './model';
+import { failedText, finishedText, mutationTitle } from './model';
 import { unconfirmedText } from './process';
 
 /** What the user hears when a mutation run ends, and what the view tells of a failed one. */
@@ -23,5 +23,5 @@ export function endNotice(result: MutationRunResult, title: string): EndNotice {
     const detail = info.failureReason ?? failedText(info.exitCode);
     return { severity: 'error', text: detail, failure: { detail, discarded: true } };
   }
-  return { severity: 'info', text: `Mutation testing: ${title}. ${finishedText(run, info.stopped)}` };
+  return { severity: 'info', text: `${mutationTitle(title)}. ${finishedText(run, info.stopped)}` };
 }
