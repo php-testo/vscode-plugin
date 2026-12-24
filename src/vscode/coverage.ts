@@ -1,17 +1,12 @@
 import { stat, readFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
-import {
-  coverageArguments,
-  engineEnvironment,
-  enginePhpArguments,
-  flagReports,
-  isBenchTarget,
-} from '../coverage/arguments';
+import { coverageProcess, type CoverageProcessStart } from '../coverage/coverageProcess';
 import { collectCoverage, type CoverageFiles, type CoverageProcess } from '../coverage/coverageRun';
 import { fileSummary, statementsOf, type MergedFile } from '../coverage/merge';
 import { listPhpModules, probeVerdict } from '../coverage/moduleProbe';
 import { coverageSettings, type CoverageSettings } from '../coverage/settings';
 import { CoverageByRun } from '../coverage/store';
+import type { StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import type { RunObserver } from './runObserver';
 import type { TestRunner } from './testRunner';
@@ -77,16 +72,10 @@ const DISK: CoverageFiles = {
 };
 
 /** What one coverage process is started with besides the Run profile's arguments, and how it reports its exit. */
-export interface CoverageProcessStart {
-  /** Testo arguments after the Run profile's own. */
-  readonly testoArguments: readonly string[];
-  /** PHP arguments before the Testo script. */
-  readonly phpArguments: readonly string[];
-  /** The child's whole environment; absent: the extension's own is inherited. */
-  readonly environment?: Readonly<Record<string, string | undefined>>;
+export type CoverageProcessHooks = Omit<CoverageProcessStart, 'notes' | 'exited'> & {
   /** The process has exited; [ran] is false when PHP could not start. */
   exited(ran: boolean): void;
-}
+};
 
 /** The coverage side of one run of the Coverage profile: the probe, the arguments of each process, and its end. */
 export class CoverageJob {
@@ -103,14 +92,18 @@ export class CoverageJob {
 
   /**
    * Lists PHP's modules for the engine of [folder] (criterion 27). False when no process of the folder may start: the
-   * engine's extension is not loaded or PHP does not start.
+   * engine's extension is not loaded, PHP does not start, or the run was cancelled.
    */
-  async admit(folder: vscode.WorkspaceFolder, php: string, cwd: string): Promise<boolean> {
+  async admit(folder: vscode.WorkspaceFolder, php: string, cwd: string, token: StopToken): Promise<boolean> {
     const { engine } = readCoverageSettings(folder.uri);
     if (engine === 'none') {
       return true;
     }
-    const verdict = probeVerdict(await listPhpModules(php, cwd), engine, php);
+    const probe = await listPhpModules(php, cwd, [], token);
+    if (probe === undefined) {
+      return false;
+    }
+    const verdict = probeVerdict(probe, engine, php);
     if (verdict.kind === 'run') {
       return true;
     }
@@ -133,30 +126,24 @@ export class CoverageJob {
     targets: readonly TestLocation[],
     processFolder: string | undefined,
     testoVersion: string | undefined,
-  ): CoverageProcessStart {
-    const configured = readCoverageSettings(folder.uri);
-    const settings = processFolder === undefined ? { ...configured, formats: [] } : configured;
-    const benches = targets.map((target) => isBenchTarget(target, this.kindsOf(target)));
-    const testoArguments = coverageArguments({
-      settings,
+  ): CoverageProcessHooks {
+    const start = coverageProcess({
+      folder: folder.uri.fsPath,
+      cwd,
+      settings: readCoverageSettings(folder.uri),
+      targets,
+      kindsOf: this.kindsOf,
+      processFolder,
       testoVersion,
-      processFolder: processFolder ?? cwd,
-      benchTarget: benches.includes(true),
+      environment: process.env,
     });
-    const environment = engineEnvironment(settings.engine, process.env);
+    for (const note of start.notes) {
+      this.run.appendOutput(`${note}\r\n`);
+    }
     return {
-      testoArguments,
-      phpArguments: enginePhpArguments(settings.engine),
-      ...(environment === undefined ? {} : { environment }),
+      ...start,
       exited: (ran) => {
-        this.processes.push({
-          folder: folder.uri.fsPath,
-          cwd,
-          reports: processFolder === undefined ? [] : flagReports(settings.formats, processFolder),
-          ran,
-          engine: settings.engine,
-          benchOnly: benches.length > 0 && !benches.includes(false),
-        });
+        this.processes.push(start.exited(ran));
       },
     };
   }

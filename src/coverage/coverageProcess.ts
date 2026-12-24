@@ -1,0 +1,70 @@
+import type { TestLocation } from '../testo/locationHint';
+import { coverageArguments, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from './arguments';
+import type { CoverageProcess } from './coverageRun';
+import type { CoverageSettings } from './settings';
+
+/** One Testo process of a coverage run, before it starts. */
+export interface CoverageProcessInput {
+  /** The workspace folder the process runs for. */
+  readonly folder: string;
+  /** Its working directory. */
+  readonly cwd: string;
+  readonly settings: CoverageSettings;
+  readonly targets: readonly TestLocation[];
+  /** The kinds of the method or function test at a location, for the bench rule (criterion 4). */
+  readonly kindsOf: (location: TestLocation) => readonly string[] | undefined;
+  /** The process's folder of the run, `<run folder>/p<N>`; undefined when the run has none. */
+  readonly processFolder: string | undefined;
+  readonly testoVersion: string | undefined;
+  /** The environment the child would inherit. */
+  readonly environment: Readonly<Record<string, string | undefined>>;
+}
+
+/** What a coverage process is started with besides the Run profile's arguments, and its record once it exited. */
+export interface CoverageProcessStart {
+  /** Testo arguments after the Run profile's own. */
+  readonly testoArguments: readonly string[];
+  /** PHP arguments before the Testo script. */
+  readonly phpArguments: readonly string[];
+  /** The child's whole environment; absent: it inherits the extension's own. */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  /** Lines for the run output before the process starts. */
+  readonly notes: readonly string[];
+  /** The process as the end of the run sees it; [ran] is false when PHP could not start. */
+  exited(ran: boolean): CoverageProcess;
+}
+
+/**
+ * The start of one coverage process (criteria 2–5). Without a run folder no report can be written, so the process
+ * gets a bare `--coverage` and a note says why its coverage stays empty.
+ */
+export function coverageProcess(input: CoverageProcessInput): CoverageProcessStart {
+  const { processFolder, cwd } = input;
+  const settings = processFolder === undefined ? { ...input.settings, formats: [] } : input.settings;
+  const benches = input.targets.map((target) => isBenchTarget(target, input.kindsOf(target)));
+  const testoArguments = coverageArguments({
+    settings,
+    testoVersion: input.testoVersion,
+    processFolder: processFolder ?? cwd,
+    benchTarget: benches.includes(true),
+  });
+  const environment = engineEnvironment(settings.engine, input.environment);
+  const notes =
+    processFolder === undefined
+      ? [`The run folder could not be made, so Testo writes no coverage report for ${input.folder} and no coverage is shown.`]
+      : [];
+  return {
+    testoArguments,
+    phpArguments: enginePhpArguments(settings.engine),
+    ...(environment === undefined ? {} : { environment }),
+    notes,
+    exited: (ran) => ({
+      folder: input.folder,
+      cwd,
+      reports: processFolder === undefined ? [] : flagReports(settings.formats, processFolder),
+      ran,
+      engine: settings.engine,
+      benchOnly: benches.length > 0 && !benches.includes(false),
+    }),
+  };
+}
