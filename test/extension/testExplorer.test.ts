@@ -349,6 +349,23 @@ describe('Testo in the Test Explorer', () => {
     }
   });
 
+  it('follows a folder renamed on disk by another program (spec S2, criterion 28)', async function () {
+    this.timeout(60000);
+    const root = workspaceRoot();
+    const moved = ['tests/Moved/AbstractBaseTest.php', 'tests/Moved/OneTest.php', 'tests/Moved/TwoTest.php'];
+    const has = (expected: readonly string[], absent: readonly string[]): boolean => {
+      const now = labels(api.controller.items);
+      return expected.every((label) => now.includes(label)) && absent.every((label) => !now.includes(label));
+    };
+    fs.renameSync(path.join(root, 'tests', 'Base'), path.join(root, 'tests', 'Moved'));
+    try {
+      await waitFor(() => has(moved, ABSTRACT_FILES), () => `the moved files, got ${labels(api.controller.items).join(', ')}`);
+    } finally {
+      fs.renameSync(path.join(root, 'tests', 'Moved'), path.join(root, 'tests', 'Base'));
+    }
+    await waitFor(() => has(ABSTRACT_FILES, moved), () => `the files back, got ${labels(api.controller.items).join(', ')}`);
+  });
+
   it('keeps files that testo.exclude leaves out away from the tree', async () => {
     const testo = vscode.workspace.getConfiguration('testo');
     const folder = vscode.workspace.workspaceFolders?.[0];
