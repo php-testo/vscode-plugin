@@ -200,7 +200,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
     ...registerGroupNameDiagnostics(parser),
-    ...registerEditorHelpers(parser),
+    ...registerEditorHelpers(parser, (path) => configs.rulesFor(path)),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     history,
     ...history.register(),

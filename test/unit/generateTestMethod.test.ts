@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
 import { loadPhpParser } from '../../src/discovery/phpParser';
+import type { DiscoveryRules } from '../../src/discovery/testoRules';
 import { generateTestMethod } from '../../src/testo/generateTestMethod';
+import { countingParser } from './countingParser';
 
 let parser: Parser;
 
@@ -21,10 +23,10 @@ function generated(text: string): string | undefined {
     return undefined;
   }
   const snippet = edit.method.text.replace('${1:Name}', '$1');
-  const edits = [{ offset: edit.method.offset, text: snippet }, ...(edit.use === undefined ? [] : [edit.use])];
+  const edits = [{ offset: edit.method.offset, length: edit.method.length, text: snippet }, ...(edit.use === undefined ? [] : [{ ...edit.use, length: 0 }])];
   return edits
     .sort((a, b) => b.offset - a.offset)
-    .reduce((result, change) => result.slice(0, change.offset) + change.text + result.slice(change.offset), source);
+    .reduce((result, change) => result.slice(0, change.offset) + change.text + result.slice(change.offset + change.length), source);
 }
 
 const METHOD = '    #[Test]\n    public function test$1(): void\n    {\n    }\n';
@@ -113,5 +115,24 @@ describe('generateTestMethod (spec S8, criterion 9; TestoGenerateAndNewTestTest.
     expect(generated(declared)).toBe('<?php\n\ndeclare(strict_types=1);\n\nuse Testo\\Test;\n\nfinal class CalcTest\n{\n' + METHOD + '}\n');
     const taken = '<?php\nnamespace App;\n\nuse Other\\Test;\n\nfinal class CalcTest\n{<caret>\n}\n';
     expect(generated(taken)).toContain('    #[\\Testo\\Test]\n');
+  });
+
+  it('puts the closing brace of a one-line class body holding a space on its own line', () => {
+    expect(generated('<?php\nuse Testo\\Test;\nfinal class CalcTest { <caret>}\n')).toBe('<?php\nuse Testo\\Test;\nfinal class CalcTest {\n' + METHOD + '}\n');
+  });
+
+  it('takes the folder rules: a NamingConventionPlugin case not named …Test is offered', () => {
+    const rules: DiscoveryRules = { convention: { caseSuffix: 'Case', testPrefix: 'check', allowPrivate: false } };
+    const source = '<?php\nuse Testo\\Test;\nfinal class CalcCase\n{\n    public function checkSum(): void {}\n}\n';
+    const offset = source.indexOf('{') + 1;
+    expect(generateTestMethod(source, offset, parser, '    ')).toBeUndefined();
+    expect(generateTestMethod(source, offset, parser, '    ', rules)).toBeDefined();
+  });
+
+  it('parses the file once per request', () => {
+    const counting = countingParser(parser);
+    const source = '<?php\nnamespace App;\nfinal class CalcTest\n{\n}\n';
+    generateTestMethod(source, source.indexOf('{') + 1, counting.parser, '    ');
+    expect(counting.parses()).toBe(1);
   });
 });

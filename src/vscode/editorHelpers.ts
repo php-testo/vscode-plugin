@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
+import type { DiscoveryRules } from '../discovery/testoRules';
 import { generateTestMethod, type Insertion } from '../testo/generateTestMethod';
 import { testoCompletions } from '../testo/testoCompletion';
 
@@ -11,12 +12,16 @@ const PHP_FILES: vscode.DocumentSelector = [
 /** The kind of «Generate Testo Test Method»: a Source action, as IDEA's Generate menu, so no lightbulb (criterion 9). */
 export const GENERATE_TEST_METHOD_KIND = vscode.CodeActionKind.Source.append('testo.generateTestMethod');
 
-/** The snippets `test`, `data`, `bench` and «Generate Testo Test Method» in PHP documents (spec S8, criteria 2–5, 9). */
-export function registerEditorHelpers(parser: Parser): vscode.Disposable[] {
+/**
+ * The snippets `test`, `data`, `bench` and «Generate Testo Test Method» in PHP documents (spec S8, criteria 2–5, 9),
+ * judged by the rules of each file's suite; [rulesFor] gives undefined outside every suite.
+ */
+export function registerEditorHelpers(parser: Parser, rulesFor: (path: string) => DiscoveryRules | undefined): vscode.Disposable[] {
+  const rulesOf = (document: vscode.TextDocument): DiscoveryRules => (document.isUntitled ? undefined : rulesFor(document.uri.fsPath)) ?? {};
   return [
     vscode.languages.registerCompletionItemProvider(PHP_FILES, {
       provideCompletionItems: (document, position) =>
-        testoCompletions(document.uri.fsPath, document.getText(), document.offsetAt(position), parser).map((completion) => {
+        testoCompletions(document.uri.fsPath, document.getText(), document.offsetAt(position), parser, rulesOf(document)).map((completion) => {
           const item = new vscode.CompletionItem({ label: completion.label, description: completion.description }, vscode.CompletionItemKind.Snippet);
           item.insertText = new vscode.SnippetString(completion.snippet);
           if (completion.use !== undefined) {
@@ -29,13 +34,14 @@ export function registerEditorHelpers(parser: Parser): vscode.Disposable[] {
       PHP_FILES,
       {
         provideCodeActions: (document, range) => {
-          const generated = generateTestMethod(document.getText(), document.offsetAt(range.start), parser, indentUnit(document));
+          const generated = generateTestMethod(document.getText(), document.offsetAt(range.start), parser, indentUnit(document), rulesOf(document));
           if (generated === undefined) {
             return [];
           }
           const action = new vscode.CodeAction('Generate Testo Test Method', GENERATE_TEST_METHOD_KIND);
-          const at = document.positionAt(generated.method.offset);
-          const method = new vscode.SnippetTextEdit(new vscode.Range(at, at), new vscode.SnippetString(generated.method.text));
+          const { offset, length, text } = generated.method;
+          const replaced = new vscode.Range(document.positionAt(offset), document.positionAt(offset + length));
+          const method = new vscode.SnippetTextEdit(replaced, new vscode.SnippetString(text));
           // The text is indented already; VS Code would add the anchor line's indentation once more.
           method.keepWhitespace = true;
           const edits: (vscode.TextEdit | vscode.SnippetTextEdit)[] = [method];
