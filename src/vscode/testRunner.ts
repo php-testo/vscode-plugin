@@ -296,13 +296,17 @@ export class TestRunner {
     }
   }
 
-  /** The warnings of S10 criteria 2 and 7, once per settings change. */
+  /** The warnings of S10 criteria 2 and 7 and of a bad testo.commandPrefix, once per settings change. */
   private warnAboutSettings(run: vscode.TestRun, folder: vscode.WorkspaceFolder, settings: TestoSettings, mapper: PathMapper): void {
     const key = folder.uri.fsPath;
     if (this.settingNotices.fresh(key, 'pathMappings', settings.pathMappings.raw)) {
       for (const problem of settings.pathMappings.problems) {
         this.tell(run, folder, problem, 'warning');
       }
+    }
+    const prefixProblem = settings.commandPrefixSetting.problem;
+    if (this.settingNotices.fresh(key, 'commandPrefix', settings.commandPrefixSetting.raw) && prefixProblem !== undefined) {
+      this.tell(run, folder, prefixProblem, 'warning');
     }
     const containerCwd = containerCwdWarning(settings.commandPrefix, mapper);
     if (this.settingNotices.fresh(key, 'containerCwd', [settings.commandPrefix, settings.pathMappings.raw]) && containerCwd !== undefined) {
