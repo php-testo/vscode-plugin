@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+// #556 point 5 (finding 12 of S9.2): the commands of the Mutations view are not only registered but reachable, from
+// the view's title, a row's context menu or the Group By submenu. Show Diff runs on a row's click instead.
+
+interface MenuEntry {
+  readonly command?: string;
+  readonly submenu?: string;
+  readonly when?: string;
+}
+
+interface Manifest {
+  readonly contributes: {
+    readonly commands: readonly { readonly command: string }[];
+    readonly menus: Readonly<Record<string, readonly MenuEntry[]>>;
+  };
+}
+
+const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as Manifest;
+const { commands, menus } = manifest.contributes;
+
+/** The submenus the Mutations view shows. */
+const viewSubmenus = new Set(
+  Object.entries(menus)
+    .filter(([place]) => place === 'view/title' || place === 'view/item/context')
+    .flatMap(([, entries]) => entries.filter((entry) => entry.submenu !== undefined && /view == testo\.mutations\b/.test(entry.when ?? '')))
+    .map((entry) => entry.submenu),
+);
+
+function reachable(command: string): boolean {
+  return Object.entries(menus).some(([place, entries]) =>
+    entries.some((entry) => {
+      if (entry.command !== command) {
+        return false;
+      }
+      if (place === 'view/title' || place === 'view/item/context') {
+        return /view == testo\.mutations\b/.test(entry.when ?? '');
+      }
+      return viewSubmenus.has(place);
+    }),
+  );
+}
+
+describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
+  const mutationCommands = commands.map((each) => each.command).filter((id) => id.startsWith('testo.mutations.'));
+
+  it('has its commands', () => {
+    expect(mutationCommands.length).toBeGreaterThan(10);
+  });
+
+  it('puts each of them in the view title, a row menu or the Group By submenu', () => {
+    const unreachable = mutationCommands.filter((id) => id !== 'testo.mutations.showDiff' && !reachable(id));
+    expect(unreachable).toEqual([]);
+  });
+});

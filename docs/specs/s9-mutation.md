@@ -149,7 +149,7 @@ The user mutates a passing coverage run with Infection without running the tests
 |---|---|---|---|
 | S9.1 | Readiness, command, process and stop, parsers, score, archive and the S7 ties (without the view parts of 9, 11, 12) | 3, 4, 6–12, 26, 27 | S6, S7.2; Q3, Q8 |
 | S9.2 | Mutations view with Stop, «Show Mutations», failed-run output; details, run picker, pin, changed flag | 9, 11, 12 (view parts), 13–17 | S9.1; Q4 |
-| S9.3 | Mutation profile, «Mutate» on a run, a second start, Repeat Run, Covered by | 1, 2 (run actions), 5, 16 (Covered by), 28 | S9.2, S7.2, S4.1; Q1, Q2 |
+| S9.3 | Mutation profile, «Mutate» on a run, a second start, Repeat Run, Covered by; with #556, the live run in the picker and a deleted Testo run leaving the view | 1, 2 (run actions), 5, 15 (the live run), 16 (Covered by), 27 (S7 deletes a run), 28 | S9.2, S7.2, S4.1; Q1, Q2 |
 | S9.4 | Rerun, Rerun Mutation Testing, Apply, Revert, Ignore, Tests, Copy ID | 18–22 | S9.2 |
 | S9.5 | Editor marks, hover, code actions | 23, 24 | S9.2 |
 | S9.6 | Mutate File / Folder, the report tab | 2 (files), 25 | S9.3; Q5–Q7 |
