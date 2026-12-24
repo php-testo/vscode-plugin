@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.6 (a CodeLens run records its scope, and Repeat Run runs that scope again) |
+| Version | 0.7 (the lens also matches a key of one of the test's kinds, `<key>@<kind>`) |
 | Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506) |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506); 0.7 approved by the lead, 2026-12-24 (#506) |
 | Item | #496 (parent #490); map `docs/feature-map.md` rows Y1–Y6, slice S7, decision Q6 |
 
 Prefixes:
@@ -95,7 +95,7 @@ Every run is kept on disk. The user finds past runs in a history view, replays o
 
 ### CodeLens and settings
 
-24. While a complete run that is not `discard` lists a test's location key in `tests.txt`, or a key that starts with `<key>::`, the extension shall show «Show history» above that test function, method or benchmark declaration, never above a class (`K:ui/TestoHistoryCodeVisionProvider.kt:50-52`).
+24. While a complete run that is not `discard` lists in `tests.txt` a key that matches a test's location key: `<key>`, `<key>::` followed by more, or `<key>@<kind>` for one of its kinds, as criterion 4 keys a test reported with a test type; the extension shall show «Show history» above that test function, method or benchmark declaration, never above a class (`K:ui/TestoHistoryCodeVisionProvider.kt:50-52`).
 25. When a run is archived, Clear or retention deletes runs, a retention changes or a run is imported, the extension shall fire `onDidChangeCodeLenses`.
 26. When the user clicks the lens, the extension shall show a pick list «Runs with this test», newest first, rows as in criterion 11, each with the buttons «Load replay» (replay, then reveal the test in the panel) and «Repeat run»; with no such run left it shall show «No archived Testo run contains this test yet — run it to record one.» (`B:110`).
 27. When `testo.history.keep` holds a value that is not an integer from 1 up, the extension shall use 10.
