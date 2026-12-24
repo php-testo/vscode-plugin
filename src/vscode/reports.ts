@@ -20,7 +20,7 @@ import {
   type ReportSettings,
 } from '../testo/reports';
 import { historyKeep } from '../testo/retention';
-import { RunFolders, type RunFolder, type RunStart } from '../testo/runFolders';
+import { RunFolders, type ReportContainer, type RunFolder, type RunStart } from '../testo/runFolders';
 import type { WrittenReport } from '../testo/runManifest';
 import type { RunEvent } from '../testo/runReader';
 import { RunRecording, type RunSummary } from '../testo/runRecording';
@@ -265,9 +265,12 @@ export class ReportRun {
     return this.folder.processFolder(index);
   }
 
-  /** Testo of process [index], started in [cwd] for workspace folder [folder], announced [report] (criterion 6). */
-  announce(index: number, cwd: string, folder: string, report: ReportEvent): void {
-    this.announced.announce(index, cwd, folder, report);
+  /**
+   * Testo of process [index], started in [cwd] for workspace folder [folder], announced [report] (criterion 6);
+   * [container] says how a process under a prefix names it (S10 criterion 16).
+   */
+  announce(index: number, cwd: string, folder: string, report: ReportEvent, container?: ReportContainer): void {
+    this.announced.announce(index, cwd, folder, report, container);
     this.decisions.announce(report);
     this.showButtons();
   }

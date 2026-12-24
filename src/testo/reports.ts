@@ -1,5 +1,5 @@
 import { HTML_REPORT_TESTO } from './commandLine';
-import { writtenReportPath } from './runFolders';
+import { writtenReportPath, type ReportContainer } from './runFolders';
 import type { WrittenReport } from './runManifest';
 import type { OpenIn, ReportButton, ReportLook, ReportMenuAction, ReportMenuItem } from './reportButton';
 import type { RunEvent } from './runReader';
@@ -224,15 +224,18 @@ export class RunReports {
  * (criterion 7). [startedAt] is the run's start.
  */
 export class AnnouncedReports {
-  private readonly announced = new Map<number, { cwd: string; folder: string; reports: Extract<RunEvent, { kind: 'report' }>[] }>();
+  private readonly announced = new Map<
+    number,
+    { cwd: string; folder: string; container: ReportContainer | undefined; reports: Extract<RunEvent, { kind: 'report' }>[] }
+  >();
   private readonly found: WrittenReport[] = [];
   private readonly paths = new Map<string, string>();
 
   constructor(private readonly startedAt: number) {}
 
-  /** Process [index], started in [cwd] for workspace folder [folder], announced [report]. */
-  announce(index: number, cwd: string, folder: string, report: Extract<RunEvent, { kind: 'report' }>): void {
-    const entry = this.announced.get(index) ?? { cwd, folder, reports: [] };
+  /** Process [index], started in [cwd] for workspace folder [folder], announced [report]; [container] under a prefix. */
+  announce(index: number, cwd: string, folder: string, report: Extract<RunEvent, { kind: 'report' }>, container?: ReportContainer): void {
+    const entry = this.announced.get(index) ?? { cwd, folder, container, reports: [] };
     entry.reports.push(report);
     this.announced.set(index, entry);
   }
@@ -242,7 +245,7 @@ export class AnnouncedReports {
     const entry = this.announced.get(index);
     this.announced.delete(index);
     for (const report of entry?.reports ?? []) {
-      const at = entry === undefined ? undefined : writtenReportPath(report, entry.cwd, this.startedAt);
+      const at = entry === undefined ? undefined : writtenReportPath(report, entry.cwd, this.startedAt, entry.container);
       if (entry !== undefined && at !== undefined) {
         this.found.push({ format: report.format, path: at, name: report.name, folder: entry.folder });
         this.paths.set(at, report.path);
