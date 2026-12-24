@@ -5,7 +5,8 @@
 export interface RunObserver {
   /** Before any process starts: the workspace folders the run covers. */
   runStarted(folders: readonly string[]): void;
-  processStarted(process: number, folder: string): void;
+  /** Process [process] of workspace folder [folder] starts; [launch] is its command line and working directory. */
+  processStarted(process: number, folder: string, launch?: ProcessLaunch): void;
   /** Every line Testo writes to stdout, service messages included. */
   stdout(process: number, line: string): void;
   stderr(process: number, line: string): void;
@@ -16,6 +17,12 @@ export interface RunObserver {
   notice(folder: string, text: string, isError: boolean): void;
   /** After the last process; `stopped` when the run was cancelled. */
   runEnded(stopped: boolean): void;
+}
+
+/** How a Testo process was started: its whole command line, the interpreter first, and its working directory. */
+export interface ProcessLaunch {
+  readonly command: readonly string[];
+  readonly cwd: string;
 }
 
 /** The observer of a runner that has none. */
