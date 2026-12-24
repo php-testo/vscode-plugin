@@ -35,6 +35,14 @@ export function isInfectionThreads(value: string): boolean {
   return /^(|max|[1-9][0-9]*)$/.test(value.trim());
 }
 
+function isScope(value: unknown): value is InfectionScope {
+  return typeof value === 'string' && INFECTION_SCOPES.includes(value);
+}
+
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((each) => typeof each === 'string');
+}
+
 /** The settings read through [get] by key under `testo.infection`; a value outside its type or choices gets the default (criterion 8). */
 export function readInfectionSettings(get: (key: keyof InfectionSettings) => unknown): InfectionSettings {
   const text = (key: 'gitDiffBase' | 'threads' | 'mutators' | 'staticAnalysisTool'): string => {
@@ -48,7 +56,7 @@ export function readInfectionSettings(get: (key: keyof InfectionSettings) => unk
   const scope = get('scope');
   const options = get('options');
   return {
-    scope: typeof scope === 'string' && INFECTION_SCOPES.includes(scope) ? (scope as InfectionScope) : DEFAULT_INFECTION_SETTINGS.scope,
+    scope: isScope(scope) ? scope : DEFAULT_INFECTION_SETTINGS.scope,
     gitDiffBase: text('gitDiffBase'),
     threads: isInfectionThreads(text('threads')) ? text('threads').trim() : DEFAULT_INFECTION_SETTINGS.threads,
     onlyCoveringTestCases: flag('onlyCoveringTestCases'),
@@ -56,6 +64,6 @@ export function readInfectionSettings(get: (key: keyof InfectionSettings) => unk
     timeoutsAsEscaped: flag('timeoutsAsEscaped'),
     mutators: text('mutators'),
     staticAnalysisTool: text('staticAnalysisTool'),
-    options: Array.isArray(options) && options.every((each) => typeof each === 'string') ? options : DEFAULT_INFECTION_SETTINGS.options,
+    options: isStringList(options) ? options : DEFAULT_INFECTION_SETTINGS.options,
   };
 }

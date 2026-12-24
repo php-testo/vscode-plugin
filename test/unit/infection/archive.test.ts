@@ -194,6 +194,33 @@ describe('MutationArchive (spec S9, criterion 26)', () => {
     expect(summary).toMatchObject({ expected: 0, mutants: 19, escaped: 1, msi: 94 });
   });
 
+  it("stamps a run with no finish time with the archive's clock", () => {
+    const archive = new MutationArchive({ now: () => 7000 });
+    const { root } = testoRun();
+    const dir = newRunDir(root, 1000);
+    mkdirSync(dir, { recursive: true });
+    const { finishedAt, ...unfinished } = info(1000);
+    expect(finishedAt).toBe(1001);
+
+    archive.writeSummary(dir, new MutationRun(), unfinished);
+
+    expect(readSummary(dir)?.finishedAt).toBe(7000);
+  });
+
+  it('reads back a file score whose key is __proto__ as an own entry', () => {
+    const archive = new MutationArchive();
+    const { root } = testoRun();
+    const dir = record(archive, root, 1000);
+    const file = path.join(dir, SUMMARY_FILE);
+    const summary = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify(summary).replace('"scores":{', '"scores":{"__proto__":{"counts":{"killed":2},"at":5},'));
+
+    const scores = readSummary(dir)?.scores ?? {};
+
+    expect(Object.hasOwn(scores, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(scores, '__proto__')?.value).toEqual({ counts: { killed: 2 }, at: 5 });
+  });
+
   it('keeps a stopped rerun apart from the outcome of the run', () => {
     const archive = new MutationArchive();
     const { root } = testoRun();
