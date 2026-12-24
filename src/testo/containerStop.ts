@@ -2,9 +2,10 @@ import { withContainerCwd } from './containerCommand';
 
 /**
  * Stops PHP in the container (spec S10, criterion 13): its process group first, so workers it started stop too, and
- * the process alone when it leads no group. `testo` fills `$0`, the pid is `$1`.
+ * the process alone when it leads no group. `testo` fills `$0`, the pid is `$1`. No `--` before the negative pid: dash, the
+ * `/bin/sh` of Debian images, and busybox refuse it.
  */
-export const KILL_SCRIPT = 'kill -TERM -- -"$1" 2>/dev/null || kill -TERM "$1"';
+export const KILL_SCRIPT = 'kill -TERM -"$1" 2>/dev/null || kill -TERM "$1"';
 
 /** How long a cancelled process may keep its output open before the run ends without it (criterion 14). */
 export const CANCEL_TIMEOUT_MS = 10_000;
