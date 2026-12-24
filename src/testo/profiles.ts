@@ -1,0 +1,230 @@
+/** A kind of run a named profile offers (spec S11, criterion 1). */
+export type ProfileKind = 'run' | 'debug' | 'coverage' | 'mutation';
+
+export const PROFILE_KINDS: readonly ProfileKind[] = ['run', 'debug', 'coverage', 'mutation'];
+
+/** The labels of the built-in profiles; no named profile may take one (criterion 4). */
+const BUILT_IN_NAMES = new Set(['Run', 'Debug', 'Coverage', 'Mutation']);
+
+const MUTATION_SUFFIX = ' (Mutation)';
+
+/** Which settings list an entry of `testo.profiles` was read from (criterion 5). */
+export type ProfileSource = 'user' | 'workspace';
+
+/** One valid entry of `testo.profiles`. */
+export interface TestoProfile {
+  readonly name: string;
+  readonly source: ProfileSource;
+  readonly kinds: readonly ProfileKind[];
+  readonly types: readonly string[];
+  readonly suites: readonly string[];
+  readonly groups: readonly string[];
+  readonly excludeGroups: readonly string[];
+  /** Run-time keys without `testo.`, each with a value of its setting's type. */
+  readonly settings: Readonly<Record<string, unknown>>;
+}
+
+/** The profiles of both lists, and a warning for each entry, value or key left out (criterion 4). */
+export interface ProfilesRead {
+  readonly profiles: readonly TestoProfile[];
+  readonly warnings: readonly string[];
+}
+
+type Check = (value: unknown) => boolean;
+
+const isString: Check = (value) => typeof value === 'string';
+const isBoolean: Check = (value) => typeof value === 'boolean';
+const oneOf =
+  (...allowed: string[]): Check =>
+  (value) =>
+    typeof value === 'string' && allowed.includes(value);
+
+/**
+ * The run-time keys built so far and the type of each (criterion 1, «Run-time keys»). `infection.*` joins with S9;
+ * `pathMappings` entries are checked where the mappings are read (spec S10, criterion 2).
+ */
+const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
+  php: isString,
+  executable: isString,
+  config: isString,
+  cwd: isString,
+  runnerOptions: isStrings,
+  env: (value) => isObject(value) && Object.values(value).every(isString),
+  phpOptions: isStrings,
+  'reports.html': isBoolean,
+  'reports.junit': isBoolean,
+  'coverage.formats': (value) => Array.isArray(value) && value.every(oneOf('cobertura', 'clover', 'coverage-xml')),
+  'coverage.level': oneOf('auto', 'line', 'branch', 'path'),
+  'coverage.engine': oneOf('xdebug', 'pcov', 'none'),
+  'coverage.options': isStrings,
+  commandPrefix: isStrings,
+  pathMappings: Array.isArray,
+};
+
+/**
+ * Reads `testo.profiles` from the [user] and [workspace] lists of `inspect()` together (criteria 4, 5): user entries
+ * first, a user entry whose name the workspace list has left out.
+ */
+export function readProfiles(lists: { readonly user: unknown; readonly workspace: unknown }): ProfilesRead {
+  const warnings: string[] = [];
+  const workspace = readList(lists.workspace, 'workspace', warnings);
+  const workspaceNames = new Set(workspace.map((profile) => profile.name));
+  const user = readList(lists.user, 'user', warnings).filter((profile) => {
+    if (workspaceNames.has(profile.name)) {
+      warnings.push(warning(profile.name, 'an entry of the workspace list has this name'));
+      return false;
+    }
+    return true;
+  });
+  return { profiles: [...user, ...workspace], warnings };
+}
+
+function readList(list: unknown, source: ProfileSource, warnings: string[]): TestoProfile[] {
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  const profiles: TestoProfile[] = [];
+  for (const [index, entry] of list.entries()) {
+    const profile = readEntry(entry, `entry ${String(index + 1)}`, source, warnings);
+    if (profile === undefined) {
+      continue;
+    }
+    if (profiles.some((earlier) => earlier.name === profile.name)) {
+      warnings.push(warning(profile.name, 'an earlier entry has this name'));
+      continue;
+    }
+    profiles.push(profile);
+  }
+  return profiles;
+}
+
+function readEntry(entry: unknown, position: string, source: ProfileSource, warnings: string[]): TestoProfile | undefined {
+  if (!isObject(entry)) {
+    warnings.push(warning(position, 'it is not an object'));
+    return undefined;
+  }
+  const name = typeof entry['name'] === 'string' ? entry['name'].trim() : '';
+  const nameProblem =
+    name === ''
+      ? 'it has no name'
+      : name.endsWith(MUTATION_SUFFIX)
+        ? `a name must not end in «${MUTATION_SUFFIX}»`
+        : BUILT_IN_NAMES.has(name)
+          ? 'a built-in profile has this name'
+          : undefined;
+  if (nameProblem !== undefined) {
+    warnings.push(warning(name === '' ? position : name, nameProblem));
+    return undefined;
+  }
+  const problems: string[] = [];
+  const list = (key: string): string[] => {
+    const value = entry[key];
+    if (value === undefined) {
+      return [];
+    }
+    if (isStrings(value)) {
+      return [...value];
+    }
+    problems.push(`${key} must be a list of strings`);
+    return [];
+  };
+  const profile: TestoProfile = {
+    name,
+    source,
+    kinds: readKinds(entry['kinds'], problems),
+    types: list('types'),
+    suites: list('suites'),
+    groups: list('groups'),
+    excludeGroups: list('excludeGroups'),
+    settings: readSettings(entry['settings'], problems),
+  };
+  warnings.push(...problems.map((problem) => warning(name, problem)));
+  return profile;
+}
+
+function readKinds(value: unknown, problems: string[]): ProfileKind[] {
+  if (value === undefined) {
+    return [...PROFILE_KINDS];
+  }
+  if (!Array.isArray(value)) {
+    problems.push(`kinds must be a list of ${PROFILE_KINDS.join(', ')}`);
+    return [...PROFILE_KINDS];
+  }
+  return value.filter((kind): kind is ProfileKind => {
+    if (PROFILE_KINDS.includes(kind as ProfileKind)) {
+      return true;
+    }
+    problems.push(`unknown kind «${String(kind)}»`);
+    return false;
+  });
+}
+
+function readSettings(value: unknown, problems: string[]): Record<string, unknown> {
+  if (value === undefined) {
+    return {};
+  }
+  if (!isObject(value)) {
+    problems.push('settings must be an object');
+    return {};
+  }
+  const settings: Record<string, unknown> = {};
+  for (const [key, setting] of Object.entries(value)) {
+    const check = Object.hasOwn(RUN_TIME_KEYS, key) ? RUN_TIME_KEYS[key] : undefined;
+    if (check === undefined) {
+      problems.push(`settings.${key} is not a run-time setting`);
+    } else if (!check(setting)) {
+      problems.push(`settings.${key} has a value of the wrong type`);
+    } else {
+      settings[key] = setting;
+    }
+  }
+  return settings;
+}
+
+function warning(subject: string, reason: string): string {
+  return `testo.profiles: ${subject}: ${reason}.`;
+}
+
+/** The label of the test run profile of [name] for [kind] (criterion 5). */
+export function profileLabel(name: string, kind: ProfileKind): string {
+  return kind === 'mutation' ? `${name}${MUTATION_SUFFIX}` : name;
+}
+
+/** One test run profile a named profile makes: its name and kind identify it. */
+export interface ProfileSlot {
+  readonly name: string;
+  readonly kind: ProfileKind;
+  readonly profile: TestoProfile;
+}
+
+/** What a change of `testo.profiles` does to the test run profiles (criterion 6). */
+export interface ProfilesDiff {
+  readonly remove: readonly ProfileSlot[];
+  readonly add: readonly ProfileSlot[];
+  /** Slots in both lists, with the new values. */
+  readonly keep: readonly ProfileSlot[];
+}
+
+/** The slots to dispose, create and keep when [before] becomes [after]; a rename is a removal and a creation. */
+export function diffProfiles(before: readonly TestoProfile[], after: readonly TestoProfile[]): ProfilesDiff {
+  const slotsOf = (profiles: readonly TestoProfile[]): ProfileSlot[] =>
+    profiles.flatMap((profile) => profile.kinds.map((kind) => ({ name: profile.name, kind, profile })));
+  const key = (slot: ProfileSlot): string => `${slot.kind}\n${slot.name}`;
+  const old = slotsOf(before);
+  const next = slotsOf(after);
+  const oldKeys = new Set(old.map(key));
+  const nextKeys = new Set(next.map(key));
+  return {
+    remove: old.filter((slot) => !nextKeys.has(key(slot))),
+    add: next.filter((slot) => !oldKeys.has(key(slot))),
+    keep: next.filter((slot) => oldKeys.has(key(slot))),
+  };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((each) => typeof each === 'string');
+}
