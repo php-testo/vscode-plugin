@@ -239,3 +239,26 @@ describe('RunReader testoReport (S5 criterion 6)', () => {
     expect(new RunReader().readLine("##teamcity[testoReport format='html' name='HTML report']")).toEqual([]);
   });
 });
+
+describe('paths from a container (S10 criterion 15)', () => {
+  const toHost = (file: string): string => (file.startsWith('/app/') ? `D:\\git\\project\\${file.slice(5).replace(/\//g, '\\')}` : file);
+
+  it('maps a test location to the host before it becomes a location', () => {
+    const reader = new RunReader(toHost);
+    const [started] = reader.readLine(
+      "##teamcity[testStarted name='t' locationHint='php_qn:///app/tests/ATest.php::\\A\\ATest::t' nodeId='4' parentNodeId='3']",
+    );
+    expect(started).toMatchObject({ location: { path: 'd:/git/project/tests/ATest.php', symbol: '\\A\\ATest', member: 't' } });
+    const [file] = reader.readLine("##teamcity[testSuiteStarted name='f' locationHint='file:///app/tests/f.php' nodeId='5' parentNodeId='0']");
+    expect(file).toMatchObject({ location: { path: 'd:/git/project/tests/f.php' } });
+  });
+
+  it('maps the file of each stack frame and leaves the rest', () => {
+    const details = 'X: m\nFile: /app/tests/A.php:22\n\nStack trace:\n#0 /app/tests/A.php(22): f()\n#1 /usr/lib/x.php(3): g()';
+    expect(stackFrames(details, toHost)).toEqual([
+      { label: 'f()', path: 'D:\\git\\project\\tests\\A.php', line: 21 },
+      { label: 'g()', path: '/usr/lib/x.php', line: 2 },
+    ]);
+    expect(failureLine(details, 'd:/git/project/tests/A.php', toHost)).toBe(21);
+  });
+});

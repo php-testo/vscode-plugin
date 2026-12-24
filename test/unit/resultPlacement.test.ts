@@ -229,3 +229,21 @@ describe('itemsToOpen', () => {
     expect(itemsToOpen({ path: FUNCTIONS }, 'test')).toEqual([FUNCTIONS]);
   });
 });
+
+// S10 criterion 15: the same recorded run, as if Testo ran in a container that sees the host folder D:\fixture as /w.
+describe('placeResult on a recorded run from a container', () => {
+  it('places every result on the host item the hint names', () => {
+    const file = 'd:/fixture/tests/DataProviderTest.php';
+    const cls = `${file}::\\Fixture\\Tests\\DataProviderTest`;
+    const known = new Set([file, cls, `${cls}::doubles`]);
+    const toHost = (path: string): string => (path.startsWith('/w/') ? `D:\\fixture\\${path.slice(3)}` : path);
+    const reader = new RunReader(toHost);
+    const output = readFileSync(join(__dirname, '../fixtures/output/s2.1-one-data-set.txt'), 'utf8');
+    const ids = output
+      .split(/\r?\n/)
+      .flatMap((line) => reader.readLine(line))
+      .flatMap((event) => (event.kind === 'started' && event.location !== undefined ? [testId(event.location)] : []));
+    expect(ids).toEqual([cls, `${cls}::doubles`, `${cls}::doubles:0:1`]);
+    expect(ids.slice(0, 2).every((id) => known.has(id))).toBe(true);
+  });
+});

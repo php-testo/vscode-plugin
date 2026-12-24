@@ -151,3 +151,17 @@ export function folderProblem(check: FolderCheck): string | undefined {
   }
   return check.prefixed && check.windowsHost ? 'Set testo.pathMappings: a Windows path cannot reach the container.' : undefined;
 }
+
+/**
+ * A file Testo named, on the host, when the folder that ran it is not known (a link in the panel): the first of the
+ * folders' [mappers] whose mapping lands on an existing file, else the file as named.
+ */
+export function hostFileOf(file: string, mappers: readonly PathMapper[], exists: (file: string) => boolean): string {
+  for (const mapper of mappers) {
+    const host = mapper.toHost(file);
+    if (host !== file && exists(host)) {
+      return host;
+    }
+  }
+  return file;
+}
