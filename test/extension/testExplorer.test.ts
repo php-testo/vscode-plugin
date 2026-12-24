@@ -150,7 +150,16 @@ describe('Testo in the Test Explorer', () => {
     assert.equal(commands.get('testo.debugFile')?.title, 'Debug Testo Tests in File');
     assert.ok(commands.get('testo.runFile')?.icon !== undefined, 'the entry carries the Testo icon');
     const files = api.editorTestFiles().map((file) => path.basename(file)).sort();
-    assert.deepEqual(files, ['CalculatorTest.php', 'DataProviderTest.php', 'functions.php', 'math.php']);
+    assert.deepEqual(files, [
+      'AbstractBaseTest.php',
+      'CalculatorTest.php',
+      'DataProviderTest.php',
+      'MathTest.php',
+      'OneTest.php',
+      'TwoTest.php',
+      'functions.php',
+      'math.php',
+    ]);
     assert.ok(!files.includes('testo.php'), 'a PHP file without tests gets no entry');
   });
 
