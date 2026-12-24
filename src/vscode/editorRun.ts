@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { coalesce } from '../coalesce';
 import type { TestRunner } from './testRunner';
 import type { TestTree } from './testTree';
 
@@ -9,6 +10,14 @@ const TEST_FILES_KEY = 'testo.testFiles';
 export class EditorRun implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private shown: string | undefined;
+  private disposed = false;
+  /** One sync for all the file changes of a discovery pass, which changes the files one by one. */
+  private readonly requestSync = coalesce(
+    () => {
+      this.sync();
+    },
+    (task) => setTimeout(task, 0),
+  );
 
   constructor(
     private readonly tree: TestTree,
@@ -16,7 +25,7 @@ export class EditorRun implements vscode.Disposable {
   ) {
     this.disposables.push(
       tree.onDidChangeFiles(() => {
-        this.sync();
+        this.requestSync();
       }),
       vscode.commands.registerCommand('testo.runFile', (uri?: vscode.Uri) => this.start(uri, false)),
       vscode.commands.registerCommand('testo.debugFile', (uri?: vscode.Uri) => this.start(uri, true)),
@@ -30,6 +39,9 @@ export class EditorRun implements vscode.Disposable {
   }
 
   private sync(): void {
+    if (this.disposed) {
+      return;
+    }
     const files = this.testFiles();
     const key = files.join('\n');
     if (key !== this.shown) {
@@ -56,6 +68,7 @@ export class EditorRun implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const disposable of this.disposables) {
       disposable.dispose();
     }
