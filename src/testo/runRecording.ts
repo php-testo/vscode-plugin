@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, writeFileSync, writeSync } from 'node:fs';
 import * as path from 'node:path';
 import { RunModel } from '../panel/model/runModel';
 import type { ProcessLaunch, RunObserver } from '../vscode/runObserver';
@@ -15,7 +15,26 @@ export interface RecordingOptions {
   readonly folderName: (folderPath: string) => string;
   /** The first write error of the run, as one line for the Testo output channel (criterion 6). */
   readonly failed: (message: string) => void;
+  /** How `output.log` is opened, appended to and closed; tests pass their own. */
+  readonly logFile?: LogFile;
 }
+
+/** The file operations of `output.log`: open once for appending, write each line, close at the end. */
+export interface LogFile {
+  open(file: string): number;
+  write(descriptor: number, text: string): void;
+  close(descriptor: number): void;
+}
+
+const NODE_LOG_FILE: LogFile = {
+  open: (file) => openSync(file, 'a'),
+  write: (descriptor, text) => {
+    writeSync(descriptor, text);
+  },
+  close: (descriptor) => {
+    closeSync(descriptor);
+  },
+};
 
 /** What `run.json` gains at the end of a run from its events (criterion 3). */
 export type RunSummary = Pick<RunEnding, 'processes' | 'counts' | 'verdict'>;
@@ -30,20 +49,26 @@ export class RunRecording implements RunObserver {
   private readonly model: RunModel;
   private readonly processes = new Map<number, ManifestProcess>();
   private broken = false;
+  private readonly logFile: LogFile;
+  /** `output.log`, open from the first event until the run end or the first write error. */
+  private descriptor: number | undefined;
 
   constructor(private readonly options: RecordingOptions) {
     const log = path.join(options.folder, 'output.log');
+    this.logFile = options.logFile ?? NODE_LOG_FILE;
     this.recorder = new RunRecorder(
       options.startedAt,
       (line) => {
-        appendFileSync(log, `${line}\n`);
+        this.descriptor ??= this.logFile.open(log);
+        this.logFile.write(this.descriptor, `${line}\n`);
       },
       options.now,
       (error) => {
+        this.closeLog();
         this.fail(log, error);
       },
     );
-    this.model = new RunModel(options.now);
+    this.model = new RunModel(options.now, { keepOutput: false });
   }
 
   runStarted(folders: readonly string[]): void {
@@ -94,6 +119,19 @@ export class RunRecording implements RunObserver {
   runEnded(stopped: boolean): void {
     this.recorder.runEnded(stopped);
     this.model.runEnded(stopped);
+    this.closeLog();
+  }
+
+  private closeLog(): void {
+    const descriptor = this.descriptor;
+    this.descriptor = undefined;
+    if (descriptor !== undefined) {
+      try {
+        this.logFile.close(descriptor);
+      } catch {
+        // Every line was written already; a failed close loses nothing.
+      }
+    }
   }
 
   /** The processes in start order, the number of tests of each status, and the verdict once the run ended. */
