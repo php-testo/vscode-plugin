@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { collectCoverage, type CoverageFiles, type CoverageProcess } from '../../src/coverage/coverageRun';
 import { listedModules, listPhpModules, probeVerdict } from '../../src/coverage/moduleProbe';
+import { StopSource } from '../../src/testo/debugRun';
 
 const STARTED = 1_700_000_000_500;
 /** The run start floored to the whole second: the oldest modification time that counts (criterion 7). */
@@ -219,10 +220,30 @@ describe('listPhpModules', () => {
 
   it('reads a non-zero exit code as another failure', async () => {
     // Node refuses the option `-m` and exits non-zero.
-    expect((await listPhpModules(process.execPath, os.tmpdir())).kind).toBe('failed');
+    expect((await listPhpModules(process.execPath, os.tmpdir()))?.kind).toBe('failed');
+  });
+
+  it('stops the probe and gives undefined when the run is cancelled, without waiting for its timeout', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'testo-modules-'));
+    const script = path.join(directory, 'php.cjs');
+    fs.writeFileSync(script, 'setTimeout(() => {}, 60000);\n');
+    const stop = new StopSource();
+    const started = Date.now();
+    const probe = listPhpModules(process.execPath, directory, [script], stop.token);
+    setTimeout(() => {
+      stop.stop();
+    }, 200);
+    expect(await probe).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  it('gives undefined at once for a run cancelled before the probe', async () => {
+    const stop = new StopSource();
+    stop.stop();
+    expect(await listPhpModules(process.execPath, os.tmpdir(), [], stop.token)).toBeUndefined();
   });
 
   it('reads an interpreter that cannot be started as cannotStart', async () => {
-    expect((await listPhpModules(path.join(os.tmpdir(), 'no-such-php', 'php'), os.tmpdir())).kind).toBe('cannotStart');
+    expect((await listPhpModules(path.join(os.tmpdir(), 'no-such-php', 'php'), os.tmpdir()))?.kind).toBe('cannotStart');
   });
 });

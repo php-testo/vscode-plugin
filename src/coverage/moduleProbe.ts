@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import type { StopToken } from '../testo/debugRun';
 import type { CoverageEngine } from './settings';
 
 /** How `<php> -m` went: its output, PHP not starting, or another failure. */
@@ -47,9 +48,20 @@ export function probeVerdict(result: ProbeResult, engine: Exclude<CoverageEngine
 /** How long `php -m` may take before it counts as failed. */
 const PROBE_TIMEOUT = 30_000;
 
-/** Runs `<php> -m` in [cwd]; [leading] goes before `-m`, for an interpreter that needs a script first. */
-export function listPhpModules(php: string, cwd: string, leading: readonly string[] = []): Promise<ProbeResult> {
-  return new Promise((resolve) => {
+/**
+ * Runs `<php> -m` in [cwd]; [leading] goes before `-m`, for an interpreter that needs a script first. Undefined when
+ * [cancel] stops the run: the probe is killed at once.
+ */
+export function listPhpModules(
+  php: string,
+  cwd: string,
+  leading: readonly string[] = [],
+  cancel?: StopToken,
+): Promise<ProbeResult | undefined> {
+  if (cancel?.isCancellationRequested === true) {
+    return Promise.resolve(undefined);
+  }
+  return new Promise<ProbeResult | undefined>((resolve) => {
     let child;
     try {
       // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
@@ -59,6 +71,10 @@ export function listPhpModules(php: string, cwd: string, leading: readonly strin
       return;
     }
     let output = '';
+    const stop = cancel?.onCancellationRequested(() => {
+      child.kill();
+      resolve(undefined);
+    });
     const timer = setTimeout(() => {
       child.kill();
       resolve({ kind: 'failed', reason: `no answer in ${String(PROBE_TIMEOUT / 1000)} s` });
@@ -69,10 +85,12 @@ export function listPhpModules(php: string, cwd: string, leading: readonly strin
     });
     child.on('error', (error) => {
       clearTimeout(timer);
+      stop?.dispose();
       resolve({ kind: 'cannotStart', reason: error.message });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      stop?.dispose();
       resolve(code === 0 ? { kind: 'listed', output } : { kind: 'failed', reason: `exit code ${String(code)}` });
     });
   });

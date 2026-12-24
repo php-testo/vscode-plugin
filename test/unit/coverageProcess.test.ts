@@ -1,0 +1,80 @@
+import * as path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { coverageProcess, type CoverageProcessInput } from '../../src/coverage/coverageProcess';
+import { coverageSettings } from '../../src/coverage/settings';
+import type { TestLocation } from '../../src/testo/locationHint';
+
+const P = path.join('/storage', 'runs', '1', 'p0');
+const DEFAULTS = coverageSettings({ formats: undefined, level: undefined, engine: undefined, options: undefined });
+const TEST: TestLocation = { path: '/app/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'adds' };
+const BENCH: TestLocation = { path: '/app/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'sumBench' };
+const KINDS: Record<string, readonly string[]> = { adds: ['test'], sumBench: ['bench'] };
+
+function input(overrides: Partial<CoverageProcessInput> = {}): CoverageProcessInput {
+  return {
+    folder: '/app',
+    cwd: '/app',
+    settings: DEFAULTS,
+    targets: [TEST],
+    kindsOf: (location) => (location.member === undefined ? undefined : KINDS[location.member]),
+    processFolder: P,
+    testoVersion: '0.10.41',
+    environment: { PATH: '/bin' },
+    ...overrides,
+  };
+}
+
+describe('coverageProcess', () => {
+  it('gives the arguments, the engine environment and the reports of a process with a run folder', () => {
+    const started = coverageProcess(input());
+    expect(started.testoArguments).toEqual([
+      `--coverage-cobertura=${path.join(P, 'cobertura.xml')}`,
+      `--coverage-xml=${path.join(P, 'coverage-xml')}`,
+      '--coverage-level=branch',
+      '--type=!bench',
+    ]);
+    expect(started.phpArguments).toEqual([]);
+    expect(started.environment).toEqual({ PATH: '/bin', XDEBUG_MODE: 'coverage' });
+    expect(started.notes).toEqual([]);
+    expect(started.exited(true)).toEqual({
+      folder: '/app',
+      cwd: '/app',
+      reports: [
+        { format: 'cobertura', path: path.join(P, 'cobertura.xml') },
+        { format: 'coverage-xml', path: path.join(P, 'coverage-xml', 'index.xml') },
+      ],
+      ran: true,
+      engine: 'xdebug',
+      benchOnly: false,
+    });
+  });
+
+  it('falls back to a bare --coverage with no report, and says so, when the run has no folder (finding 5)', () => {
+    const started = coverageProcess(input({ processFolder: undefined }));
+    expect(started.testoArguments).toEqual(['--coverage', '--type=!bench']);
+    expect(started.notes).toEqual([
+      'The run folder could not be made, so Testo writes no coverage report for /app and no coverage is shown.',
+    ]);
+    expect(started.exited(true).reports).toEqual([]);
+  });
+
+  it('leaves out --type=!bench when any target is a bench, and counts the process bench-only when all are', () => {
+    const mixed = coverageProcess(input({ targets: [TEST, BENCH] }));
+    expect(mixed.testoArguments).not.toContain('--type=!bench');
+    expect(mixed.exited(true).benchOnly).toBe(false);
+
+    const benches = coverageProcess(input({ targets: [BENCH] }));
+    expect(benches.exited(true).benchOnly).toBe(true);
+  });
+
+  it('counts a process with no target as not bench-only', () => {
+    expect(coverageProcess(input({ targets: [] })).exited(false)).toMatchObject({ ran: false, benchOnly: false });
+  });
+
+  it('adds the PCOV switch before the script and keeps the inherited environment for PCOV and none', () => {
+    const pcov = coverageProcess(input({ settings: { ...DEFAULTS, engine: 'pcov' } }));
+    expect(pcov.phpArguments).toEqual(['-dpcov.enabled=1']);
+    expect(pcov.environment).toBeUndefined();
+    expect(coverageProcess(input({ settings: { ...DEFAULTS, engine: 'none' } })).environment).toBeUndefined();
+  });
+});
