@@ -1,5 +1,6 @@
 import { PROFILE_KINDS, readProfiles, type ProfileKind, type ProfileSource } from '../../testo/profiles';
 import { fieldOf, SETTING_KEYS, type FilterKey, type SettingKey } from './fields';
+import { stringRecord } from '../../testo/jsonShape';
 
 /** The settings level a `testo.env` variable of a wider level comes from (criterion 16). */
 export type EnvLevel = 'User' | 'Workspace';
@@ -163,20 +164,14 @@ export function folderEnv(levels: EnvLevels, multiRoot: boolean): Pick<FolderSna
     : [['User', levels.globalValue]];
   const variables = new Map<string, WiderVariable>();
   for (const [level, value] of wider) {
-    for (const [name, variable] of Object.entries(stringMap(value))) {
+    for (const [name, variable] of Object.entries(stringRecord(value))) {
       variables.set(name, { name, value: variable, level });
     }
   }
-  return { ownEnv: stringMap(multiRoot ? levels.workspaceFolderValue : levels.workspaceValue), widerEnv: [...variables.values()] };
+  return { ownEnv: stringRecord(multiRoot ? levels.workspaceFolderValue : levels.workspaceValue), widerEnv: [...variables.values()] };
 }
 
 /** The level a save writes a folder's keys to (criterion 16): the folder's in a multi-root workspace, else the workspace's. */
 export function folderWriteLevel(multiRoot: boolean): 'workspaceFolder' | 'workspace' {
   return multiRoot ? 'workspaceFolder' : 'workspace';
-}
-
-function stringMap(value: unknown): Record<string, string> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-    : {};
 }

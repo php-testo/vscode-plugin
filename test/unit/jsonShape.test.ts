@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRecord, isStringList } from '../../src/testo/jsonShape';
+import { isRecord, isStringList, stringRecord } from '../../src/testo/jsonShape';
 
 describe('isRecord', () => {
   it('takes an object and refuses an array, null and a scalar', () => {
@@ -16,5 +16,14 @@ describe('isStringList', () => {
     expect(isStringList([])).toBe(true);
     expect(isStringList(['--a', 1])).toBe(false);
     expect(isStringList('--a')).toBe(false);
+  });
+});
+
+describe('stringRecord', () => {
+  it('keeps the string entries of an object and gives an empty one for anything else', () => {
+    expect(stringRecord({ APP_ENV: 'test', PORT: 8080, NAME: 'x' })).toEqual({ APP_ENV: 'test', NAME: 'x' });
+    expect(stringRecord(['a'])).toEqual({});
+    expect(stringRecord(null)).toEqual({});
+    expect(stringRecord('text')).toEqual({});
   });
 });

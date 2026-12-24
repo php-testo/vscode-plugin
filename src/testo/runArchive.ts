@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import { isContainerLaunch } from './runManifest';
 import type { ProcessLaunch, RunObserver } from './runObserver';
 import { normalizePath, testId, type TestLocation } from './locationHint';
+import { isStringList } from './jsonShape';
 
 /** One line of a run's `output.log`: an event of the run, [t] milliseconds after its start, [p] its process (S7 criterion 1). */
 export type RecordedEvent =
@@ -102,13 +103,13 @@ function parseEvent(line: string): RecordedEvent | undefined {
   }
   switch (v['e']) {
     case 'runStarted':
-      return isStrings(v['folders']) ? { e: 'runStarted', t, folders: v['folders'] } : undefined;
+      return isStringList(v['folders']) ? { e: 'runStarted', t, folders: v['folders'] } : undefined;
     case 'processStarted': {
       const { folder, command, cwd } = v;
       if (typeof p !== 'number' || typeof folder !== 'string') {
         return undefined;
       }
-      const launch = isStrings(command) && typeof cwd === 'string' ? { command, cwd } : {};
+      const launch = isStringList(command) && typeof cwd === 'string' ? { command, cwd } : {};
       const container = isContainerLaunch(v['container']) ? { container: v['container'] } : {};
       return { e: 'processStarted', t, p, folder, ...launch, ...container };
     }
@@ -132,10 +133,6 @@ function parseEvent(line: string): RecordedEvent | undefined {
     default:
       return undefined;
   }
-}
-
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((each) => typeof each === 'string');
 }
 
 /** The label of a run (criterion 2): «All tests» without [included] labels, else the first, with « and N more». */

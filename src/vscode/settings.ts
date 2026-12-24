@@ -5,6 +5,7 @@ import { debugPort } from '../testo/debugLaunch';
 import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo/pathMapping';
 import { chosenPhp, profileSettings } from '../testo/profileRun';
 import { readProfiles, type ProfilesRead } from '../testo/profiles';
+import { stringRecord } from '../testo/jsonShape';
 
 /** A named profile's run-time keys without `testo.` (spec S11, criterion 7); absent for a built-in profile. */
 export type ProfileValues = Readonly<Record<string, unknown>>;
@@ -51,7 +52,7 @@ export function readSettings(scope: vscode.Uri | undefined, values?: ProfileValu
     commandPrefix: commandPrefixSetting.prefix,
     commandPrefixSetting,
     pathMappings: mappingsOf(configuration.get('pathMappings'), scope),
-    env: stringMap(configuration.get('env')),
+    env: stringRecord(configuration.get('env')),
     phpOptions: stringArray(configuration.get('phpOptions')) ?? [],
   };
   const config = nonEmptyString(configuration.get('config'));
@@ -76,13 +77,6 @@ function setByUser(inspected: ReturnType<vscode.WorkspaceConfiguration['inspect'
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
-}
-
-function stringMap(value: unknown): Record<string, string> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return {};
-  }
-  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 }
 
 /** `testo.profiles` from the user and the workspace list of `inspect()` together (spec S11, criterion 5). */

@@ -1,5 +1,6 @@
 import { COVERAGE_ENGINES, COVERAGE_FORMATS, COVERAGE_LEVELS } from '../coverage/settings';
 import { INFECTION_SCOPES, isInfectionThreads } from './infection/settings';
+import { isRecord, isStringList } from './jsonShape';
 
 /** A kind of run a named profile offers (spec S11, criterion 1). */
 export type ProfileKind = 'run' | 'debug' | 'coverage' | 'mutation';
@@ -51,15 +52,15 @@ const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
   executable: isString,
   config: isString,
   cwd: isString,
-  runnerOptions: isStrings,
-  env: (value) => isObject(value) && Object.values(value).every(isString),
-  phpOptions: isStrings,
+  runnerOptions: isStringList,
+  env: (value) => isRecord(value) && Object.values(value).every(isString),
+  phpOptions: isStringList,
   'reports.html': isBoolean,
   'reports.junit': isBoolean,
   'coverage.formats': (value) => Array.isArray(value) && value.every(oneOf(...COVERAGE_FORMATS)),
   'coverage.level': oneOf(...COVERAGE_LEVELS),
   'coverage.engine': oneOf(...COVERAGE_ENGINES),
-  'coverage.options': isStrings,
+  'coverage.options': isStringList,
   'infection.scope': oneOf(...INFECTION_SCOPES),
   'infection.gitDiffBase': isString,
   'infection.threads': (value) => typeof value === 'string' && isInfectionThreads(value),
@@ -68,8 +69,8 @@ const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
   'infection.timeoutsAsEscaped': isBoolean,
   'infection.mutators': isString,
   'infection.staticAnalysisTool': isString,
-  'infection.options': isStrings,
-  commandPrefix: isStrings,
+  'infection.options': isStringList,
+  commandPrefix: isStringList,
   pathMappings: Array.isArray,
 };
 
@@ -111,7 +112,7 @@ function readList(list: unknown, source: ProfileSource, warnings: string[]): Tes
 }
 
 function readEntry(entry: unknown, position: string, source: ProfileSource, warnings: string[]): TestoProfile | undefined {
-  if (!isObject(entry)) {
+  if (!isRecord(entry)) {
     warnings.push(warning(position, 'it is not an object'));
     return undefined;
   }
@@ -127,7 +128,7 @@ function readEntry(entry: unknown, position: string, source: ProfileSource, warn
     if (value === undefined) {
       return [];
     }
-    if (isStrings(value)) {
+    if (isStringList(value)) {
       return [...value];
     }
     problems.push(`${key} must be a list of strings`);
@@ -179,7 +180,7 @@ function readSettings(value: unknown, problems: string[]): Record<string, unknow
   if (value === undefined) {
     return {};
   }
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     problems.push('settings must be an object');
     return {};
   }
@@ -255,14 +256,6 @@ export function diffProfiles(before: readonly TestoProfile[], after: readonly Te
     add: next.filter((slot) => !oldKeys.has(key(slot))),
     keep: next.filter((slot) => oldKeys.has(key(slot))),
   };
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((each) => typeof each === 'string');
 }
 
 /** Whether [applied] holds the same profiles, in order and with the same values, as [read] (criterion 19). */
