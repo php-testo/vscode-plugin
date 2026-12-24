@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { infectionContainer } from '../../testo/infection/container';
 import { startMutationRun } from '../../testo/infection/launch';
-import { manifestRefusal } from '../../testo/infection/mutationProfile';
+import { containerRefusal, manifestRefusal } from '../../testo/infection/mutationProfile';
 import { LiveMutationRuns, mutationStart } from '../../testo/infection/mutationStart';
 import { readInfectionSettings } from '../../testo/infection/settings';
 import { recordedProfile, type TestoProfile } from '../../testo/profiles';
@@ -98,6 +98,11 @@ export class MutationStarter {
         return;
     }
     if (folder === undefined || settings === undefined || manifest === undefined) {
+      return;
+    }
+    const refusal = containerRefusal(manifest.processes?.[index], settings.commandPrefix);
+    if (refusal !== undefined) {
+      void vscode.window.showErrorMessage(refusal);
       return;
     }
     const prefix = settings.commandPrefix;

@@ -1,5 +1,5 @@
 import type { CoverageFormat, CoverageSettings } from '../../coverage/settings';
-import type { RunManifest } from '../runManifest';
+import type { ManifestProcess, RunManifest } from '../runManifest';
 
 /** Why a run of the Mutation profile, or «Mutate» on a run, does not start (spec S9, criterion 1; Q2). */
 export const ONE_PROCESS_PER_FOLDER = 'Mutation testing needs a selection that runs as one Testo process per workspace folder.';
@@ -51,4 +51,23 @@ export function manifestRefusal(manifest: Pick<RunManifest, 'processes'>): strin
     counts.set(process.folder, (counts.get(process.folder) ?? 0) + 1);
   }
   return planRefusal([...counts.values()]);
+}
+
+/**
+ * Why «Mutate» does not start for [process] of a kept run (criterion 2; spec S10, criterion 24): its coverage holds
+ * paths as the run saw them, in a container or on the host, so Infection must run where the run did.
+ * [prefixNow] is the prefix under the run's recorded named profile, when it still exists.
+ */
+export function containerRefusal(process: ManifestProcess | undefined, prefixNow: readonly string[]): string | undefined {
+  if (process === undefined) {
+    return undefined;
+  }
+  const then = (process.container?.prefix.length ?? 0) > 0;
+  const now = prefixNow.length > 0;
+  if (then === now) {
+    return undefined;
+  }
+  return then
+    ? 'Mutation testing: this run ran under testo.commandPrefix and Infection would run without it. Set testo.commandPrefix as for that run, or run the tests again.'
+    : 'Mutation testing: this run ran without testo.commandPrefix and Infection would run under it. Clear testo.commandPrefix as for that run, or run the tests again.';
 }
