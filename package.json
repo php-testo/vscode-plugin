@@ -844,6 +844,12 @@
           "scope": "resource",
           "markdownDescription": "Warn on `#[Group]` names the command line cannot select: blank, padded, starting with `!`, holding a comma, or none at all."
         },
+        "testo.decorations.testFiles": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Mark Testo test files in the Explorer with a «T» badge: files in a suite location of a folder that has the Testo executable or a Testo config file."
+        },
         "testo.php": {
           "type": "string",
           "default": "",

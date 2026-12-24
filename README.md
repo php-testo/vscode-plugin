@@ -106,6 +106,7 @@ The extension is a preview: settings and views may still change between versions
   **Testo: New Test…** in a folder's context menu creates `<Name>Test.php` with the namespace composer.json's PSR-4
   map gives that folder. **Testo: New Test for Class** (editor or Explorer) creates the test of a class that is not a
   Testo test, with an empty `#[Test]` method per chosen public method, in the first `autoload-dev` folder by default.
+  In the Explorer, Testo test files in a suite location carry a «T» badge (`testo.decorations.testFiles`).
 - **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run:
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
