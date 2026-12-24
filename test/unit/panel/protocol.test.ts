@@ -11,6 +11,11 @@ describe('parseWebviewMessage', () => {
     [{ type: 'open', nodeId: '0:3' }],
     [{ type: 'setLevel', level: 'debug' }],
     [{ type: 'openFile', path: 'C:\\p\\T.php', line: 22 }],
+    [{ type: 'report', path: '/r/report.html', action: 'press' }],
+    [{ type: 'report', path: '/r/report.html', action: 'tab' }],
+    [{ type: 'report', path: '/r/report.html', action: 'browser' }],
+    [{ type: 'report', path: '/r/report.html', action: 'reveal' }],
+    [{ type: 'report', path: '/r/report.html', action: 'copy' }],
   ])('accepts %j', (message) => {
     expect(parseWebviewMessage(message)).toEqual(message);
   });
@@ -32,6 +37,9 @@ describe('parseWebviewMessage', () => {
     [{ type: 'openFile', path: '/a.php', line: 1.5 }],
     [{ type: 'openFile', path: '', line: 1 }],
     [{ type: 'openFile', line: 1 }],
+    [{ type: 'report', path: '/r/report.html', action: 'open' }],
+    [{ type: 'report', path: '', action: 'press' }],
+    [{ type: 'report', action: 'press' }],
   ])('rejects %j', (message) => {
     expect(parseWebviewMessage(message)).toBeUndefined();
   });

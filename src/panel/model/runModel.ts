@@ -1,4 +1,5 @@
 import { parseServiceMessage, type ServiceMessage } from '../../teamcity/serviceMessage';
+import type { ReportButton } from '../../testo/reportButton';
 import { NODE_MESSAGES } from '../../testo/runReader';
 import type { RunObserver } from '../../vscode/runObserver';
 import { OutputLog, type ChannelHints, type OutputChunk } from './outputLog';
@@ -35,6 +36,8 @@ export interface PanelState {
   readonly output: readonly OutputChunk[];
   /** The `icon=` and `color=` hints by channel. */
   readonly channelHints: Readonly<Record<string, ChannelHints>>;
+  /** The report buttons at the end of the summary row (S5 criteria 15–19). */
+  readonly reports: readonly ReportButton[];
 }
 
 const PROBLEMS: ReadonlySet<TestoStatus> = new Set(['failed', 'error', 'aborted']);
@@ -64,6 +67,7 @@ export class RunModel implements RunObserver {
   private started = 0;
   /** The processes that sent a node message without a node id: their service messages are read no more (39). */
   private gated = new Set<number>();
+  private reportButtons: readonly ReportButton[] = [];
 
   /** [now] reads the clock in milliseconds; tests pass their own. */
   constructor(private readonly now: () => number = Date.now) {}
@@ -82,6 +86,7 @@ export class RunModel implements RunObserver {
     this.assertions = undefined;
     this.started = 0;
     this.gated = new Set();
+    this.reportButtons = [];
     this.testCount = 0;
     this.processes = 0;
     this.runErrors = [];
@@ -141,6 +146,11 @@ export class RunModel implements RunObserver {
     this.timings.noteEnd(this.now());
   }
 
+  /** The report buttons of this run, as they stand now. */
+  setReports(buttons: readonly ReportButton[]): void {
+    this.reportButtons = buttons;
+  }
+
   state(): PanelState {
     const verdict = this.verdict();
     const progress = this.progress();
@@ -156,6 +166,7 @@ export class RunModel implements RunObserver {
       totalTooltip: totalTooltip(progress.finished, progress.total, this.assertions),
       output: this.log.snapshot(),
       channelHints: this.log.channelHints(),
+      reports: this.reportButtons,
     };
   }
 
