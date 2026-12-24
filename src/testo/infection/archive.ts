@@ -16,6 +16,7 @@ import * as path from 'node:path';
 import { applyTextLog, MutationRun, type MutantStatus } from './model';
 import { MutationStream } from './stream';
 import { parseTextLog } from './textLog';
+import { isRecord } from '../jsonShape';
 
 /** The folder of a process's mutation runs: `<run folder>/p<N>/infection`. */
 export const ARCHIVE_DIR = 'infection';
@@ -494,10 +495,6 @@ function isDirectory(dir: string): boolean {
 function isWithin(child: string, parent: string): boolean {
   const relative = path.relative(parent, child);
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function integerOrNull(value: unknown): number | null {

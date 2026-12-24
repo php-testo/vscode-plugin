@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { isRecord } from './jsonShape';
 
 const PACKAGE = 'testo/testo';
 const INSTALLED = path.join('composer', 'installed.json');
@@ -59,8 +60,4 @@ function versionIn(text: string): string | undefined {
   const entry: unknown = packages.find((each: unknown) => isRecord(each) && each['name'] === PACKAGE);
   const version = isRecord(entry) ? entry['version'] : undefined;
   return typeof version === 'string' ? /^v?(\d+(?:\.\d+)*)$/.exec(version)?.[1] : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -1,4 +1,5 @@
 import type { DeclaredClass, FileDeclarations } from '../discovery/declarations';
+import { isRecord } from './jsonShape';
 
 /** One PSR-4 mapping of composer.json: a namespace prefix and its folder, relative to the workspace folder. */
 export interface Psr4Mapping {
@@ -163,10 +164,6 @@ function isUnder(folder: string, parent: string): boolean {
 function isInNamespace(parts: readonly string[], prefix: string): boolean {
   const prefixParts = prefix === '' ? [] : prefix.split('\\');
   return prefixParts.every((part, index) => parts[index] === part);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** The class declared on the 0-based [line] of a file, interfaces and traits left out. */
