@@ -28,14 +28,17 @@ export interface ReportPlan {
 /**
  * The extension's own report flags for one process (S5 criteria 1–3): the HTML and JUnit reports into [processFolder],
  * each only when its setting is on and the user's [runnerOptions] do not already name it; HTML only for Testo
- * {@link HTML_REPORT_TESTO} or later.
+ * {@link HTML_REPORT_TESTO} or later. A [processFolder] that starts with `/` may be a container's (spec S10, criterion 18):
+ * it is joined with forward slashes.
  */
 export function reportArguments(runnerOptions: readonly string[], plan: ReportPlan, processFolder: string): string[] {
+  const join = (folder: string, name: string): string =>
+    folder.startsWith('/') ? path.posix.join(folder, name) : path.join(folder, name);
   const html = plan.html && !passes(runnerOptions, LOG_HTML) && isAtLeast(plan.testoVersion, HTML_REPORT_TESTO);
   const junit = plan.junit && !passes(runnerOptions, LOG_JUNIT);
   return [
-    ...(html ? [`${LOG_HTML}=${path.join(processFolder, 'report.html')}`] : []),
-    ...(junit ? [`${LOG_JUNIT}=${path.join(processFolder, 'junit.xml')}`] : []),
+    ...(html ? [`${LOG_HTML}=${join(processFolder, 'report.html')}`] : []),
+    ...(junit ? [`${LOG_JUNIT}=${join(processFolder, 'junit.xml')}`] : []),
   ];
 }
 

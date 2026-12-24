@@ -23,6 +23,9 @@
     "onLanguage:php"
   ],
   "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
@@ -181,6 +184,38 @@
           ],
           "scope": "resource",
           "markdownDescription": "Options passed after `run`. `--teamcity` is always added, since the results are read from it."
+        },
+        "testo.commandPrefix": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "A command that runs PHP somewhere else, such as a Docker Compose service: `[\"docker\", \"compose\", \"exec\", \"-T\", \"-w\", \"${containerCwd}\", \"app\"]`. `${containerCwd}` is the working directory as the container sees it, through `#testo.pathMappings#`. The container needs `sh`. Debugging through a prefix is not supported yet."
+        },
+        "testo.pathMappings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "A folder on this machine, absolute or relative to the workspace folder."
+              },
+              "container": {
+                "type": "string",
+                "description": "The same folder as PHP sees it: an absolute POSIX path."
+              }
+            },
+            "required": [
+              "host",
+              "container"
+            ]
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Folders that PHP sees under another path, such as a mounted project: `[{\"host\": \".\", \"container\": \"/app\"}]`. Paths in the command are mapped to the container, and paths in results are mapped back."
         },
         "testo.debug.port": {
           "type": "integer",

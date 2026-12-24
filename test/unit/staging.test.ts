@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { nodeStagingFs, RunStaging, stagingPaths, type StagingFs } from '../../src/testo/staging';
+import { PathMapper } from '../../src/testo/pathMapping';
+import { nodeStagingFs, outputFolder, RunStaging, stagingPaths, type StagingFs } from '../../src/testo/staging';
 
 let root: string;
 let cwd: string;
@@ -124,5 +125,22 @@ describe('RunStaging', { timeout: 30_000 }, () => {
     const staging = new RunStaging('r1', nodeStagingFs);
     staging.prepare(cwd, 0);
     expect(staging.readPid(cwd, 0)).toBeUndefined();
+  });
+});
+
+describe('outputFolder (criterion 18)', () => {
+  const mapper = new PathMapper([{ host: 'd:/w', container: '/app' }], true);
+  const staged = stagingPaths('d:/w', 'r1', 0);
+
+  it('sends the staging folder, mapped, when the run folder is under no mapping', () => {
+    expect(outputFolder('C:\\Users\\me\\storage\\runs\\r1\\p0', staged, mapper)).toBe('/app/.testo-staging/r1/p0');
+  });
+
+  it('sends the run folder, mapped, when the container reaches it', () => {
+    expect(outputFolder('D:\\w\\.runs\\r1\\p0', staged, mapper)).toBe('/app/.runs/r1/p0');
+  });
+
+  it('sends the run folder as it is without a prefix', () => {
+    expect(outputFolder('C:\\storage\\p0', undefined, mapper)).toBe('C:\\storage\\p0');
   });
 });

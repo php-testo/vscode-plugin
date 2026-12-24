@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
-import { normalizePath, parseLocationHint, type TestLocation } from '../testo/locationHint';
+import { hostFileOf } from '../testo/pathMapping';
 import { itemsToOpen } from '../testo/resultPlacement';
-import { storeMinLogLevel } from '../vscode/settings';
+import { locationOf } from '../testo/runReader';
+import { folderMappers, storeMinLogLevel } from '../vscode/settings';
 import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
 import { newNonce, panelHtml } from './html';
@@ -70,7 +72,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
 
   /** Opens the discovered test the hint names, or the hint's file at the top when none matches (criterion 20). */
   open(locationHint: string, testType: string | undefined): void {
-    const location = locationOf(locationHint);
+    const location = locationOf(locationHint, hostFile);
     if (location === undefined) {
       return;
     }
@@ -83,7 +85,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
   }
 
   openFile(path: string, line: number): void {
-    const uri = vscode.Uri.file(path);
+    const uri = vscode.Uri.file(hostFile(path));
     const at = new vscode.Position(line - 1, 0);
     void Promise.resolve(vscode.workspace.fs.stat(uri)).then(
       () => vscode.window.showTextDocument(uri, { selection: new vscode.Range(at, at) }),
@@ -92,6 +94,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
   }
 }
 
-function locationOf(hint: string): TestLocation | undefined {
-  return hint.startsWith('file://') ? { path: normalizePath(hint.slice('file://'.length)) } : parseLocationHint(hint);
+/** A file Testo named, on the host: the panel shows a run's paths as Testo printed them (spec S10, criterion 15). */
+function hostFile(file: string): string {
+  return hostFileOf(file, folderMappers(), existsSync);
 }

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { CopyOutcomes } from '../testo/abstractRuns';
 import type { StartedTests } from '../testo/debugRun';
-import { normalizePath } from '../testo/locationHint';
+import { normalizePath, sameFile } from '../testo/locationHint';
 import { placeResult } from '../testo/resultPlacement';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
 import type { TestTree } from './testTree';
@@ -11,7 +11,7 @@ const RECOMMENDED_TESTO = '0.10.40';
 
 /** One Testo process: its TeamCity events applied to the tree. */
 export class RunSession {
-  private readonly reader = new RunReader();
+  private readonly reader: RunReader;
   private readonly items = new Map<string, vscode.TestItem>();
 
   constructor(
@@ -20,7 +20,11 @@ export class RunSession {
     private readonly started: StartedTests<vscode.TestItem>,
     private readonly copies: CopyOutcomes,
     private readonly onReport: (report: Extract<RunEvent, { kind: 'report' }>) => void,
-  ) {}
+    /** Maps a file Testo names to the host (spec S10, criterion 15). */
+    private readonly toHost: (file: string) => string = sameFile,
+  ) {
+    this.reader = new RunReader(toHost);
+  }
 
   /** A line of plain output, not tied to a test. */
   output(text: string, item?: vscode.TestItem): void {
@@ -128,7 +132,7 @@ export class RunSession {
         ? vscode.TestMessage.diff(event.message, event.expected, event.actual)
         : new vscode.TestMessage(event.message);
     if (event.details !== undefined) {
-      message.stackTrace = stackFrames(event.details).map(
+      message.stackTrace = stackFrames(event.details, this.toHost).map(
         (frame) =>
           new vscode.TestMessageStackFrame(
             frame.label,
@@ -138,7 +142,7 @@ export class RunSession {
       );
       this.output(event.details, item);
     }
-    const location = messageLocation(item, event.details);
+    const location = messageLocation(item, event.details, this.toHost);
     if (location !== undefined) {
       message.location = location;
     }
@@ -152,11 +156,15 @@ export class RunSession {
 }
 
 /** The line the test failed on when its stack trace passes through the test's file, else the test itself. */
-function messageLocation(item: vscode.TestItem, details: string | undefined): vscode.Location | undefined {
+function messageLocation(
+  item: vscode.TestItem,
+  details: string | undefined,
+  toHost: (file: string) => string,
+): vscode.Location | undefined {
   if (item.uri === undefined) {
     return undefined;
   }
-  const line = details === undefined ? undefined : failureLine(details, normalizePath(item.uri.fsPath));
+  const line = details === undefined ? undefined : failureLine(details, normalizePath(item.uri.fsPath), toHost);
   if (line !== undefined) {
     return new vscode.Location(item.uri, new vscode.Position(line, 0));
   }

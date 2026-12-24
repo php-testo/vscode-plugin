@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { toLogLevel, type LogLevel } from '../panel/model/logLevel';
+import { readCommandPrefix } from '../testo/containerCommand';
 import { debugPort } from '../testo/debugLaunch';
+import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo/pathMapping';
 
 /** The `testo.*` settings of one workspace folder, checked once where they are read. */
 export interface TestoSettings {
@@ -13,6 +15,10 @@ export interface TestoSettings {
   readonly runnerOptions: readonly string[];
   readonly include: string;
   readonly exclude: string;
+  /** `testo.commandPrefix`; empty when not set (spec S10). */
+  readonly commandPrefix: readonly string[];
+  /** `testo.pathMappings`, checked, with the raw value the warnings are keyed on. */
+  readonly pathMappings: PathMappingSettings & { readonly raw: unknown };
 }
 
 export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
@@ -23,6 +29,8 @@ export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
     runnerOptions: stringArray(configuration.get<unknown>('runnerOptions')) ?? ['-q', '-n', '--teamcity'],
     include: nonEmptyString(configuration.get<unknown>('include')) ?? '**/*.php',
     exclude: nonEmptyString(configuration.get<unknown>('exclude')) ?? '{**/vendor/**,**/node_modules/**,**/.git/**}',
+    commandPrefix: readCommandPrefix(configuration.get<unknown>('commandPrefix')),
+    pathMappings: mappingsOf(configuration.get<unknown>('pathMappings'), scope),
   };
   const config = nonEmptyString(configuration.get<unknown>('config'));
   const cwd = nonEmptyString(configuration.get<unknown>('cwd'));
@@ -31,6 +39,10 @@ export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
     ...(config === undefined ? {} : { config }),
     ...(cwd === undefined ? {} : { cwd }),
   };
+}
+
+function mappingsOf(raw: unknown, scope: vscode.Uri | undefined): PathMappingSettings & { readonly raw: unknown } {
+  return { ...readPathMappings(raw, scope?.fsPath ?? ''), raw };
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -61,4 +73,11 @@ export function affectsMinLogLevel(event: vscode.ConfigurationChangeEvent): bool
 /** The port of debug runs (`testo.debug.port`, scope `window`): one for every folder of the workspace. */
 export function readDebugPort(): number {
   return debugPort(vscode.workspace.getConfiguration('testo').get<unknown>('debug.port'));
+}
+
+/** The `testo.pathMappings` of every workspace folder, for a path whose folder is not known (spec S10, criterion 15). */
+export function folderMappers(): PathMapper[] {
+  return (vscode.workspace.workspaceFolders ?? []).map(
+    (folder) => new PathMapper(readSettings(folder.uri).pathMappings.mappings, process.platform === 'win32'),
+  );
 }
