@@ -51,6 +51,23 @@ describe('WorkspaceIndex: inherited tests (spec S2, criteria 19-21, 25)', () => 
     ]);
   });
 
+  it("takes a method as a test when its getPrototype() carries #[Test], and no override in between (20)", () => {
+    // Spec S2 criterion 20's examples: B::t is a test and C::t is not; a private parent gives no prototype; K::i and
+    // D's inherited t take the interface method.
+    expect(treeOf(fixtureIndex(), 'PrototypeChain.php')).toEqual([
+      '\\Tests\\Fixture\\ProtoMarked L16',
+      '  t L19',
+      '\\Tests\\Fixture\\ProtoOverride L22',
+      '  own L27',
+      '\\Tests\\Fixture\\PrivateChild L36',
+      '  own L41',
+      '\\Tests\\Fixture\\ProtoK L52',
+      '  i L54',
+      '\\Tests\\Fixture\\ProtoD L63',
+      '  t L13',
+    ]);
+  });
+
   it('lists inherited tests under the concrete class with the declaring file and lines (21)', () => {
     // Testo's own fixture: plugin/filter/tests/Unit/Fixture/InheritedName{Base,Child}.php.
     expect(treeOf(fixtureIndex(), 'InheritedNameChild.php')).toEqual([

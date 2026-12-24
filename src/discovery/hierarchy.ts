@@ -43,20 +43,102 @@ export function methodOf(cls: DeclaredClass, name: string, symbols: SymbolTable)
 }
 
 /**
- * The attributes of a method of [cls] and of its prototypes: the methods of that name it overrides in the parents of
- * the class it comes from, then those of the interfaces (`Reflection::fetchFunctionAttributes`, `includePrototypes`).
+ * The attributes of a method of [cls] and of its prototype, the method `ReflectionMethod::getPrototype()` gives
+ * (`Reflection::fetchFunctionAttributes`, `includePrototypes`; spec S2, criterion 20). The overrides in between add
+ * nothing.
  */
 export function methodAttributes(cls: DeclaredClass, entry: ClassMethod, symbols: SymbolTable): DeclaredAttribute[] {
-  const name = entry.method.name.toLowerCase();
   const layers = ancestry(cls, symbols);
   const from = layers.findIndex((layer) => layerMethods(layer, symbols).some((other) => other.method === entry.method));
-  const prototypes = layers
-    .slice(from + 1)
-    .flatMap((layer) => layerMethods(layer, symbols).filter((other) => other.method.name.toLowerCase() === name).slice(0, 1));
-  const interfaceMethods = interfacesOf(layers, symbols).flatMap((iface) =>
-    iface.methods.filter((method) => method.name.toLowerCase() === name),
-  );
-  return [entry.method, ...prototypes.map((other) => other.method), ...interfaceMethods].flatMap((method) => method.attributes);
+  const name = entry.method.name.toLowerCase();
+  let prototype = from < 0 ? undefined : parentPrototype(layers, from, name, symbols);
+  for (let index = Math.max(from, 0); index >= 0; index--) {
+    prototype = interfacePrototype(layers, index, name, symbols) ?? prototype;
+  }
+  return [entry.method, ...(prototype === undefined ? [] : [prototype])].flatMap((method) => method.attributes);
+}
+
+/** A method of name [name] in the method table of a class: the method and its prototype. */
+interface TableEntry {
+  readonly method: DeclaredCallable;
+  readonly prototype: DeclaredCallable | undefined;
+}
+
+/**
+ * The prototype a method declared in [layers][[index]] takes from the parent's method it overrides: that method's own
+ * prototype, else that method; none when there is no such method or it is private.
+ */
+function parentPrototype(
+  layers: readonly DeclaredClass[],
+  index: number,
+  name: string,
+  symbols: SymbolTable,
+): DeclaredCallable | undefined {
+  const parent = tableEntry(layers, index + 1, name, symbols);
+  if (parent === undefined || parent.method.modifiers.has('private')) {
+    return undefined;
+  }
+  return parent.prototype ?? parent.method;
+}
+
+/** The method [name] that the class [layers][[index]] has, declared, inherited or from an interface. */
+function tableEntry(layers: readonly DeclaredClass[], index: number, name: string, symbols: SymbolTable): TableEntry | undefined {
+  const layer = layers[index];
+  if (layer === undefined) {
+    return undefined;
+  }
+  const own = layerMethods(layer, symbols).find((entry) => entry.method.name.toLowerCase() === name);
+  const inherited = own === undefined ? tableEntry(layers, index + 1, name, symbols) : undefined;
+  const fromInterface = interfacePrototype(layers, index, name, symbols);
+  if (own !== undefined) {
+    return { method: own.method, prototype: fromInterface ?? parentPrototype(layers, index, name, symbols) };
+  }
+  if (inherited !== undefined) {
+    return { method: inherited.method, prototype: fromInterface ?? inherited.prototype };
+  }
+  return fromInterface === undefined ? undefined : { method: fromInterface, prototype: undefined };
+}
+
+/**
+ * The prototype the interfaces that [layers][[index]] implements, and its parents do not, give a method [name]: the
+ * topmost declaration of [name] among them and the interfaces they extend.
+ */
+function interfacePrototype(
+  layers: readonly DeclaredClass[],
+  index: number,
+  name: string,
+  symbols: SymbolTable,
+): DeclaredCallable | undefined {
+  const inherited = interfacesOf(layers.slice(index + 1), symbols);
+  const own = interfacesOf(layers.slice(index, index + 1), symbols).filter((iface) => !inherited.includes(iface));
+  for (const iface of own) {
+    const found = topmostDeclaration(iface, name, symbols, []);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+/** The declaration of [name] in [iface] or the interfaces it extends that no farther interface declares. */
+function topmostDeclaration(
+  iface: DeclaredClass,
+  name: string,
+  symbols: SymbolTable,
+  seen: DeclaredClass[],
+): DeclaredCallable | undefined {
+  if (seen.includes(iface)) {
+    return undefined;
+  }
+  seen.push(iface);
+  for (const parentName of iface.interfaces) {
+    const parent = symbols.classOf(parentName);
+    const found = parent?.kind === 'interface' ? topmostDeclaration(parent, name, symbols, seen) : undefined;
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return iface.methods.find((method) => method.name.toLowerCase() === name);
 }
 
 /** [cls] and its parents, nearest first; a cycle or a parent outside the index ends the chain. */
