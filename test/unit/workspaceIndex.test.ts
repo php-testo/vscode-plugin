@@ -123,6 +123,21 @@ describe('WorkspaceIndex: abstract classes (spec S2, criterion 23)', () => {
     ]);
   });
 
+  it('tags an abstract test with the tags of its copies and leaves their data sets to the subclasses', () => {
+    // CasesFirst overrides the provider, so each subclass runs other data sets than the abstract class declares.
+    expect(treeOf(fixtureIndex(), 'AbstractCases.php')).toEqual([
+      '\\Tests\\Fixture\\AbstractCases L11 abstract',
+      '  checks L21 #first #second runs in /ws/AbstractCases.php::\\Tests\\Fixture\\CasesFirst, /ws/AbstractCases.php::\\Tests\\Fixture\\CasesSecond',
+      '\\Tests\\Fixture\\CasesFirst L25',
+      '  checks L21 #first',
+      '    :0:0@test "Dataset #0 [0]" L29',
+      '\\Tests\\Fixture\\CasesSecond L34',
+      '  checks L21 #second',
+      '    :0:0@test "Dataset #0 [0]" L15',
+      '    :0:1@test "Dataset #1 [1]" L16',
+    ]);
+  });
+
   it('follows a subclass at any depth and takes the rules of its own file', () => {
     const index = fixtureIndex();
     const outsideForTwo = (path: string) => (path === '/ws/SharedTwo.php' ? undefined : {});
