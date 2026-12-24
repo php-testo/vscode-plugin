@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEventLog } from '../../src/testo/runArchive';
 import { RunRecording } from '../../src/testo/runRecording';
-import { fanOut, type RunObserver } from '../../src/vscode/runObserver';
+import { fanOut, silentObserver, type RunObserver } from '../../src/vscode/runObserver';
 
 const START = 1_700_000_000_000;
 /** Real Testo 0.10.63 output: one passed, one failed, one skipped test, a passed function and two passed data sets. */
@@ -129,7 +129,7 @@ describe('fanOut', () => {
       notice: (folder, text, isError) => calls.push(`${name} notice ${folder} ${text} ${String(isError)}`),
       runEnded: (stopped) => calls.push(`${name} runEnded ${String(stopped)}`),
     });
-    const both = fanOut(named('a'), named('b'));
+    const both = fanOut([named('a'), named('b')]);
 
     both.runStarted(['/w']);
     both.processStarted(0, '/w', { command: ['php'], cwd: '/c' });
@@ -150,5 +150,16 @@ describe('fanOut', () => {
       'a notice /w t true', 'b notice /w t true',
       'a runEnded true', 'b runEnded true',
     ]);
+  });
+
+  it('reaches an observer added to the list after it was made', () => {
+    const calls: string[] = [];
+    const observers: RunObserver[] = [];
+    const later = fanOut(observers);
+    observers.push({ ...silentObserver, runEnded: (stopped) => calls.push(String(stopped)) });
+
+    later.runEnded(false);
+
+    expect(calls).toEqual(['false']);
   });
 });

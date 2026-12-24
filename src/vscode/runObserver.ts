@@ -25,8 +25,8 @@ export interface ProcessLaunch {
   readonly cwd: string;
 }
 
-/** One observer that gives each event to every one of [observers], in their order. */
-export function fanOut(...observers: readonly RunObserver[]): RunObserver {
+/** One observer that gives each event to every one of [observers] at that moment, in their order. */
+export function fanOut(observers: readonly RunObserver[]): RunObserver {
   const each = (call: (observer: RunObserver) => void): void => {
     for (const observer of observers) {
       call(observer);

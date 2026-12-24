@@ -68,7 +68,7 @@ export class TestRunner {
   async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const startedAt = Date.now();
     const job = this.startJob(request, undefined);
-    job.coverage = new CoverageJob(job.run, this.coverageStore, this.observer, startedAt, this.tree);
+    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree);
     this.begin(job);
     try {
       await this.runFolders(job, token);
@@ -130,7 +130,7 @@ export class TestRunner {
       copies: copyOutcomes(this.tree, items ?? this.tree.roots()),
       processes: { next: 0 },
       reports: undefined,
-      observer: this.observer,
+      ...listening(this.observer),
       began: false,
       staging: new RunStaging(String(Date.now()), nodeStagingFs),
       ...(debugPort === undefined ? {} : { debugPort }),
@@ -152,7 +152,7 @@ export class TestRunner {
     }
     job.began = true;
     if (job.reports !== undefined) {
-      job.observer = fanOut(this.observer, job.reports.recording);
+      job.listeners.push(job.reports.recording);
     }
     job.observer.runStarted(folders);
   }
@@ -242,10 +242,10 @@ export class TestRunner {
     const { executable, config, cwd } = runPathsOf(folder, settings);
     const prefix = settings.commandPrefix;
     const mapper = new PathMapper(settings.pathMappings.mappings, WINDOWS_HOST);
-    this.warnAboutSettings(run, folder, settings, mapper);
+    this.warnAboutSettings(job, folder, settings, mapper);
     const problem = folderProblem({ mapper, prefixed: prefix.length > 0, windowsHost: WINDOWS_HOST, cwd, script: executable });
     if (problem !== undefined) {
-      this.tell(run, folder, problem, 'error');
+      this.tell(job, folder, problem, 'error');
       return;
     }
     const options = { runnerOptions: settings.runnerOptions, ...(config === undefined ? {} : { config: mapper.toContainer(config) }) };
@@ -343,7 +343,7 @@ export class TestRunner {
       // A process still running in the container keeps its staging folder and pid file (S10 criterion 19).
       if (staged !== undefined && end !== 'abandoned') {
         for (const warning of job.staging.cleanUp(cwd, index, job.reports?.processFolder(index))) {
-          this.tell(run, folder, warning, 'warning');
+          this.tell(job, folder, warning, 'warning');
         }
       }
       job.reports?.exited(index);
@@ -352,27 +352,27 @@ export class TestRunner {
   }
 
   /** The warnings of S10 criteria 2 and 7 and of a bad testo.commandPrefix, once per settings change. */
-  private warnAboutSettings(run: vscode.TestRun, folder: vscode.WorkspaceFolder, settings: TestoSettings, mapper: PathMapper): void {
+  private warnAboutSettings(job: RunJob, folder: vscode.WorkspaceFolder, settings: TestoSettings, mapper: PathMapper): void {
     const key = folder.uri.fsPath;
     if (this.settingNotices.fresh(key, 'pathMappings', settings.pathMappings.raw)) {
       for (const problem of settings.pathMappings.problems) {
-        this.tell(run, folder, problem, 'warning');
+        this.tell(job, folder, problem, 'warning');
       }
     }
     const prefixProblem = settings.commandPrefixSetting.problem;
     if (this.settingNotices.fresh(key, 'commandPrefix', settings.commandPrefixSetting.raw) && prefixProblem !== undefined) {
-      this.tell(run, folder, prefixProblem, 'warning');
+      this.tell(job, folder, prefixProblem, 'warning');
     }
     const containerCwd = containerCwdWarning(settings.commandPrefix, mapper);
     if (this.settingNotices.fresh(key, 'containerCwd', [settings.commandPrefix, settings.pathMappings.raw]) && containerCwd !== undefined) {
-      this.tell(run, folder, containerCwd, 'warning');
+      this.tell(job, folder, containerCwd, 'warning');
     }
   }
 
   /** A line in the run's output and a notice in the panel; [popup] also shows it as a notification. */
-  private tell(run: vscode.TestRun, folder: vscode.WorkspaceFolder, text: string, popup: 'error' | 'warning' | undefined): void {
-    run.appendOutput(`${text}\r\n`);
-    this.observer.notice(folder.uri.fsPath, text, popup === 'error');
+  private tell(job: RunJob, folder: vscode.WorkspaceFolder, text: string, popup: 'error' | 'warning' | undefined): void {
+    job.run.appendOutput(`${text}\r\n`);
+    job.observer.notice(folder.uri.fsPath, text, popup === 'error');
     if (popup === 'error') {
       void vscode.window.showErrorMessage(text);
     } else if (popup === 'warning') {
@@ -396,6 +396,12 @@ function extensionVersion(packageJson: unknown): string {
   return typeof version === 'string' ? version : 'unknown';
 }
 
+/** The observer of a new run that gives each event to [observer] and to whatever joins its listeners later. */
+function listening(observer: RunObserver): Pick<RunJob, 'observer' | 'listeners'> {
+  const listeners = [observer];
+  return { observer: fanOut(listeners), listeners };
+}
+
 /** One run of a request: its targets by folder; `processes` numbers its processes across its folders. */
 interface RunJob {
   readonly request: vscode.TestRunRequest;
@@ -407,8 +413,10 @@ interface RunJob {
   readonly processes: { next: number };
   /** Set when the run begins. */
   reports: ReportRun | undefined;
-  /** Hears the run's events: the runner's observer, and from the run's begin also its recording (S7 criterion 1). */
-  observer: RunObserver;
+  /** Hears the run's events: gives them to each of {@link listeners}. */
+  readonly observer: RunObserver;
+  /** The runner's observer, and from the run's begin also its recording (S7 criterion 1). */
+  readonly listeners: RunObserver[];
   began: boolean;
   /** The staging folders of processes under a prefix; named after the run folder once the run begins. */
   staging: RunStaging;

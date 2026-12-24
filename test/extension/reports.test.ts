@@ -45,8 +45,8 @@ describe('Testo reports', () => {
     // S7 criterion 2: the Testo version the fixture's composer.lock installs.
     assert.equal((record['versions'] as { testo?: string }).testo, '0.10.63');
     // S7 criterion 3: the processes, counts and verdict of the run. The fixture: adds, two data sets, a function, two
-    // inline tests in src/math.php and Base/OneTest::inherited pass; failsOnPurpose and Base/TwoTest::inherited fail;
-    // skipped is skipped.
+    // inline tests in src/math.php, MathTest::sumsTwoNumbers and Base/OneTest::inherited pass; failsOnPurpose and
+    // Base/TwoTest::inherited fail; skipped is skipped.
     const folder = vscode.workspace.workspaceFolders?.[0];
     const processes = record['processes'] as { folder: string; cwd: string; command: string[]; exitCode: number | null }[];
     assert.equal(processes.length, 1);
@@ -54,7 +54,7 @@ describe('Testo reports', () => {
     assert.equal(path.resolve(processes[0]?.cwd ?? ''), path.resolve(folder?.uri.fsPath ?? '-'));
     assert.ok(processes[0]?.command.some((part) => part.includes('testo')));
     assert.ok(typeof processes[0]?.exitCode === 'number' && processes[0].exitCode !== 0);
-    assert.deepEqual(record['counts'], { passed: 7, failed: 2, skipped: 1 });
+    assert.deepEqual(record['counts'], { passed: 8, failed: 2, skipped: 1 });
     assert.equal(record['verdict'], 'failure');
     // S7 criterion 1: output.log holds the run's events from its start to its end.
     const events = fs.readFileSync(path.join(runFolder, 'output.log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { e: string });
