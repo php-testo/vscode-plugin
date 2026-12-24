@@ -31,13 +31,12 @@ describe('Testo run lenses (spec S2, criteria 29-31)', () => {
     const lens = (await lensesIn('tests/CalculatorTest.php')).find((candidate) => candidate.command?.title === 'Run group arithmetic');
     assert.ok(lens?.command, 'the group has a lens');
     const original = api.controller.createTestRun.bind(api.controller);
-    const outcomes = recordOutcomes(api.controller);
     const names: (string | undefined)[] = [];
-    const recording = api.controller.createTestRun.bind(api.controller);
     api.controller.createTestRun = (request, name, persist) => {
       names.push(name);
-      return recording(request, name, persist);
+      return original(request, name, persist);
     };
+    const outcomes = recordOutcomes(api.controller);
     try {
       const args: unknown[] = lens.command.arguments ?? [];
       await vscode.commands.executeCommand(lens.command.command, ...args);
