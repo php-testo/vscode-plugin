@@ -9,7 +9,9 @@ export function isAbsoluteAnywhere(name: string): boolean {
 /** [name] resolved against [base] when relative, as `normalizePath` gives it, with `.` and `..` parts taken out. */
 export function resolvePath(base: string, name: string): string {
   const joined = isAbsoluteAnywhere(name) ? normalizePath(name) : `${normalizePath(base).replace(/\/$/, '')}/${normalizePath(name)}`;
-  return path.posix.normalize(joined);
+  const normalized = path.posix.normalize(joined);
+  // posix.normalize folds the leading `//` of a UNC path (`\\server\share`, `\\wsl.localhost\…`).
+  return joined.startsWith('//') && !normalized.startsWith('//') ? `/${normalized}` : normalized;
 }
 
 /**
