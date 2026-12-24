@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment testo-happy-dom
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
