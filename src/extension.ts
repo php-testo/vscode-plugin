@@ -6,6 +6,7 @@ import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import type { WrittenReport } from './testo/runFolders';
+import { registerCoverageProfile } from './vscode/coverage';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { ReportService } from './vscode/reports';
 import { TestRunner } from './vscode/testRunner';
@@ -18,6 +19,8 @@ export interface TestoExtensionApi {
   readonly tree: TestTree;
   /** The Debug run profile, which runs a request under a PHP Debug session. */
   readonly debugProfile: vscode.TestRunProfile;
+  /** The Coverage run profile, which fills VS Code's coverage view from Testo's reports. */
+  readonly coverageProfile: vscode.TestRunProfile;
   /** Settles once the first discovery of the workspace is done. */
   readonly discovered: Promise<void>;
   /** Runs a request the way the Run profile does, settling when the run ends. */
@@ -61,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     (request, token) => runner.debug(request, token),
     true,
   );
+  const coverageProfile = registerCoverageProfile(controller, runner);
   controller.refreshHandler = () => tree.discoverAll();
   tree.watch();
   context.subscriptions.push(
@@ -88,6 +92,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     controller,
     tree,
     debugProfile,
+    coverageProfile,
     discovered,
     run: (request) => runRequest(runner, request),
     panelState: () => panel.session.state(),

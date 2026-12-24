@@ -59,4 +59,24 @@ describe('itemsOf: the Test Explorer items of a file (spec S2, criteria 21-23)',
       'tests/functions.php::\\App\\groupedFunction "groupedFunction" tests/functions.php L9 #fn',
     ]);
   });
+
+  it('gives a method and a function item the kinds it is a test of, and no other item (S6 criterion 4)', () => {
+    const kindsOf = (path: string): string[] => {
+      const lines: string[] = [];
+      const walk = (items: readonly ItemSpec[]): void => {
+        for (const item of items) {
+          lines.push(`${testId(item.location)} ${item.kinds === undefined ? '-' : item.kinds.join(',')}`);
+          walk(item.children);
+        }
+      };
+      walk(itemsOf(path, baseline.testsOf(path, () => ({}))));
+      return lines;
+    };
+    const calc = kindsOf('tests/CalcTest.php');
+    expect(calc).toContain('tests/CalcTest.php::\\App\\CalcTest -');
+    expect(calc).toContain('tests/CalcTest.php::\\App\\CalcTest::adds test');
+    expect(calc).toContain('tests/CalcTest.php::\\App\\CalcTest::sumBench bench');
+    expect(calc).toContain('tests/CalcTest.php::\\App\\CalcTest::median:0:1@test -');
+    expect(kindsOf('tests/functions.php')).toContain('tests/functions.php::\\App\\medianOf test');
+  });
 });

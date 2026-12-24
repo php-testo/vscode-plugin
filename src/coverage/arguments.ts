@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import { isAtLeast } from '../testo/installedVersion';
+import type { TestLocation } from '../testo/locationHint';
 import type { CoverageEngine, CoverageFormat, CoverageSettings } from './settings';
 
 /** The first Testo with `--coverage-level` (spec S6, assumption 2). */
@@ -79,4 +80,12 @@ export function engineEnvironment(
   inherited: Readonly<Record<string, string | undefined>>,
 ): Record<string, string | undefined> | undefined {
   return engine === 'xdebug' ? { ...inherited, XDEBUG_MODE: 'coverage' } : undefined;
+}
+
+/**
+ * Whether [target] is a bench item (criterion 4): a `@bench` or `:i:N@bench` child, or a method or function whose
+ * only kind, [kinds], is bench (S2 criteria 5, 9).
+ */
+export function isBenchTarget(target: TestLocation, kinds: readonly string[] | undefined): boolean {
+  return target.kind === 'bench' || (target.kind === undefined && kinds?.length === 1 && kinds[0] === 'bench');
 }

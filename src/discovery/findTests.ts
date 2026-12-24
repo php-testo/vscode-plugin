@@ -26,6 +26,8 @@ export interface FoundDeclaration {
 /** A method or function Testo runs, with its `#[Group]` names and the items under it. */
 export interface FoundTest extends FoundDeclaration {
   readonly tags: readonly string[];
+  /** The kinds it is a test of (S2 criterion 5). */
+  readonly kinds: readonly TestKind[];
   readonly children: readonly FoundChild[];
   /** The file that declares it, when it is not the file of its class: an inherited method or one of a trait. */
   readonly declaredIn?: string;
@@ -193,7 +195,7 @@ function test(
     dataSetsOf: (attribute) => providerDataSets(attribute, place, symbols),
   });
   const tags = [...new Set([...place.attributes.flatMap((attribute) => attribute.groups), ...ownerTags])];
-  return { name, line, endLine, tags, children };
+  return { name, line, endLine, tags, kinds, children };
 }
 
 /**

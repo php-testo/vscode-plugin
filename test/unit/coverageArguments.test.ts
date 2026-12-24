@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { coverageArguments, engineEnvironment, enginePhpArguments, flagReports } from '../../src/coverage/arguments';
+import { coverageArguments, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from '../../src/coverage/arguments';
 import { coverageSettings, type CoverageSettings } from '../../src/coverage/settings';
 
 const P = path.join('/storage', 'runs', '1', 'p0');
@@ -110,5 +110,27 @@ describe('the engine', () => {
     expect(engineEnvironment('xdebug', { PATH: '/bin', XDEBUG_MODE: 'debug' })).toEqual({ PATH: '/bin', XDEBUG_MODE: 'coverage' });
     expect(engineEnvironment('pcov', { PATH: '/bin' })).toBeUndefined();
     expect(engineEnvironment('none', { PATH: '/bin' })).toBeUndefined();
+  });
+});
+
+// S2 criteria 5, 9: a bench child has the kind bench; a method that is only a bench has no kind child.
+describe('isBenchTarget', () => {
+  const method = { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'sumBench' };
+
+  it('takes a @bench child and an :i:N@bench child', () => {
+    expect(isBenchTarget({ ...method, kind: 'bench' }, undefined)).toBe(true);
+    expect(isBenchTarget({ ...method, coordinates: 'i:0', kind: 'bench' }, undefined)).toBe(true);
+  });
+
+  it('takes a method or function whose only kind is bench', () => {
+    expect(isBenchTarget(method, ['bench'])).toBe(true);
+    expect(isBenchTarget({ path: '/p/f.php', symbol: '\\App\\benchSum' }, ['bench'])).toBe(true);
+  });
+
+  it('leaves out a method of several kinds, another kind, a class and a file', () => {
+    expect(isBenchTarget(method, ['test', 'bench'])).toBe(false);
+    expect(isBenchTarget({ ...method, kind: 'inline' }, undefined)).toBe(false);
+    expect(isBenchTarget({ path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest' }, undefined)).toBe(false);
+    expect(isBenchTarget({ path: '/p/tests/CalcTest.php' }, undefined)).toBe(false);
   });
 });

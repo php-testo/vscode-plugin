@@ -1,0 +1,79 @@
+import { spawn } from 'node:child_process';
+import type { CoverageEngine } from './settings';
+
+/** How `<php> -m` went: its output, PHP not starting, or another failure. */
+export type ProbeResult =
+  | { readonly kind: 'listed'; readonly output: string }
+  | { readonly kind: 'cannotStart'; readonly reason: string }
+  | { readonly kind: 'failed'; readonly reason: string };
+
+/** What the probe means for a folder's coverage run: run it, start no process and show why, or warn and run it. */
+export type ProbeVerdict =
+  | { readonly kind: 'run' }
+  | { readonly kind: 'refuse' | 'warn'; readonly message: string };
+
+/** The module and the name shown of each engine that needs a PHP extension. */
+const MODULES: Readonly<Record<Exclude<CoverageEngine, 'none'>, { module: string; name: string }>> = {
+  xdebug: { module: 'xdebug', name: 'Xdebug' },
+  pcov: { module: 'pcov', name: 'PCOV' },
+};
+
+/** The lower-case module names `php -m` lists, its section headers left out. */
+export function listedModules(output: string): Set<string> {
+  return new Set(
+    output
+      .split(/\r?\n/)
+      .map((line) => line.trim().toLowerCase())
+      .filter((line) => line !== '' && !line.startsWith('[')),
+  );
+}
+
+/** The verdict of criterion 27 on the probe of [php] for [engine]. */
+export function probeVerdict(result: ProbeResult, engine: Exclude<CoverageEngine, 'none'>, php: string): ProbeVerdict {
+  switch (result.kind) {
+    case 'listed': {
+      const { module, name } = MODULES[engine];
+      return listedModules(result.output).has(module)
+        ? { kind: 'run' }
+        : { kind: 'refuse', message: `Cannot collect coverage: ${name} is not loaded in ${php}.` };
+    }
+    case 'cannotStart':
+      return { kind: 'refuse', message: `Could not start ${php}: ${result.reason}. Set testo.php to the PHP interpreter.` };
+    case 'failed':
+      return { kind: 'warn', message: `Cannot list the PHP modules of ${php} (${result.reason}), so the coverage run goes on unchecked.` };
+  }
+}
+
+/** How long `php -m` may take before it counts as failed. */
+const PROBE_TIMEOUT = 30_000;
+
+/** Runs `<php> -m` in [cwd]; [leading] goes before `-m`, for an interpreter that needs a script first. */
+export function listPhpModules(php: string, cwd: string, leading: readonly string[] = []): Promise<ProbeResult> {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
+      child = spawn(php, [...leading, '-m'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (error) {
+      resolve({ kind: 'cannotStart', reason: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    let output = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve({ kind: 'failed', reason: `no answer in ${String(PROBE_TIMEOUT / 1000)} s` });
+    }, PROBE_TIMEOUT);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      output += chunk;
+    });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ kind: 'cannotStart', reason: error.message });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? { kind: 'listed', output } : { kind: 'failed', reason: `exit code ${String(code)}` });
+    });
+  });
+}
