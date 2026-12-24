@@ -129,6 +129,35 @@ describe('unset profile fields (criterion 15)', () => {
     });
   });
 
+  // The webview posts a text field on every key and redraws from the view: a trim there would eat a typed space.
+  it('keeps a text as typed, spaces included, and trims it only in what a save writes', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const id = selectProfile(model, 'Db');
+    model.setField(id, 'php', 'C:\\Program ');
+    expect(field(model, 'php').value).toBe('C:\\Program ');
+    model.setField(id, 'php', 'C:\\Program Files\\php\\php.exe ');
+    expect(model.writes().profiles.workspace).toEqual([{ name: 'Db', settings: { php: 'C:\\Program Files\\php\\php.exe' } }]);
+
+    model.setField('folder:file:///app', 'cwd', ' tests ');
+    expect(field(model, 'php').value).toBe('C:\\Program Files\\php\\php.exe ');
+    expect(model.writes().folders).toEqual([{ uri: 'file:///app', key: 'cwd', value: 'tests' }]);
+  });
+
+  it('removes the key of a text that holds only spaces', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', settings: { php: 'php8.3' } }]));
+    const id = selectProfile(model, 'Db');
+    model.setField(id, 'php', '  ');
+    expect(model.writes().profiles.workspace).toEqual([{ name: 'Db', settings: {} }]);
+  });
+
+  // The rule of testo.cwd as package.json and the README state it.
+  it("tells the working directory's empty value by the rule of testo.cwd", () => {
+    const model = new FormModel(snapshot([], []));
+    expect(field(model, 'cwd').note).toBe(
+      'The directory Testo runs in; empty: the directory of the config when it is named testo.php, else the nearest folder above the Testo script that holds testo.php or composer.json, else the workspace folder',
+    );
+  });
+
   it('drops repeated and blank list items (criterion 14)', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }]));
     const id = selectProfile(model, 'Db');
@@ -258,6 +287,29 @@ describe('saving, outside changes and closing (criteria 20–22)', () => {
     model.reload();
     expect(model.view()).toMatchObject({ outsideChange: false, dirty: false });
     expect(field(model, 'php').value).toBe('php7');
+  });
+
+  // Criterion 16: a save rewrites a whole profile list, so one built before an outside change would drop that change.
+  it('refuses Save and Run while a profile list changed outside the form, until Reload', () => {
+    const model = new FormModel(snapshot([], [{ name: 'A' }]));
+    const id = selectProfile(model, 'A');
+    model.setField(id, 'php', 'php9');
+    model.settingsChanged(snapshot([], [{ name: 'A' }, { name: 'B' }]));
+
+    expect(model.view()).toMatchObject({ outsideChange: true, canSave: false });
+    expect(model.closeChoices()).toEqual(["Don't Save", 'Cancel']);
+    expect(model.runTarget()).toEqual({ disabled: 'Reload the settings changed outside the form to run.' });
+
+    model.reload();
+    expect(model.view().entries.map((entry) => entry.label)).toContain('B');
+    expect(model.canSave()).toBe(true);
+  });
+
+  it('still saves edits when only a folder setting changed outside the form', () => {
+    const model = new FormModel(snapshot([], [{ name: 'A' }]));
+    model.setField(selectProfile(model, 'A'), 'php', 'php9');
+    model.settingsChanged(snapshot([], [{ name: 'A' }], [{ ...app, values: { ...app.values, php: '/opt/php' } }]));
+    expect(model.view()).toMatchObject({ outsideChange: true, canSave: true });
   });
 
   it('shows the same profile after a save', () => {

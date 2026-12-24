@@ -517,6 +517,10 @@
           "when": "false"
         },
         {
+          "command": "testo.editRunConfigurations",
+          "when": "testo.enabled"
+        },
+        {
           "command": "testo.panel.expandAll",
           "when": "false"
         },
