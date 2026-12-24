@@ -12,7 +12,7 @@ import { MutationRun } from '../../src/testo/infection/model';
 const ESCAPED_HASH = '7fef23dae843ecb8be780d94655a9f77';
 
 /** A kept mutation run of the fixture stream and text log in a fresh folder. */
-function keptRun(): string {
+function keptRun(localPaths: Readonly<Record<string, string>> = {}): string {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   assert.ok(workspace !== undefined);
   const fixtures = path.join(workspace, '..', 'infection');
@@ -22,7 +22,7 @@ function keptRun(): string {
   fs.copyFileSync(path.join(fixtures, 'retry.mutations.log'), path.join(dir, 'mutations.log'));
   fs.writeFileSync(
     path.join(dir, 'mutation.json'),
-    JSON.stringify({ title: 'retry', startedAt: 1_000, finishedAt: 13_000, exitCode: 0, stopped: false, rerunStopped: false, unconfirmedAt: 0, expected: 19, localPaths: {}, msi: 94, escaped: 1, mutants: 19, fingerprints: {}, scores: {} }),
+    JSON.stringify({ title: 'retry', startedAt: 1_000, finishedAt: 13_000, exitCode: 0, stopped: false, rerunStopped: false, unconfirmedAt: 0, expected: 19, localPaths, msi: 94, escaped: 1, mutants: 19, fingerprints: {}, scores: {} }),
   );
   return dir;
 }
@@ -86,6 +86,33 @@ describe('the Mutations view (S9.2)', () => {
     const output = vscode.window.activeTextEditor?.document;
     assert.equal(output?.uri.scheme, 'testo-mutation');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
+
+  // Criterion 16, #556 point 5: while the mutated file is unchanged on disk, the diff compares the whole file.
+  it('opens the diff of the whole file while the mutated file is unchanged', async () => {
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    const escaped = api.mutations.rows(file).find((row) => row.kind === 'mutant' && row.mutant.hash === ESCAPED_HASH);
+    assert.ok(escaped?.kind === 'mutant' && escaped.mutant.original !== undefined && escaped.mutant.firstLine !== undefined);
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    const folder = fs.mkdtempSync(path.join(workspace, 'mutated-'));
+    const local = path.join(folder, 'RetryPolicyRunInterceptor.php');
+    const text = `<?php\n${'// line\n'.repeat(escaped.mutant.firstLine - 2)}${escaped.mutant.original}`;
+    fs.writeFileSync(local, text);
+    try {
+      assert.equal(api.mutations.showArchived(keptRun({ [escaped.mutant.file]: local })), true);
+      await vscode.commands.executeCommand('testo.mutations.showDiff', escaped);
+      const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+      assert.ok(tab?.input instanceof vscode.TabInputTextDiff, 'a diff editor is open');
+      assert.equal(tab.label, 'ReturnRemoval · RetryPolicyRunInterceptor.php: Original ↔ Mutant');
+      const original = await vscode.workspace.openTextDocument(tab.input.original);
+      assert.equal(original.getText(), text);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   });
 
   // Criteria 9, 11: a live run shows its running mutants, Stop ends it, and the view keeps it once it ended.
