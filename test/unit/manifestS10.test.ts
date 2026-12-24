@@ -17,6 +17,12 @@ describe('package.json for S10', () => {
     expect(properties['testo.commandPrefix']).toMatchObject({ type: 'array', items: { type: 'string' }, default: [], scope: 'resource' });
   });
 
+  it('says the prefix must pass its arguments on unchanged, as docker compose exec does and ssh does not (criterion 1)', () => {
+    const description = String(properties['testo.commandPrefix']?.['markdownDescription']);
+    expect(description).toContain('must pass its arguments on unchanged, as `docker compose exec` does');
+    expect(description).toContain('`ssh` does not');
+  });
+
   it('contributes testo.pathMappings as host and container pairs per folder (criterion 1)', () => {
     expect(properties['testo.pathMappings']).toMatchObject({
       type: 'array',
