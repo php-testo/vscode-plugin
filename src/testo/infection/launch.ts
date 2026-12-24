@@ -1,0 +1,235 @@
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import type { ProcessCommand } from '../containerCommand';
+import {
+  ARCHIVE_DIR,
+  fingerprintOf,
+  newRunDir,
+  Recorder,
+  TEXT_LOG,
+  type MutationArchive,
+  type MutationRunInfo,
+} from './archive';
+import { infectionArguments } from './arguments';
+import { assembleCoverage, coveredSourceFiles, type ProcessReports } from './coverageCopy';
+import { applyTextLog, endedBeforeFirstMutant, MutationRun } from './model';
+import { startInfection, type KillTree, type SpawnTool, type ToolOutcome } from './process';
+import type { InfectionSettings } from './settings';
+import { MutationStream } from './stream';
+import { parseTextLog } from './textLog';
+
+/** The HTML report Infection writes into the run's folder. */
+export const HTML_REPORT = 'report.html';
+/** The copy of the reports Infection reads, deleted once it has exited (criterion 6). */
+export const COVERAGE_COPY = 'coverage';
+
+/** One mutation run of process [processIndex] of a complete Testo run that passed criterion 3. */
+export interface MutationLaunchSpec {
+  readonly archive: MutationArchive;
+  /** The Testo run folder, `runs/<id>`. */
+  readonly runFolder: string;
+  readonly processIndex: number;
+  readonly title: string;
+  readonly reports: ProcessReports;
+  /** The process to run for Infection's arguments: `<testo.php> <infection> <args>`, under a prefix when one is set. */
+  readonly command: (args: readonly string[]) => ProcessCommand;
+  /** The process's working directory. */
+  readonly cwd: string;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly settings?: InfectionSettings;
+  /** A file or folder the run is narrowed to (criterion 7). */
+  readonly filter?: string;
+  /** A host path as the interpreter names it; the path itself unless a container maps it. */
+  readonly toInterpreter?: (hostPath: string) => string;
+  /** A mutated file's host path from the interpreter's path; the path itself unless a container maps it. */
+  readonly toHost?: (interpreterPath: string) => string | undefined;
+  /** Called while the stream changes the run, for progress. */
+  readonly onChange?: () => void;
+  readonly now?: () => number;
+  readonly spawn?: SpawnTool;
+  readonly killTree?: KillTree;
+  readonly stopTimeoutMs?: number;
+}
+
+/** What becomes of a finished run's folder (`KI:TestoMutationModel.kt:375-385`). */
+export type MutationRunFate = 'keep' | 'discard' | 'keepUnconfirmed';
+
+/** A failed run (criterion 12) is discarded, unless its process may still be alive and its summary must say so. */
+export function mutationRunFate(state: {
+  readonly stopped: boolean;
+  readonly exitCode: number | null;
+  readonly mutants: number;
+  readonly unconfirmed: boolean;
+}): MutationRunFate {
+  if (state.stopped || !endedBeforeFirstMutant(state.exitCode, state.mutants)) {
+    return 'keep';
+  }
+  return state.unconfirmed ? 'keepUnconfirmed' : 'discard';
+}
+
+/** A mutation run that ended. */
+export interface MutationRunResult {
+  readonly run: MutationRun;
+  readonly info: MutationRunInfo;
+  readonly outcome: ToolOutcome;
+  readonly fate: MutationRunFate;
+}
+
+export type MutationLaunch =
+  | {
+      readonly kind: 'started';
+      readonly dir: string;
+      /** The live run, filled as Infection prints. */
+      readonly run: MutationRun;
+      /** Why an earlier Infection process of this Testo process may still run: the reason for `B:302`. */
+      readonly lingering?: string;
+      readonly finished: Promise<MutationRunResult>;
+      stop(): Promise<ToolOutcome>;
+    }
+  | { readonly kind: 'refused'; readonly message: string };
+
+/**
+ * Starts mutation testing of one Testo process (spec S9, criteria 6, 9, 12, 26; `KI:TestoMutationService.kt:140-201`):
+ * leases the run's inputs, copies the reports into the new run's folder, runs Infection there with its stream recorded,
+ * and when it ends applies its text log, then keeps the run in the archive and prunes the older ones, or discards a
+ * failed run. The lease ends once the process is known to be gone, so S7 keeps the Testo run until then.
+ */
+export function startMutationRun(spec: MutationLaunchSpec): MutationLaunch {
+  const now = spec.now ?? Date.now;
+  const toInterpreter = spec.toInterpreter ?? ((hostPath: string) => hostPath);
+  const toHost = spec.toHost ?? ((interpreterPath: string) => interpreterPath);
+  const root = path.join(spec.runFolder, `p${String(spec.processIndex)}`, ARCHIVE_DIR);
+  const lingering = spec.archive.unconfirmedRun(root)?.reason;
+  const startedAt = now();
+  const dir = newRunDir(root, startedAt);
+  const lease = spec.archive.protectRunInputs(spec.runFolder, dir);
+  if ('refused' in lease) {
+    return { kind: 'refused', message: lease.refused };
+  }
+
+  const run = new MutationRun();
+  const localPaths = new Map<string, string>();
+  const fingerprints = new Map<string, string>();
+  const recorder = new Recorder(dir);
+  const stream = new MutationStream(run, {
+    onLine: (line) => {
+      recorder.line(line);
+    },
+    onFile: (file) => {
+      const local = toHost(file.path);
+      if (local === undefined) {
+        return;
+      }
+      localPaths.set(file.path, local);
+      const fingerprint = fingerprintOf(local);
+      if (fingerprint !== undefined) {
+        fingerprints.set(file.path, fingerprint);
+      }
+    },
+    ...(spec.onChange === undefined ? {} : { onChange: spec.onChange }),
+  });
+  const coverage = path.join(dir, COVERAGE_COPY);
+  let info: MutationRunInfo = {
+    title: spec.title,
+    startedAt,
+    exitCode: null,
+    stopped: false,
+    rerunStopped: false,
+    unconfirmedAt: 0,
+    localPaths,
+    fingerprints,
+  };
+  let ended = false;
+
+  const onReleased = (): void => {
+    lease.release();
+    if (!ended || info.unconfirmedReason === undefined) {
+      return;
+    }
+    // Kept only to say its process may be alive: now that it is not, a failed run goes like any other.
+    info = withoutUnconfirmed(info);
+    const fate = mutationRunFate({ stopped: info.stopped, exitCode: info.exitCode, mutants: run.mutants.length, unconfirmed: false });
+    if (fate === 'discard') {
+      spec.archive.discard(dir);
+    } else {
+      spec.archive.writeSummary(dir, run, info);
+    }
+  };
+
+  let infection: ReturnType<typeof startInfection>;
+  try {
+    assembleCoverage(spec.reports, coverage);
+    const args = infectionArguments({
+      coverage: toInterpreter(coverage),
+      sourceFiles: coveredSourceFiles(spec.reports.coverageXml),
+      htmlReport: toInterpreter(path.join(dir, HTML_REPORT)),
+      textLog: toInterpreter(path.join(dir, TEXT_LOG)),
+      ...(spec.settings === undefined ? {} : { settings: spec.settings }),
+      ...(spec.filter === undefined ? {} : { filter: spec.filter }),
+    });
+    infection = startInfection({
+      command: spec.command(args),
+      cwd: spec.cwd,
+      ...(spec.environment === undefined ? {} : { environment: spec.environment }),
+      stream,
+      coverage,
+      onReleased,
+      ...(spec.spawn === undefined ? {} : { spawn: spec.spawn }),
+      ...(spec.killTree === undefined ? {} : { killTree: spec.killTree }),
+      ...(spec.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: spec.stopTimeoutMs }),
+    });
+  } catch (error) {
+    // The reports could not be copied: nothing was started, so the inputs go at once.
+    const reason = error instanceof Error ? error.message : String(error);
+    run.appendLog(reason);
+    const failed: ToolOutcome = { kind: 'notStarted', reason };
+    infection = { ended: Promise.resolve(failed), stop: () => Promise.resolve(failed), holdsProcess: false };
+    onReleased();
+  }
+
+  const finished = infection.ended.then((outcome): MutationRunResult => {
+    recorder.close();
+    try {
+      applyTextLog(run, parseTextLog(readFileSync(path.join(dir, TEXT_LOG), 'utf8')));
+    } catch {
+      // Infection wrote no text log: the mutants keep the stream's own snippets.
+    }
+    const stopped = outcome.kind === 'stopped' || outcome.kind === 'unconfirmed';
+    const exitCode = outcome.kind === 'exited' || outcome.kind === 'stopped' ? outcome.exitCode : null;
+    const failureReason = outcome.kind === 'notStarted' || outcome.kind === 'unconfirmed' ? outcome.reason : undefined;
+    info = {
+      ...info,
+      finishedAt: now(),
+      exitCode,
+      stopped,
+      ...(failureReason === undefined ? {} : { failureReason }),
+      ...(outcome.kind === 'unconfirmed' ? { unconfirmedReason: outcome.reason, unconfirmedAt: now() } : {}),
+    };
+    ended = true;
+    const fate = mutationRunFate({ stopped, exitCode, mutants: run.mutants.length, unconfirmed: outcome.kind === 'unconfirmed' });
+    if (fate === 'discard') {
+      spec.archive.discard(dir);
+    } else {
+      spec.archive.writeSummary(dir, run, info);
+      if (fate === 'keep') {
+        spec.archive.prune(root);
+      }
+    }
+    return { run, info, outcome, fate };
+  });
+
+  return {
+    kind: 'started',
+    dir,
+    run,
+    ...(lingering === undefined ? {} : { lingering }),
+    finished,
+    stop: () => infection.stop(),
+  };
+}
+
+function withoutUnconfirmed(info: MutationRunInfo): MutationRunInfo {
+  const copy: { -readonly [K in keyof MutationRunInfo]: MutationRunInfo[K] } = { ...info, unconfirmedAt: 0 };
+  delete copy.unconfirmedReason;
+  return copy;
+}
