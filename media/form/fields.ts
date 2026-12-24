@@ -150,7 +150,7 @@ function listEditor(field: FieldView, groups: readonly string[], set: SetValue):
     list.append(Object.assign(element('datalist', '', ...options), { id: listId }));
   }
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && input.value.trim() !== '') {
+    if (event.key === 'Enter' && !event.isComposing && input.value.trim() !== '') {
       event.preventDefault();
       set([...items, input.value.trim()]);
       input.value = '';
