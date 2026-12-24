@@ -134,3 +134,31 @@ describe('runEntries and latestReport (criterion 2: «Mutation Runs…» and «O
     expect(latestReport(entries, 'b', (file) => written.has(file))).toBeUndefined();
   });
 });
+
+// #556 point 2 (finding 8 of S9.2): the run in progress is in the picker, so the view can go back to it.
+describe('the mutation run in progress (spec S9, criterion 15)', () => {
+  it('lists a live run, which has no summary yet, as running with its progress', () => {
+    const archive = new MutationArchive();
+    const folder = path.join(tempDir(), 'a');
+    const kept = saveRun(archive, folder, 0, 1_000);
+    const dir = path.join(folder, 'p0', 'infection', '5000');
+    mkdirSync(dir, { recursive: true });
+    const run = new MutationRun();
+    const stream = new MutationStream(run);
+    stream.feed(STREAM, 'stdout');
+    stream.flush();
+    const catalog = mutationCatalog([{ id: 'a', path: folder, manifest: manifest('All tests', { verdict: 'success' }) }], archive, [{ dir, run, startedAt: 5_000 }], 7_500);
+    expect(catalog.map((entry) => [entry.dir, entry.processIndex, entry.startedAt])).toEqual([[kept, 0, 1_000], [dir, 0, 5_000]]);
+    expect(catalog[1]?.picker).toEqual({ testoRun: 'All tests', verdict: 'Passed', running: true, finished: 19, mutants: 19, escaped: 1, elapsedMs: 2_500 });
+  });
+
+  it('shows a live run once, in place of a summary it already wrote, and leaves out one of a Testo run not listed', () => {
+    const archive = new MutationArchive();
+    const folder = path.join(tempDir(), 'a');
+    const dir = saveRun(archive, folder, 0, 1_000);
+    const run = new MutationRun();
+    const other = path.join(tempDir(), 'b', 'p0', 'infection', '9');
+    const catalog = mutationCatalog([{ id: 'a', path: folder, manifest: manifest('All tests') }], archive, [{ dir, run, startedAt: 1_000 }, { dir: other, run, startedAt: 9 }], 2_000);
+    expect(catalog.map((entry) => [entry.dir, entry.picker.running])).toEqual([[dir, true]]);
+  });
+});

@@ -169,7 +169,7 @@ export class MutationCommands {
    */
   private async selectRun(testoRunId?: string): Promise<void> {
     const pinned = this.view.pinned();
-    const catalog = mutationCatalog(this.history(), this.archive);
+    const catalog = mutationCatalog(this.history(), this.archive, [...this.followed.values()]);
     const entries = pickerOrder(testoRunId === undefined ? catalog : runEntries(catalog, testoRunId), pinned);
     const picked = await vscode.window.showQuickPick(
       entries.map((entry) => ({
@@ -179,7 +179,10 @@ export class MutationCommands {
       })),
       { title: 'Select Mutation Run', placeHolder: entries.length === 0 ? 'No mutation runs yet' : 'A mutation run to show' },
     );
-    if (picked !== undefined && !this.showArchived(picked.dir)) {
+    const live = picked === undefined ? undefined : this.followed.get(picked.dir);
+    if (live !== undefined) {
+      this.view.show(live);
+    } else if (picked !== undefined && !this.showArchived(picked.dir)) {
       void vscode.window.showErrorMessage(`Cannot read the mutation run in ${picked.dir}.`);
     }
   }
