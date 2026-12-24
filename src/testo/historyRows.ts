@@ -1,0 +1,54 @@
+import type { HistoryProfile } from './retention';
+import type { RunManifest } from './runManifest';
+
+/** What the history view shows when there is no complete run (S7 criterion 12, `B:109`). */
+export const HISTORY_EMPTY = 'No archived Testo runs yet — run some tests first';
+
+/** The colour of a row's icon: a cancelled run is grey whatever its tests did (criterion 11). */
+export type RunColour = 'passed' | 'failed' | 'cancelled';
+
+/** One row of the history view (criterion 11); the icon is the run's profile id. */
+export interface HistoryRow {
+  readonly label: string;
+  readonly description: string;
+  readonly icon: HistoryProfile;
+  readonly colour: RunColour;
+}
+
+/** The statuses a run counts as failed (`K:tests/console/TestoTestStatus.kt:35`). */
+const PROBLEMS: ReadonlySet<string> = new Set(['failed', 'error', 'aborted']);
+
+/** «N total, k failed», «N total, all passed» or «no tests» (`B:121-123`). */
+export function runSummary(counts: Readonly<Record<string, number>> | undefined): string {
+  const entries = Object.entries(counts ?? {});
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  if (total === 0) {
+    return 'no tests';
+  }
+  const failed = entries.reduce((sum, [status, count]) => (PROBLEMS.has(status) ? sum + count : sum), 0);
+  return failed > 0 ? `${String(total)} total, ${String(failed)} failed` : `${String(total)} total, all passed`;
+}
+
+/** Grey when cancelled, else S4's verdict; a run with no verdict is judged by its tests. */
+export function runColour(manifest: RunManifest): RunColour {
+  const verdict = manifest.verdict;
+  if (manifest.cancelled === true || verdict === 'successCancelled' || verdict === 'failureCancelled') {
+    return 'cancelled';
+  }
+  if (verdict !== undefined) {
+    return verdict === 'failure' ? 'failed' : 'passed';
+  }
+  return Object.entries(manifest.counts ?? {}).some(([status, count]) => count > 0 && PROBLEMS.has(status)) ? 'failed' : 'passed';
+}
+
+/** The row of a complete run; [shown] when the panel shows it, [formatTime] writes its start time. */
+export function historyRow(manifest: RunManifest, options: { readonly shown: boolean; readonly formatTime: (ms: number) => string }): HistoryRow {
+  const parts = [options.formatTime(manifest.startedAt), runSummary(manifest.counts)];
+  if (manifest.retention === 'locked') {
+    parts.push('locked');
+  }
+  if (options.shown) {
+    parts.push('shown');
+  }
+  return { label: manifest.label, description: parts.join(' · '), icon: manifest.profile, colour: runColour(manifest) };
+}
