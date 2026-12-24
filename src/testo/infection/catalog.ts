@@ -3,6 +3,8 @@ import { runColour, type RunColour } from '../historyRows';
 import type { ListedRun } from '../runFolders';
 import { processRoots, readSummary, type MutationArchive } from './archive';
 import { HTML_REPORT } from './launch';
+import type { MutationRun } from './model';
+import { isUnder } from './runFiles';
 import type { PickerRun } from './viewText';
 
 /** A kept mutation run of a Testo run in the history. */
@@ -14,17 +16,33 @@ export interface CatalogEntry {
   readonly picker: PickerRun;
 }
 
+/** A mutation run Infection is still writing: no summary yet, its progress read from the stream. */
+export interface LiveCatalogRun {
+  readonly dir: string;
+  readonly run: Pick<MutationRun, 'expected' | 'mutants' | 'finishedCount' | 'score'>;
+  readonly startedAt: number;
+}
+
 const VERDICTS: Readonly<Record<RunColour, string>> = { passed: 'Passed', failed: 'Failed', cancelled: 'Cancelled' };
 
 /**
  * The kept mutation runs of [runs] (spec S9, criterion 15): every process's, oldest first within a process, with what
- * «Select Mutation Run…» shows of each.
+ * «Select Mutation Run…» shows of each; then the [live] runs of those Testo runs, running, as of [now].
  */
-export function mutationCatalog(runs: readonly ListedRun[], archive: Pick<MutationArchive, 'runs'>): CatalogEntry[] {
-  return runs.flatMap((testoRun) =>
+export function mutationCatalog(
+  runs: readonly ListedRun[],
+  archive: Pick<MutationArchive, 'runs'>,
+  live: readonly LiveCatalogRun[] = [],
+  now: number = Date.now(),
+): CatalogEntry[] {
+  const liveDirs = new Set(live.map((each) => path.resolve(each.dir)));
+  const kept = runs.flatMap((testoRun) =>
     processRoots(testoRun.path).flatMap((root) => {
       const processIndex = Number(path.basename(path.dirname(root)).slice(1));
       return archive.runs(root).flatMap((dir): CatalogEntry[] => {
+        if (liveDirs.has(path.resolve(dir))) {
+          return [];
+        }
         const summary = readSummary(dir);
         if (summary === undefined) {
           return [];
@@ -42,6 +60,25 @@ export function mutationCatalog(runs: readonly ListedRun[], archive: Pick<Mutati
       });
     }),
   );
+  return [...kept, ...live.flatMap((each) => liveEntry(each, runs, now))];
+}
+
+function liveEntry(live: LiveCatalogRun, runs: readonly ListedRun[], now: number): CatalogEntry[] {
+  const testoRun = runs.find((each) => isUnder(live.dir, each.path));
+  if (testoRun === undefined) {
+    return [];
+  }
+  const processFolder = path.relative(testoRun.path, live.dir).split(path.sep)[0] ?? '';
+  const picker: PickerRun = {
+    testoRun: testoRun.manifest.label,
+    verdict: VERDICTS[runColour(testoRun.manifest)],
+    running: true,
+    finished: live.run.finishedCount(),
+    mutants: Math.max(live.run.expected, live.run.mutants.length),
+    escaped: live.run.score().escaped,
+    elapsedMs: now - live.startedAt,
+  };
+  return [{ dir: live.dir, testoRunId: testoRun.id, processIndex: Number(processFolder.slice(1)), startedAt: live.startedAt, picker }];
 }
 
 /** The entries of [entries] that mutate the Testo run [testoRunId] (criterion 2, «Mutation Runs…» of a run). */
