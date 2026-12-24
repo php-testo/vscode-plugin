@@ -109,5 +109,13 @@ describe('Testo coverage', () => {
       [[12, true]],
       'the return line of sum',
     );
+    // coverage-xml names the covering test: the per-test filter narrows math.php to the test that calls sum (16, 17).
+    const method = child(test.children, 'sumsTwoNumbers');
+    assert.deepEqual(math.includesTests?.map((item) => item.id), [method.id]);
+    const fromTest = await api.coverageProfile.loadDetailedCoverageForTest?.(recorded.run, math, method, new vscode.CancellationTokenSource().token);
+    assert.deepEqual(
+      fromTest?.map((detail) => [detail instanceof vscode.StatementCoverage ? (detail.location as vscode.Position).line : -1, detail.executed]),
+      [[12, true]],
+    );
   });
 });

@@ -194,6 +194,16 @@ describe('parseCoverageXml (criterion 10)', () => {
     expect(file?.tests?.get(2)).toEqual(['T::t']);
   });
 
+  // Testo 0.10 on the fixture workspace with MathTest.php, started from D:/…, no src in testo.php; the run path is C:/work/app.
+  it('reads a real Testo report: the source file, its executed lines and the covering test', async () => {
+    const files = await parseCoverageXml(path.join(__dirname, '..', 'fixtures', 'coverage', 'testo', 'coverage-xml', 'index.xml'), 'c:/work/app', disk());
+    expect(files.map((file) => [file.path, [...file.lines.keys()], file.totals])).toEqual([
+      ['c:/work/app/src/math.php', [13], 1],
+      ['c:/work/app/tests/MathTest.php', [17, 18], 2],
+    ]);
+    expect(files[0]?.tests?.get(13)).toEqual(['Fixture\\Tests\\MathTest::sumsTwoNumbers']);
+  });
+
   it('throws on a broken index', async () => {
     const files: CoverageFiles = { modifiedAt: () => Promise.resolve(1), read: () => Promise.resolve('<phpunit><project') };
     await expect(parseCoverageXml('/r/index.xml', '/w', files)).rejects.toThrow();

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns="https://schema.phpunit.de/coverage/1.0">
+  <project source="C:/work/app" timestamp="1798093355">
+    <directory name="C:/work/app">
+      <totals>
+        <lines total="7811" executed="112" percent="1.43"/>
+      </totals>
+      <file name="math.php" href="src/math.php.xml">
+        <totals>
+          <lines total="1" executed="1" percent="100.00"/>
+        </totals>
+      </file>
+      <file name="MathTest.php" href="tests/MathTest.php.xml">
+        <totals>
+          <lines total="2" executed="2" percent="100.00"/>
+        </totals>
+      </file>
+    </directory>
+  </project>
+</phpunit>
