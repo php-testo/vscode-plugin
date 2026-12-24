@@ -104,7 +104,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
-    runner.coverageStore.onDidAddPerTest(({ run, files }) => void coveringTests.record(run, files)),
+    runner.coverageStore.onDidAddPerTest(({ run, startedAt, files }) => {
+      coveringTests.record(run, startedAt, files);
+    }),
   );
   const discovered = tree.discoverAll();
   return {

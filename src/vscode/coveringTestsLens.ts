@@ -20,13 +20,12 @@ export class CoveringTestsLens implements vscode.CodeLensProvider {
 
   constructor(private readonly parser: Parser) {}
 
-  /** [run] added coverage with per-test data for [files]; the data goes when VS Code disposes the run. */
-  async record(run: vscode.TestRun, files: readonly ReportedTests[]): Promise<void> {
-    const stamped = await Promise.all(files.map(async (file) => ({ ...file, stamp: await modifiedAt(file.path) })));
-    this.byFile.record(
-      run,
-      stamped.flatMap((file) => (file.stamp === undefined ? [] : [{ ...file, stamp: file.stamp }])),
-    );
+  /**
+   * [run], started at [startedAt], added coverage with per-test data for [files]; the data goes when VS Code disposes
+   * the run. Synchronous, so runs are recorded in the order they end.
+   */
+  record(run: vscode.TestRun, startedAt: number, files: readonly ReportedTests[]): void {
+    this.byFile.record(run, startedAt, files);
     run.onDidDispose(() => {
       this.byFile.forget(run);
       this.changed.fire();
