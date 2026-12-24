@@ -106,6 +106,37 @@ describe('RunFolders (S5 criterion 5, S7 criteria 2, 3, 7)', { timeout: 30_000 }
     expect(readRecord(run.id)).toMatchObject({ reports: [report], cancelled: false });
   });
 
+  it('ends a run whose storage folder went away, saying why, instead of throwing', () => {
+    const run = folders.start(start());
+    rmSync(storage, { recursive: true, force: true });
+
+    let failure: string | undefined;
+    expect(() => {
+      failure = folders.end(run.id, { ...ENDING, reports: [] }, 10);
+    }).not.toThrow();
+    expect(failure).toMatch(/^Cannot clean up the Testo runs in .*runs: /);
+  });
+
+  it('goes on deleting the other folders when one cannot be deleted, and says why', () => {
+    const busy: string[] = [];
+    folders = new RunFolders(storage, () => clock, (folder) => {
+      busy.push(path.basename(folder));
+      if (busy.length === 1) {
+        throw new Error('EBUSY: resource busy or locked');
+      }
+      rmSync(folder, { recursive: true, force: true });
+    });
+    const [first, second] = [finishedRun(), finishedRun()];
+    clock += 1000;
+    const run = folders.start(start());
+
+    const failure = folders.end(run.id, { ...ENDING, reports: [] }, 1);
+
+    expect([...busy].sort()).toEqual([first, second].sort());
+    expect(failure).toMatch(/^Cannot delete the Testo run folder .*: EBUSY: resource busy or locked$/);
+    expect(runIds()).toEqual([busy[0], run.id].sort());
+  });
+
   it('returns nothing when run.json was written', () => {
     const run = folders.start(start());
 

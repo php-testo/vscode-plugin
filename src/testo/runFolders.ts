@@ -31,7 +31,7 @@ const RECORD = 'run.json';
 
 /**
  * The run folders under [storage]: one per run and its `run.json` (S5 criterion 5, S7 criteria 2, 3), and the cleanup
- * at the end of each run (S7 criterion 7). [now] is the clock.
+ * at the end of each run (S7 criterion 7). [now] is the clock; [remove] deletes a run folder.
  */
 export class RunFolders {
   private readonly inProgress = new Set<string>();
@@ -40,6 +40,9 @@ export class RunFolders {
   constructor(
     private readonly storage: string,
     private readonly now: () => number = Date.now,
+    private readonly remove: (folder: string) => void = (folder) => {
+      rmSync(folder, { recursive: true, force: true });
+    },
   ) {}
 
   /** Creates the folder and `run.json` of a new run. */
@@ -69,12 +72,12 @@ export class RunFolders {
       try {
         writeAtomically(file, endedManifest(read.manifest, { ...ending, reports: copied.reports, endedAt: this.now() }));
       } catch (error) {
-        const why = `Cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`;
+        const why = `Cannot write ${file}: ${reason(error)}`;
         failure = failure === undefined ? why : `${failure}\n${why}`;
       }
     }
-    this.prune(keep);
-    return failure;
+    const failures = [failure, ...this.prune(keep)].filter((each) => each !== undefined);
+    return failures.length === 0 ? undefined : failures.join('\n');
   }
 
   private folderOf(id: string): string {
@@ -92,14 +95,27 @@ export class RunFolders {
     return id;
   }
 
-  private prune(keep: number): void {
-    const runs = readdirSync(path.join(this.storage, 'runs')).flatMap((id) => {
+  /** Deletes the runs no longer kept; returns why a folder could not be listed or deleted, going on with the others. */
+  private prune(keep: number): string[] {
+    const folder = path.join(this.storage, 'runs');
+    let ids: string[];
+    try {
+      ids = readdirSync(folder);
+    } catch (error) {
+      return [`Cannot clean up the Testo runs in ${folder}: ${reason(error)}`];
+    }
+    const runs = ids.flatMap((id) => {
       const run = archivedRun(id, readManifestFile(path.join(this.folderOf(id), RECORD)));
       return run === undefined ? [] : [run];
     });
-    for (const id of runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress })) {
-      rmSync(this.folderOf(id), { recursive: true, force: true });
-    }
+    return runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress }).flatMap((id) => {
+      try {
+        this.remove(this.folderOf(id));
+        return [];
+      } catch (error) {
+        return [`Cannot delete the Testo run folder ${this.folderOf(id)}: ${reason(error)}`];
+      }
+    });
   }
 }
 
@@ -135,6 +151,10 @@ function writeAtomically(file: string, value: unknown): void {
     rmSync(temporary, { force: true });
     throw error;
   }
+}
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function readManifestFile(file: string): ReturnType<typeof readManifest> {
