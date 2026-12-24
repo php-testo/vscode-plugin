@@ -1,5 +1,7 @@
 import type { FlagReport } from './arguments';
+import { parseClover } from './clover';
 import { parseCobertura } from './cobertura';
+import { parseCoverageXml } from './coverageXml';
 import { mergeReports, type MergedFile } from './merge';
 import type { ReportFile } from './model';
 import { inScope } from './paths';
@@ -41,9 +43,11 @@ export interface CollectedCoverage {
   readonly warnings: readonly string[];
 }
 
-/** The readers of the formats this slice shows; a format without one still counts as written (criterion 21). */
-const READERS: Partial<Record<CoverageFormat, (xml: string, cwd: string) => ReportFile[]>> = {
-  cobertura: parseCobertura,
+/** The reader of each format: the report at a path, read with the process's working directory (criteria 8–10). */
+const READERS: Readonly<Record<CoverageFormat, (report: string, cwd: string, files: CoverageFiles) => Promise<ReportFile[]>>> = {
+  cobertura: async (report, cwd, files) => parseCobertura(await files.read(report), cwd),
+  clover: async (report, cwd, files) => parseClover(await files.read(report), cwd),
+  'coverage-xml': parseCoverageXml,
 };
 
 /**
@@ -67,13 +71,9 @@ export async function collectCoverage(run: EndingCoverageRun, files: CoverageFil
         continue;
       }
       foldersWithReport.add(process.folder);
-      const reader = READERS[report.format];
-      if (reader === undefined) {
-        continue;
-      }
       let reportFiles: ReportFile[];
       try {
-        reportFiles = reader(await files.read(report.path), process.cwd);
+        reportFiles = await READERS[report.format](report.path, process.cwd, files);
       } catch (error) {
         output.push(`Cannot read the coverage report ${report.path}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
