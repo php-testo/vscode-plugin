@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { htmlNeedsNewerTesto, reportArguments } from '../testo/commandLine';
 import { installedTestoVersion } from '../testo/installedVersion';
+import { LatestRun } from '../testo/latestRun';
 import {
   AnnouncedReports,
   nameNumber,
@@ -48,7 +49,7 @@ export class ReportService implements vscode.Disposable {
   private latest: readonly WrittenReport[] = [];
   private loads = 0;
   /** The latest started run: the one the panel shows. */
-  private current: ReportRun | undefined;
+  private readonly current = new LatestRun<ReportRun>();
 
   /** [buttons] hears the report buttons of the latest run each time they change (criteria 15–17). */
   constructor(
@@ -61,24 +62,25 @@ export class ReportService implements vscode.Disposable {
 
   /** Starts the reports of a run over the workspace [folders] (criterion 5); undefined when its folder cannot be made. */
   startRun(profile: ProfileKind, folders: readonly string[]): ReportRun | undefined {
-    let folder: RunFolder;
     try {
-      folder = this.folders.start({ profile, folders });
+      return this.current.start(() => this.newRun(this.folders.start({ profile, folders })));
     } catch (error) {
       this.log.error(`Cannot create the Testo run folder, so this run writes no report: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
-    const run = new ReportRun(
+  }
+
+  private newRun(folder: RunFolder): ReportRun {
+    const run: ReportRun = new ReportRun(
       folder,
       new RunReports(readReportSettings(undefined)),
       (id, written) => this.ended(id, written),
       (buttons) => {
-        if (this.current === run) {
+        if (this.current.is(run)) {
           this.buttons(buttons);
         }
       },
     );
-    this.current = run;
     return run;
   }
 
@@ -88,7 +90,7 @@ export class ReportService implements vscode.Disposable {
   }
 
   private async perform(path: string, action: 'press' | ReportMenuAction): Promise<void> {
-    const effect = this.current?.act(path, action, readReportSettings(undefined).openIn);
+    const effect = this.current.get()?.act(path, action, readReportSettings(undefined).openIn);
     switch (effect?.kind) {
       case 'open':
         await this.open(effect.report, effect.how);
