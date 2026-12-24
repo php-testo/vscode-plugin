@@ -162,6 +162,57 @@ describe('startInfection (spec S9, criterion 6)', () => {
     expect(test.released).toBe(1);
   });
 
+  // Spec S10, criteria 13, 21: under a prefix with its stop, Infection runs, and a stop kills it in the container first.
+  it('runs under a command prefix with a container stop, which kills in the container before the local client', async () => {
+    const child = new FakeChild();
+    const order: string[] = [];
+    const test = harness(child, {
+      command: {
+        file: 'docker',
+        args: ['exec', 'app', 'php', 'vendor/bin/infection'],
+        echo: 'docker exec app php vendor/bin/infection',
+        container: { prefix: ['docker', 'exec', 'app'], mappings: [], echo: 'php vendor/bin/infection', cwd: '/app' },
+      },
+      stopInContainer: () => {
+        order.push('container');
+        return Promise.resolve('77');
+      },
+      killTree: (pid) => {
+        order.push(`client ${String(pid)}`);
+        child.close(137);
+        return Promise.resolve(undefined);
+      },
+    });
+    const infection = startInfection(test.spec);
+    expect(test.recorded).toEqual(['$ docker exec app php vendor/bin/infection']);
+
+    expect(await infection.stop()).toEqual({ kind: 'stopped', exitCode: 137 });
+    expect(order).toEqual(['container', 'client 4242']);
+    expect(existsSync(test.coverage)).toBe(false);
+    expect(test.released).toBe(1);
+  });
+
+  it('kills no local process id once the client closed during the container stop', async () => {
+    const child = new FakeChild();
+    const test = harness(child, {
+      command: {
+        file: 'docker',
+        args: ['exec', 'app', 'php', 'vendor/bin/infection'],
+        echo: 'docker exec app php vendor/bin/infection',
+        container: { prefix: ['docker', 'exec', 'app'], mappings: [], echo: 'php vendor/bin/infection', cwd: '/app' },
+      },
+      stopInContainer: async (closed) => {
+        child.close(143);
+        await closed;
+        return '77';
+      },
+    });
+    const infection = startInfection(test.spec);
+
+    expect(await infection.stop()).toEqual({ kind: 'stopped', exitCode: 143 });
+    expect(test.kills).toEqual([]);
+  });
+
   it("tells a start that fails with the child's error event", async () => {
     const child = new FakeChild(undefined);
     const test = harness(child);

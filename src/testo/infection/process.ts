@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import type { ProcessCommand } from '../containerCommand';
+import type { StopInContainer } from './container';
 import type { MutationStream } from './stream';
 
 /** How an Infection process ended, or what a stop of it found. */
@@ -30,7 +31,7 @@ export type SpawnTool = (
 export type KillTree = (pid: number) => Promise<string | undefined>;
 
 export interface InfectionProcessSpec {
-  /** `<testo.php> <infection> <arguments>` (criterion 6); one under a command prefix is refused ({@link PREFIX_REFUSED}). */
+  /** `<testo.php> <infection> <arguments>` (criterion 6); one under a command prefix needs [stopInContainer] ({@link PREFIX_REFUSED}). */
   readonly command: ProcessCommand;
   readonly cwd: string;
   /** The child's whole environment; absent: the extension's own is inherited. */
@@ -41,6 +42,8 @@ export interface InfectionProcessSpec {
   readonly coverage: string;
   /** Runs once the process is known to be gone and the copy is deleted: the run's inputs may be released. */
   readonly onReleased?: () => void;
+  /** Under a command prefix: kills Infection in the container before a stop ends the local client (spec S10, criterion 13). */
+  readonly stopInContainer?: StopInContainer;
   readonly spawn?: SpawnTool;
   readonly killTree?: KillTree;
   /** Deletes the coverage copy; `rmSync` unless a test gives another. */
@@ -63,8 +66,8 @@ export interface InfectionProcess {
 const STOP_TIMEOUT_MS = 10_000;
 
 /**
- * Why a command under `testo.commandPrefix` is not run: a stop would kill only the local client, while Infection in
- * the container kept running and reading the copy deleted under it. S9.3 brings the pid-file stop of S10.
+ * Why a command under `testo.commandPrefix` without a container stop is not run: a stop would kill only the local
+ * client, while Infection in the container kept running and reading the copy deleted under it.
  */
 export const PREFIX_REFUSED = 'Mutation testing does not run under testo.commandPrefix yet';
 
@@ -109,7 +112,7 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     }
   };
 
-  if ((spec.command.container?.prefix.length ?? 0) > 0) {
+  if ((spec.command.container?.prefix.length ?? 0) > 0 && spec.stopInContainer === undefined) {
     release();
     settle({ kind: 'notStarted', reason: PREFIX_REFUSED });
     return { ended, stop: () => ended, holdsProcess: false };
@@ -131,6 +134,8 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
   let stopping = false;
   let unconfirmed = false;
   let closedCode: { readonly code: number | null } | undefined;
+  // Read after an await, where the compiler still holds the value it narrowed before it.
+  const closedNow = (): { readonly code: number | null } | undefined => closedCode;
   let startError: string | undefined;
   for (const [from, readable] of [
     ['stdout', child.stdout],
@@ -169,6 +174,14 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
       return unconfirmed ? { kind: 'stopped', exitCode: closedCode.code } : ended;
     }
     stopping = true;
+    if (spec.stopInContainer !== undefined) {
+      await spec.stopInContainer(closed.then(() => undefined));
+      // Closed while the container was told to stop: the local id may belong to another process now.
+      const closedMeanwhile = closedNow();
+      if (closedMeanwhile !== undefined) {
+        return { kind: 'stopped', exitCode: closedMeanwhile.code };
+      }
+    }
     const pid = child.pid;
     let reason: string | undefined;
     try {

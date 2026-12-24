@@ -6,7 +6,9 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MutationArchive, newRunDir, readSummary, STREAM_FILE } from '../../../src/testo/infection/archive';
 import { mutationRunFate, startMutationRun, type MutationLaunchSpec } from '../../../src/testo/infection/launch';
+import { infectionContainer } from '../../../src/testo/infection/container';
 import type { ToolChild } from '../../../src/testo/infection/process';
+import { PathMapper } from '../../../src/testo/pathMapping';
 
 // Spec S9 criteria 6, 9, 12 and 26 end to end over a fake Infection process, with the fate rules of testo-plugin
 // `TestoMutationModel.kt:372-385`.
@@ -120,6 +122,60 @@ describe('startMutationRun (spec S9, criteria 6, 26)', () => {
     expect(readSummary(dir)).toMatchObject({ exitCode: 0, mutants: 19, escaped: 1 });
     expect(test.spec.archive.load(dir)?.run.score().coveredMsi).toBe(94);
     expect(test.spec.archive.busy(test.runFolder)).toBe(false);
+  });
+
+  // Spec S10, criterion 21: a run folder the container does not reach is staged under the project, and comes back.
+  it('stages Infection under .testo-staging when the container cannot reach the run folder, then keeps its outputs', async () => {
+    const child = new FakeChild();
+    const test = setup(child);
+    const project = mkdtempSync(path.join(os.tmpdir(), 'testo-project-')).replaceAll('\\', '/');
+    temporary.push(project);
+    const stops: string[] = [];
+    const container = infectionContainer({
+      prefix: ['docker', 'exec', 'app'],
+      php: 'php',
+      phpOptions: [],
+      executable: `${project}/vendor/bin/infection`,
+      mapper: new PathMapper([{ host: project, container: '/app' }], true),
+      cwd: project,
+      runId: 'r1',
+      processIndex: 1,
+    });
+    const launch = startMutationRun({
+      ...test.spec,
+      command: (args) => container.command(args),
+      toInterpreter: (hostPath) => container.toInterpreter(hostPath),
+      toHost: (interpreterPath) => container.toHost(interpreterPath),
+      ...(container.staging === undefined ? {} : { staging: container.staging }),
+      stop: () => {
+        stops.push('container');
+        return Promise.resolve(undefined);
+      },
+    });
+    if (launch.kind !== 'started') {
+      throw new Error(launch.message);
+    }
+    const args = test.spawned[0]?.args ?? [];
+    expect(test.spawned[0]?.file).toBe('docker');
+    expect(argument(args, '--coverage')).toBe('/app/.testo-staging/r1/p1/infection/5000/coverage');
+    expect(argument(args, '--logger-text')).toBe('/app/.testo-staging/r1/p1/infection/5000/mutations.log');
+    expect(argument(args, '--logger-html')).toBe('/app/.testo-staging/r1/p1/infection/5000/report.html');
+    const staged = path.join(project, '.testo-staging', 'r1', 'p1', 'infection', '5000');
+    expect(readFileSync(path.join(staged, 'coverage', 'junit.xml'), 'utf8')).toBe('<testsuites/>');
+    expect(existsSync(path.join(launch.dir, 'coverage'))).toBe(false);
+
+    child.stdout.write(STREAM);
+    writeFileSync(path.join(staged, 'mutations.log'), TEXT);
+    writeFileSync(path.join(staged, 'report.html'), '<html/>');
+    child.close(0);
+    const result = await launch.finished;
+
+    expect(result.fate).toBe('keep');
+    expect(result.run.mutants.every((mutant) => mutant.original !== undefined)).toBe(true);
+    expect(readFileSync(path.join(launch.dir, 'report.html'), 'utf8')).toBe('<html/>');
+    expect(readFileSync(path.join(launch.dir, 'mutations.log'), 'utf8')).toBe(TEXT);
+    expect(existsSync(staged)).toBe(false);
+    expect(stops).toEqual([]);
   });
 
   it('keeps the Testo run busy while Infection runs', async () => {

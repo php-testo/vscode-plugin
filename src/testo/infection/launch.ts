@@ -11,6 +11,7 @@ import {
   type MutationRunInfo,
 } from './archive';
 import { infectionArguments } from './arguments';
+import type { MutationStaging, StopInContainer } from './container';
 import { assembleCoverage, coveredSourceFiles, type ProcessReports } from './coverageCopy';
 import { applyTextLog, endedBeforeFirstMutant, MutationRun } from './model';
 import { startInfection, type KillTree, type SpawnTool, type ToolOutcome } from './process';
@@ -43,6 +44,10 @@ export interface MutationLaunchSpec {
   readonly toInterpreter?: (hostPath: string) => string;
   /** A mutated file's host path from the interpreter's path; the path itself unless a container maps it. */
   readonly toHost?: (interpreterPath: string) => string | undefined;
+  /** Under a command prefix: where Infection writes when the container cannot reach the run folder (spec S10, criterion 21). */
+  readonly staging?: MutationStaging;
+  /** Under a command prefix: kills Infection in the container on a stop (spec S10, criterion 13). */
+  readonly stop?: StopInContainer;
   /** Called while the stream changes the run, for progress. */
   readonly onChange?: () => void;
   readonly now?: () => number;
@@ -151,7 +156,8 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     },
     ...(spec.onChange === undefined ? {} : { onChange: spec.onChange }),
   });
-  const coverage = path.join(dir, COVERAGE_COPY);
+  const output = spec.staging?.outputDir(dir, startedAt) ?? dir;
+  const coverage = path.join(output, COVERAGE_COPY);
   let info: MutationRunInfo = {
     title: spec.title,
     startedAt,
@@ -165,6 +171,10 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
   let ended = false;
 
   const onReleased = (): void => {
+    // The process is gone: staged outputs come back before the text log is read, for kept and unconfirmed runs alike.
+    for (const problem of spec.staging?.collect(dir, output) ?? []) {
+      run.appendLog(problem);
+    }
     release();
     if (!ended || info.unconfirmedReason === undefined) {
       return;
@@ -185,8 +195,8 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     const args = infectionArguments({
       coverage: toInterpreter(coverage),
       sourceFiles: coveredSourceFiles(spec.reports.coverageXml),
-      htmlReport: toInterpreter(path.join(dir, HTML_REPORT)),
-      textLog: toInterpreter(path.join(dir, TEXT_LOG)),
+      htmlReport: toInterpreter(path.join(output, HTML_REPORT)),
+      textLog: toInterpreter(path.join(output, TEXT_LOG)),
       ...(spec.settings === undefined ? {} : { settings: spec.settings }),
       ...(spec.filter === undefined ? {} : { filter: spec.filter }),
     });
@@ -197,6 +207,7 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       stream,
       coverage,
       onReleased,
+      ...(spec.stop === undefined ? {} : { stopInContainer: spec.stop }),
       warn: (message) => {
         run.appendLog(message);
       },

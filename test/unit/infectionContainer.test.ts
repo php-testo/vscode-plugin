@@ -107,7 +107,7 @@ describe('infectionContainer', () => {
       expect(fs.existsSync(outputDir)).toBe(false);
     });
 
-    it('names an output Infection did not write and still deletes the staged folder', () => {
+    it('copies back only the outputs Infection wrote, and still deletes the staged folder', () => {
       const project = temp();
       const staging = infectionContainer({ ...base, cwd: project, mapper: new PathMapper([{ host: project, container: '/app' }], true) }).staging;
       const runDir = `${temp()}/infection/5`;
@@ -115,7 +115,8 @@ describe('infectionContainer', () => {
       const outputDir = staging?.outputDir(runDir, 5) ?? '';
       fs.writeFileSync(`${outputDir}/mutations.log`, '');
 
-      expect(staging?.collect(runDir, outputDir)).toEqual([`Infection wrote no ${outputDir}/report.html`]);
+      expect(staging?.collect(runDir, outputDir)).toEqual([]);
+      expect(fs.existsSync(`${runDir}/report.html`)).toBe(false);
       expect(fs.existsSync(`${runDir}/mutations.log`)).toBe(true);
       expect(fs.existsSync(outputDir)).toBe(false);
     });
