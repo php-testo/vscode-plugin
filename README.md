@@ -13,6 +13,9 @@
 [![Documentation](https://img.shields.io/badge/Documentation-blue?style=for-the-badge&logo=gitbook&logoColor=white)](https://php-testo.github.io)
 [![Support on Boosty](https://img.shields.io/static/v1?style=for-the-badge&label=&message=Sponsorship&logo=Boosty&logoColor=white&color=%23F15F2C)](https://boosty.to/roxblnfk)
 
+[![VS Marketplace](https://vsmarketplacebadges.dev/version-short/Testo.testo-vscode.svg?label=VS%20Marketplace&style=flat-square)](https://marketplace.visualstudio.com/items?itemName=Testo.testo-vscode)
+[![Open VSX](https://img.shields.io/open-vsx/v/Testo/testo-vscode?label=Open%20VSX&style=flat-square)](https://open-vsx.org/extension/Testo/testo-vscode)
+[![GitHub release](https://img.shields.io/github/v/release/php-testo/vscode-plugin?label=GitHub&style=flat-square)](https://github.com/php-testo/vscode-plugin/releases/latest)
 [![CI](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml?query=branch%3Amain)
 [![License](https://img.shields.io/github/license/php-testo/vscode-plugin.svg?style=flat-square)](LICENSE)
 
