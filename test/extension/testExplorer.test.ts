@@ -106,12 +106,20 @@ describe('Testo in the Test Explorer', () => {
         views: Record<string, { id: string; when?: string }[]>;
         viewsWelcome: { view: string; when?: string }[];
         menus: Record<string, { command: string; when?: string }[]>;
+        debuggers: { type: string; when?: string }[];
       };
     };
-    assert.deepEqual(json.activationEvents, ['workspaceContains:**/testo.php', 'workspaceContains:**/composer.json', 'onLanguage:php']);
+    assert.deepEqual(json.activationEvents, [
+      'workspaceContains:**/testo.php',
+      'workspaceContains:**/composer.json',
+      'onLanguage:php',
+      'onDebugResolve:testo',
+      'onDebugDynamicConfigurations:testo',
+    ]);
     const gated = [
       ...Object.values(json.contributes.views).flat().map((view) => [view.id, view.when]),
       ...json.contributes.viewsWelcome.map((welcome) => [welcome.view, welcome.when]),
+      ...json.contributes.debuggers.map((debuggerType) => [`debugger ${debuggerType.type}`, debuggerType.when]),
       ...Object.entries(json.contributes.menus).flatMap(([menu, entries]) =>
         entries.filter((entry) => entry.when !== 'false').map((entry) => [`${menu} ${entry.command}`, entry.when]),
       ),
