@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { toLogLevel, type LogLevel } from '../panel/model/logLevel';
-import { readCommandPrefix } from '../testo/containerCommand';
+import { readCommandPrefix, type CommandPrefixSetting } from '../testo/containerCommand';
 import { debugPort } from '../testo/debugLaunch';
 import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo/pathMapping';
 
@@ -17,19 +17,24 @@ export interface TestoSettings {
   readonly exclude: string;
   /** `testo.commandPrefix`; empty when not set (spec S10). */
   readonly commandPrefix: readonly string[];
+  /** `testo.commandPrefix` as checked, with the raw value its warning is keyed on. */
+  readonly commandPrefixSetting: CommandPrefixSetting & { readonly raw: unknown };
   /** `testo.pathMappings`, checked, with the raw value the warnings are keyed on. */
   readonly pathMappings: PathMappingSettings & { readonly raw: unknown };
 }
 
 export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
   const configuration = vscode.workspace.getConfiguration('testo', scope);
+  const rawPrefix = configuration.get<unknown>('commandPrefix');
+  const commandPrefixSetting = { ...readCommandPrefix(rawPrefix), raw: rawPrefix };
   const settings: TestoSettings = {
     php: nonEmptyString(configuration.get<unknown>('php')) ?? 'php',
     executable: nonEmptyString(configuration.get<unknown>('executable')) ?? 'vendor/bin/testo',
     runnerOptions: stringArray(configuration.get<unknown>('runnerOptions')) ?? ['-q', '-n', '--teamcity'],
     include: nonEmptyString(configuration.get<unknown>('include')) ?? '**/*.php',
     exclude: nonEmptyString(configuration.get<unknown>('exclude')) ?? '{**/vendor/**,**/node_modules/**,**/.git/**}',
-    commandPrefix: readCommandPrefix(configuration.get<unknown>('commandPrefix')),
+    commandPrefix: commandPrefixSetting.prefix,
+    commandPrefixSetting,
     pathMappings: mappingsOf(configuration.get<unknown>('pathMappings'), scope),
   };
   const config = nonEmptyString(configuration.get<unknown>('config'));

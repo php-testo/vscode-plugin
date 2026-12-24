@@ -77,12 +77,29 @@ export function withContainerCwd(elements: readonly string[], containerCwd: stri
   return elements.map((element) => element.split(CONTAINER_CWD).join(containerCwd));
 }
 
+/** `testo.commandPrefix` checked: the prefix to use, and why the value was ignored when it was. */
+export interface CommandPrefixSetting {
+  /** Empty when not set or ignored. */
+  readonly prefix: string[];
+  /** The warning to show once per settings change, like criterion 2's. */
+  readonly problem?: string;
+}
+
 /** `testo.commandPrefix` checked: a string array whose first element names a program, else none. */
-export function readCommandPrefix(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((element): element is string => typeof element === 'string')) {
-    return [];
+export function readCommandPrefix(value: unknown): CommandPrefixSetting {
+  if (value === undefined || value === null) {
+    return { prefix: [] };
   }
-  return value.length === 0 || value[0]?.trim() === '' ? [] : [...value];
+  if (!Array.isArray(value) || !value.every((element): element is string => typeof element === 'string')) {
+    return { prefix: [], problem: 'testo.commandPrefix is ignored: it must be an array of strings, such as ["docker", "compose", "exec", "app"].' };
+  }
+  if (value.length === 0) {
+    return { prefix: [] };
+  }
+  if (value[0]?.trim() === '') {
+    return { prefix: [], problem: 'testo.commandPrefix is ignored: its first element must name a program.' };
+  }
+  return { prefix: [...value] };
 }
 
 /** The warning of criterion 7: mappings are set but the prefix never says where in the container to run. */

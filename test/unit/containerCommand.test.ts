@@ -111,14 +111,23 @@ describe('processCommand', () => {
 
 describe('readCommandPrefix', () => {
   it('takes a string array and nothing else', () => {
-    expect(readCommandPrefix(COMPOSE)).toEqual(COMPOSE);
-    expect(readCommandPrefix(undefined)).toEqual([]);
-    expect(readCommandPrefix('docker compose exec app')).toEqual([]);
-    expect(readCommandPrefix(['docker', 3, 'exec'])).toEqual([]);
+    expect(readCommandPrefix(COMPOSE)).toEqual({ prefix: COMPOSE });
+    expect(readCommandPrefix(undefined)).toEqual({ prefix: [] });
+    expect(readCommandPrefix([])).toEqual({ prefix: [] });
   });
 
-  it('reads a prefix whose first element is blank as none', () => {
-    expect(readCommandPrefix(['  ', 'exec'])).toEqual([]);
+  it('ignores a value that is not a string array, with a warning', () => {
+    const problem = 'testo.commandPrefix is ignored: it must be an array of strings, such as ["docker", "compose", "exec", "app"].';
+    expect(readCommandPrefix('docker compose exec app')).toEqual({ prefix: [], problem });
+    expect(readCommandPrefix(['docker', 3, 'exec'])).toEqual({ prefix: [], problem });
+    expect(readCommandPrefix({ docker: true })).toEqual({ prefix: [], problem });
+  });
+
+  it('ignores a prefix whose first element is blank, with a warning', () => {
+    expect(readCommandPrefix(['  ', 'exec'])).toEqual({
+      prefix: [],
+      problem: 'testo.commandPrefix is ignored: its first element must name a program.',
+    });
   });
 });
 
