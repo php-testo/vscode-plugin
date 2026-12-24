@@ -6,6 +6,7 @@ import { MutationArchive, readSummary, RERUNS_DIR, STREAM_FILE } from '../../../
 import { startMutationRun, type MutationLaunchSpec, type MutationRunResult } from '../../../src/testo/infection/launch';
 import type { Mutant } from '../../../src/testo/infection/model';
 import { rerunMutants, type RerunSpec } from '../../../src/testo/infection/rerunLaunch';
+import { DEFAULT_INFECTION_SETTINGS } from '../../../src/testo/infection/settings';
 import { argument, FakeChild } from './fakeInfection';
 
 // Spec S9 criterion 18 over a fake Infection process: a kept run of the PhpStorm plugin's retry fixture, rerun.
@@ -161,6 +162,37 @@ describe('rerunMutants (spec S9, criterion 18)', () => {
     const result = await rerun.finished;
     expect(test.spawned).toHaveLength(2);
     expect(result.missing).toBe(19);
+    expect(result.failure).toBeUndefined();
+  });
+
+  // #508 review of S9.4, point 11: under --git-diff-lines Infection replaces the path filter with the changed files, so
+  // every mutant is a process of its own (`KI:TestoMutationService.kt:536-539`).
+  it('reruns each mutant by its ID under the git-lines scope, even all mutants of a file', async () => {
+    const test = await keptRun();
+    const mutants = test.kept.run.mutants;
+    const first = new FakeChild();
+    const spec: RerunSpec = { ...test.spec(mutants, [first]), settings: { ...DEFAULT_INFECTION_SETTINGS, scope: 'git-lines' } };
+    const rerun = rerunMutants(spec);
+    await new Promise((resolve) => setImmediate(resolve));
+    const args = test.spawned[1] ?? [];
+    expect(argument(args, '--id')).toBe(mutants[0]?.hash);
+    expect(argument(args, '--filter')).toBe(SOURCE);
+    const stopped = rerun.stop();
+    first.close(null);
+    await stopped;
+    await rerun.finished;
+    expect(test.spawned).toHaveLength(2);
+  });
+
+  it('runs nothing when the Testo run is being deleted, and says so', async () => {
+    const test = await keptRun();
+    const escaped = mutantOf(test.kept, ESCAPED);
+    const spec = test.spec([escaped], []);
+    vi.spyOn(spec.archive, 'protectRunInputs').mockReturnValue({ refused: 'This Testo run is being deleted from the run history.' });
+    const result = await rerunMutants(spec).finished;
+    expect(test.spawned).toHaveLength(1);
+    expect(result).toMatchObject({ rerun: [], missing: 1, failure: 'This Testo run is being deleted from the run history.' });
+    expect(escaped).toMatchObject({ status: 'escaped', finished: true });
   });
 
   it('stops at the first failure: the rest are not run and keep their statuses, the failed rerun is discarded', async () => {

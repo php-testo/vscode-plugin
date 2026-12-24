@@ -125,6 +125,12 @@ The extension is a preview: settings and views may still change between versions
   panel or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
   runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists. Infection is looked
   for next to Testo, in `vendor/bin`, `tools/infection` or as a `.phar`.
+  On a mutant row, **Rerun Mutants** runs the chosen mutants again (a whole file in one process, except under the `git-lines` scope), **Tests** lists the
+  tests that killed or covered it, each opening its declaration, and **Run Covering Tests (N)** runs them with
+  coverage. **Apply Mutation** writes a mutant into its file and **Revert Mutation** takes it out again; **Ignore This
+  Statement** puts `// @infection-ignore-all` above its statement; **Copy Mutation ID** copies the chosen mutants'
+  IDs. In the view's title, **Rerun Escaped Mutants** reruns the escaped ones and **Rerun Mutation Testing** mutates
+  the run's process again with the settings of now.
 - **Run configurations.** **Testo: Edit Run Configurations**, or the gear of a Testo profile in the Test Explorer,
   opens a form over `testo.profiles` and each folder's defaults: Test runner, Command line, Filter, Reports, Coverage and Mutation,
   with the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
