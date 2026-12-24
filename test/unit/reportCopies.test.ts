@@ -66,6 +66,16 @@ describe('copyReports (S7 criterion 5)', () => {
     expect(readFileSync(path.join(runFolder, 'reports', 'html-2.html'), 'utf8')).toBe('lonely');
   });
 
+  it('copies a coverage-xml report (index.xml with its per-file XMLs) with its folder', () => {
+    const index = file('project/coverage-xml/index.xml', '<phpunit/>');
+    file('project/coverage-xml/src/Calculator.php.xml', '<file/>');
+
+    const { reports } = copyReports(runFolder, [report('coverage-xml', index)]);
+
+    expect(reports.map((each) => each.copy)).toEqual(['reports/coverage-xml/index.xml']);
+    expect(readFileSync(path.join(runFolder, 'reports', 'coverage-xml', 'src', 'Calculator.php.xml'), 'utf8')).toBe('<file/>');
+  });
+
   it('keeps a report it cannot copy without a copy and says why', () => {
     const missing = path.join(root, 'gone', 'junit.xml');
 

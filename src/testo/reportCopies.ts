@@ -11,7 +11,7 @@ export interface CopiedReports {
 /**
  * Copies each of [reports] that lies outside [runFolder] into `<runFolder>/reports/` and records the copy, relative to
  * the run folder (S7 criterion 5). A copy is named after the report's format, `-2`, `-3` … on a clash; a
- * directory-layout report (`index.html` beside `assets/`) is copied with its whole folder.
+ * report that is a whole folder (HTML with `assets/`, coverage-xml) is copied with that folder.
  */
 export function copyReports(runFolder: string, reports: readonly WrittenReport[]): CopiedReports {
   const taken = new Set<string>();
@@ -21,7 +21,7 @@ export function copyReports(runFolder: string, reports: readonly WrittenReport[]
       return report;
     }
     const base = freeName(fileNamePart(report.format), taken);
-    const directory = isDirectoryLayout(report.path);
+    const directory = isDirectoryLayout(report);
     const copy = directory ? `reports/${base}/${path.basename(report.path)}` : `reports/${base}${path.extname(report.path)}`;
     try {
       const source = directory ? path.dirname(report.path) : report.path;
@@ -43,12 +43,20 @@ function isInside(folder: string, file: string): boolean {
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
-/** The layout Testo writes for a destination that is no `.html` file: `index.html` with its `assets/` beside it (S5 assumption 1). */
-function isDirectoryLayout(file: string): boolean {
-  if (path.basename(file) !== 'index.html') {
+/**
+ * Whether [report] is the entry file of a report that is a whole folder: coverage-xml's `index.xml` with its per-file
+ * XMLs (S6 assumption 6), or the HTML layout Testo writes for a destination that is no `.html` file, `index.html` with
+ * its `assets/` beside it (S5 assumption 1).
+ */
+function isDirectoryLayout(report: WrittenReport): boolean {
+  const name = path.basename(report.path);
+  if (report.format === 'coverage-xml' && name === 'index.xml') {
+    return true;
+  }
+  if (name !== 'index.html') {
     return false;
   }
-  const assets = path.join(path.dirname(file), 'assets');
+  const assets = path.join(path.dirname(report.path), 'assets');
   return existsSync(assets) && statSync(assets).isDirectory();
 }
 
