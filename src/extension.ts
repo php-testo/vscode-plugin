@@ -11,6 +11,7 @@ import { registerCoverageProfile } from './vscode/coverage';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { EditorRun, startRequest } from './vscode/editorRun';
+import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
@@ -111,6 +112,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     }),
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
+    ...registerGroupNameDiagnostics(parser),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     history,
     ...history.register(),

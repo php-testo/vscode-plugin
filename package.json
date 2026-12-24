@@ -54,6 +54,14 @@
     "virtualWorkspaces": false
   },
   "contributes": {
+    "languages": [
+      {
+        "id": "php",
+        "filenames": [
+          "testo"
+        ]
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -333,6 +341,12 @@
           "default": "info",
           "scope": "application",
           "description": "The lowest PSR-3 level the Testo panel shows. Messages with no level, stdout and stderr always show."
+        },
+        "testo.diagnostics.groupNames": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Warn on `#[Group]` names the command line cannot select: blank, padded, starting with `!`, holding a comma, or none at all."
         },
         "testo.php": {
           "type": "string",
