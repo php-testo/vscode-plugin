@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { RunModel } from '../../src/panel/model/runModel';
 import { RunRecorder } from '../../src/testo/runArchive';
 import type { RunObserver } from '../../src/testo/runObserver';
-import { ReplayClock, replayLog } from '../../src/testo/runReplay';
+import { ReplayClock, replayLog, replayReports } from '../../src/testo/runReplay';
 
 const FIXTURE = readFileSync(path.join(__dirname, '..', 'fixtures', 'teamcity', 'fail.txt'), 'utf8').split(/\r?\n/).filter((line) => line !== '');
 const START = 1_700_000_000_000;
@@ -83,5 +83,24 @@ describe('replayLog (S7 criteria 13, 16)', () => {
     replayLog(liveRun(new RunModel(), { now: START }), START, new RunModel(clock.now), clock);
 
     expect(clock.now()).toBe(42);
+  });
+});
+
+describe('replayReports (S7 criterion 15)', () => {
+  it('gives a ready button per HTML report of run.json, the copy in the run folder first', () => {
+    const reports = replayReports(
+      [
+        { format: 'html', path: 'd:/out/a/index.html', name: 'HTML report', folder: 'd:/proj', copy: 'reports/html/index.html' },
+        { format: 'html', path: 'd:/proj/run/p0/html/index.html', name: 'HTML report', folder: 'd:/proj' },
+        { format: 'junit', path: 'd:/proj/run/p0/junit.xml', name: 'JUnit report', folder: 'd:/proj' },
+      ],
+      'd:/proj/run',
+    );
+
+    expect(reports.buttons('Reveal').map((button) => [button.path.replace(/\\/g, '/'), button.label, button.look])).toEqual([
+      ['d:/proj/run/reports/html/index.html', 'HTML report', 'ready'],
+      ['d:/proj/run/p0/html/index.html', 'HTML report 2', 'ready'],
+    ]);
+    expect(reports.act(reports.buttons('Reveal')[0]?.path ?? '', 'press', 'tab')).toMatchObject({ kind: 'open', how: 'tab' });
   });
 });
