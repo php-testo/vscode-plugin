@@ -144,7 +144,10 @@ export class FormModel {
     });
   }
 
-  /** Adds a copy of the shown profile as «<name> copy» with all four kinds, or of a folder's values (criterion 18). */
+  /**
+   * Adds a copy of the shown profile as «<name> copy» with all four kinds (criterion 18); from folder defaults, an empty
+   * profile named after them, whose unset fields take that folder's values.
+   */
   duplicate(): void {
     const shown = this.shown();
     if (shown === undefined) {
@@ -182,8 +185,14 @@ export class FormModel {
     return writes.folders.length > 0 || Object.keys(writes.profiles).length > 0;
   }
 
+  /** Every field is valid, and no profile list changed outside the form since it was read (criteria 16, 17, 21). */
   canSave(): boolean {
-    return this.errors().length === 0;
+    return this.errors().length === 0 && !this.profilesChangedOutside();
+  }
+
+  /** A save rewrites each profile list from the one read: after an outside change it would drop that change. */
+  private profilesChangedOutside(): boolean {
+    return this.pending !== undefined && JSON.stringify(this.pending.profiles) !== JSON.stringify(this.snapshot.profiles);
   }
 
   /** What a save writes now (criterion 16). */
@@ -231,6 +240,9 @@ export class FormModel {
     if (this.errors().length > 0) {
       return { disabled: 'Fix the marked fields to run.' };
     }
+    if (this.profilesChangedOutside()) {
+      return { disabled: 'Reload the settings changed outside the form to run.' };
+    }
     if (shown.kind === 'folder') {
       return { kind: 'folder', uri: shown.uri };
     }
@@ -275,7 +287,7 @@ export class FormModel {
       sections,
       groups: this.groups,
       dirty: this.isDirty(),
-      canSave: errors.length === 0,
+      canSave: this.canSave(),
       outsideChange: this.outsideChange,
       ...(this.saveError === undefined ? {} : { saveError: this.saveError }),
       ...('disabled' in target ? { runDisabled: target.disabled } : {}),
@@ -346,9 +358,10 @@ function fits(kind: FieldKind, value: FieldValue): boolean {
 }
 
 /** A list without repeated or blank items (criterion 14); a text trimmed at its ends. */
+/** A list without blanks and repeats; a text stays as typed, since the webview redraws from it, and a save trims it. */
 function normalise(value: FieldValue): FieldValue {
   if (typeof value === 'string') {
-    return value.trim();
+    return value;
   }
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
     return [...new Set((value as readonly string[]).map((item) => item.trim()).filter((item) => item !== ''))];

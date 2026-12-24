@@ -31,7 +31,7 @@ export function writesOf(snapshot: SettingsSnapshot, original: readonly Draft[],
       return SETTING_KEYS.filter((key) => old?.kind === 'folder' && !same(old.values[key], draft.values[key])).map((key) => ({
         uri: draft.uri,
         key,
-        value: draft.values[key] === '' ? undefined : toSettingValue(key, draft.values[key]),
+        value: written(key, draft.values[key]),
       }));
     });
   const profiles: Partial<Record<ProfileSource, unknown[]>> = {};
@@ -90,11 +90,17 @@ function patch(entry: unknown, old: ProfileDraft | undefined, now: ProfileDraft)
       typeof rawSettings === 'object' && rawSettings !== null && !Array.isArray(rawSettings) ? { ...(rawSettings as Record<string, unknown>) } : {};
     for (const key of changed) {
       const value = now.settings[key];
-      setOrDelete(settings, key, value === undefined ? undefined : toSettingValue(key, value));
+      setOrDelete(settings, key, value === undefined ? undefined : written(key, value));
     }
     setOrDelete(result, 'settings', Object.keys(settings).length === 0 && rawSettings === undefined ? undefined : settings);
   }
   return result;
+}
+
+/** What a save writes for [value]: a text trimmed, and removed when nothing is left of it. */
+function written(key: SettingKey, value: FieldValue): unknown {
+  const trimmed = typeof value === 'string' ? value.trim() : value;
+  return trimmed === '' ? undefined : toSettingValue(key, trimmed);
 }
 
 /** Sets [key] of [target] to [value] in its place, or removes it when [value] is undefined. */

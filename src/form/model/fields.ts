@@ -63,7 +63,7 @@ export const FIELDS: readonly FieldSpec[] = [
     section: 'Command line',
     label: 'Working directory',
     kind: 'text',
-    note: 'The directory Testo runs in; empty: the directory of testo.php',
+    note: 'The directory Testo runs in; empty: the directory of the config when it is named testo.php, else the nearest folder above the Testo script that holds testo.php or composer.json, else the workspace folder',
   },
   {
     key: 'env',
