@@ -73,6 +73,14 @@ describe('readManifest (S7 criteria 3, 16)', () => {
     expect(readManifest(JSON.stringify({ ...ended, processes: [{ ...process, container: { ...container, mappings: [{ host: 'd:/p' }] } }] }))).toEqual({ kind: 'invalid' });
   });
 
+  it('reads the named profile a run used besides its profile id (S11 criterion 24) and refuses a name that is no string', () => {
+    const named = startManifest({ ...STARTED, profileName: 'Db' });
+
+    expect(named.profileName).toBe('Db');
+    expect(readManifest(JSON.stringify(named))).toEqual({ kind: 'manifest', manifest: named, complete: false });
+    expect(readManifest(JSON.stringify({ ...named, profileName: 3 }))).toEqual({ kind: 'invalid' });
+  });
+
   it('reads a run.json that S5 wrote, with no format, as not a manifest', () => {
     expect(readManifest(JSON.stringify({ profile: 'run', folders: ['/w'] }))).toEqual({ kind: 'invalid' });
   });

@@ -6,6 +6,7 @@ import { startMutationRun } from '../../testo/infection/launch';
 import { manifestRefusal } from '../../testo/infection/mutationProfile';
 import { LiveMutationRuns, mutationStart } from '../../testo/infection/mutationStart';
 import { readInfectionSettings } from '../../testo/infection/settings';
+import { recordedProfile, type TestoProfile } from '../../testo/profiles';
 import { PathMapper } from '../../testo/pathMapping';
 import { baseEnvironment } from '../../testo/profileRun';
 import { readManifestFile, recordOf } from '../../testo/runFolderFiles';
@@ -20,6 +21,8 @@ const WINDOWS_HOST = process.platform === 'win32';
 /** Starts mutation testing of the processes of a Testo run and keeps the runs in progress (spec S9, criteria 1, 3–5). */
 export class MutationStarter {
   private readonly live = new LiveMutationRuns<StartedMutationRun>();
+  /** The named profiles, whose run-time keys a run that recorded one mutates with (spec S11, criterion 23). */
+  namedProfiles: () => readonly TestoProfile[] = () => [];
 
   constructor(
     private readonly archive: MutationArchive,
@@ -27,10 +30,14 @@ export class MutationStarter {
     private readonly phpLocator: PhpLocator,
   ) {}
 
-  /** One mutation run per process of the run in [runFolder]; [afterProfileRun]: it follows a run of the Mutation profile. */
-  async start(runFolder: string, afterProfileRun: boolean, values?: ProfileValues): Promise<void> {
+  /**
+   * One mutation run per process of the run in [runFolder]; [afterProfileRun]: it follows a run of the Mutation profile.
+   * Without [given], the run-time keys of the named profile the run recorded, while it exists (spec S11, criterion 23).
+   */
+  async start(runFolder: string, afterProfileRun: boolean, given?: ProfileValues): Promise<void> {
     const read = readManifestFile(recordOf(runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
+    const values = given ?? recordedProfile(manifest?.profileName, this.namedProfiles())?.settings;
     const refusal = afterProfileRun || manifest === undefined ? undefined : manifestRefusal(manifest);
     if (refusal !== undefined) {
       void vscode.window.showErrorMessage(refusal);

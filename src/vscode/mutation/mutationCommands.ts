@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { FormTarget } from '../../form/target';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { latestReport, mutationCatalog, runEntries } from '../../testo/infection/catalog';
 import { HTML_REPORT, type MutationLaunch } from '../../testo/infection/launch';
+import { mutationOptionsTarget } from '../../testo/infection/optionsTarget';
 import { endNotice } from '../../testo/infection/runEnd';
 import { endedRun, hiddenMutators, mutatorsOf, shownFromArchive, type ShownMutationRun } from '../../testo/infection/shownRun';
 import type { MutationViewRow } from '../../testo/infection/view';
@@ -34,6 +36,12 @@ export class MutationCommands {
   /** Hears that a followed mutation run ended, its report written or not. */
   runEnded: (() => void) | undefined;
 
+  /** Opens the run configuration form at [target]; [fallback] gives criterion 11's folder (spec S11, criterion 23). */
+  openOptions: ((target: FormTarget) => void) | undefined;
+  optionsFallback: () => string = () => '';
+  /** The names of the named profiles the form can open (criterion 24). */
+  optionsProfiles: () => readonly string[] = () => [];
+
   register(): vscode.Disposable[] {
     const view = this.view;
     const command = (id: string, run: (row: MutationViewRow | undefined) => unknown): vscode.Disposable =>
@@ -54,8 +62,15 @@ export class MutationCommands {
       command('testo.mutations.stop', () => view.shown?.stop?.()),
       command('testo.mutations.showDiff', (row) => { const each = mutant(row); return each === undefined ? undefined : view.showDiff(each); }),
       command('testo.mutations.showOutput', (row) => view.showOutput(mutant(row))),
+      command('testo.mutations.options', () => { this.openOptions?.(this.optionsTarget()); }),
       command('testo.mutations.editSource', (row) => { const each = mutant(row); return each === undefined ? undefined : view.editSource(each); }),
     ];
+  }
+
+  /** Where «Mutation Options…» opens the form: the shown run's folder defaults at Mutation (spec S11, criterion 23). */
+  optionsTarget(): FormTarget {
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({ name: folder.name, uri: folder.uri.toString() }));
+    return mutationOptionsTarget(this.view.shown?.dir, this.history(), folders, this.optionsFallback(), this.optionsProfiles());
   }
 
   /** Shows the kept run in [dir]; false when it cannot be read. */

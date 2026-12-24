@@ -110,7 +110,8 @@ The extension is a preview: settings and views may still change between versions
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
   its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
-  **Select Mutation Run…** lists the kept runs, pinned ones first. The **Mutation** profile in the Test Explorer's
+  **Select Mutation Run…** lists the kept runs, pinned ones first; **Mutation Options…** opens the run configuration
+  form at the Mutation section of the shown run's folder. The **Mutation** profile in the Test Explorer's
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
   always written, then starts Infection over each process whose tests all passed. On a complete run, in the Testo
   panel or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
@@ -119,7 +120,8 @@ The extension is a preview: settings and views may still change between versions
 - **Run configurations.** **Testo: Edit Run Configurations**, or the gear of a Testo profile in the Test Explorer,
   opens a form over `testo.profiles` and each folder's defaults: Test runner, Command line, Filter, Reports, Coverage and Mutation,
   with the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
-  back to the settings it came from; Run saves and runs the shown configuration.
+  back to the settings it came from; Run saves and runs the shown configuration. A run of a named configuration keeps
+  its name: repeating it, mutating it and its **Mutation Options…** use that configuration while it exists.
 
 | Testo status | Test Explorer |
 |---|---|

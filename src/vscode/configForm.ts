@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
 import { folderEnv, folderWriteLevel, type FolderSnapshot, type SettingsSnapshot } from '../form/model/drafts';
-import { SETTING_KEYS } from '../form/model/fields';
+import { SETTING_KEYS, type FormSection } from '../form/model/fields';
 import { FormModel } from '../form/model/formModel';
 import { parseFormMessage, type FormHostMessage, type FormWebviewMessage } from '../form/protocol';
 import { newNonce, panelHtml } from '../panel/html';
+import type { FormTarget } from '../form/target';
 import { serial } from '../serial';
 import type { NamedProfiles } from './profiles';
 import type { TestTree } from './testTree';
@@ -16,14 +17,13 @@ const FOLDER_TARGET: Readonly<Record<ReturnType<typeof folderWriteLevel>, vscode
   workspace: vscode.ConfigurationTarget.Workspace,
 };
 
-/** Where the form opens: a named profile, or a folder's defaults (spec S11, criterion 11). */
-export type FormTarget = { readonly profile: string } | { readonly folder: string };
-
 /** The editor tab «Testo Run Configurations» (spec S11, criteria 11–22); its edits live in [FormModel], here. */
 export class ConfigForm implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private model: FormModel | undefined;
   private saving = false;
+  /** The section the next view scrolls to (criterion 23). */
+  private reveal: FormSection | undefined;
   /** The form's messages and the close question, one at a time, so no two saves overlap. */
   private readonly queue = serial();
   private groupsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +53,7 @@ export class ConfigForm implements vscode.Disposable {
   open(target: FormTarget = { folder: defaultFolder() }): void {
     this.model ??= new FormModel(readSnapshot());
     this.model.show(target);
+    this.reveal = target.section;
     this.model.setGroups(groupNames(this.controller));
     if (this.panel === undefined) {
       this.panel = this.createPanel();
@@ -241,7 +242,8 @@ export class ConfigForm implements vscode.Disposable {
 
   private post(): void {
     if (this.panel !== undefined && this.model !== undefined) {
-      const message: FormHostMessage = { type: 'view', view: this.model.view() };
+      const message: FormHostMessage = { type: 'view', view: this.model.view(), ...(this.reveal === undefined ? {} : { reveal: this.reveal }) };
+      this.reveal = undefined;
       void this.panel.webview.postMessage(message);
     }
   }
@@ -258,8 +260,8 @@ export class ConfigForm implements vscode.Disposable {
   }
 }
 
-/** The folder of the active editor, else the first workspace folder (criterion 11). */
-function defaultFolder(): string {
+/** The URI of the active editor's workspace folder, else of the first one (criterion 11). */
+export function defaultFolder(): string {
   const active = vscode.window.activeTextEditor?.document.uri;
   const folder = (active === undefined ? undefined : vscode.workspace.getWorkspaceFolder(active)) ?? vscode.workspace.workspaceFolders?.[0];
   return folder?.uri.toString() ?? '';

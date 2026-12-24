@@ -419,6 +419,12 @@
         "icon": "$(output)"
       },
       {
+        "command": "testo.mutations.options",
+        "title": "Mutation Options…",
+        "category": "Testo",
+        "icon": "$(gear)"
+      },
+      {
         "command": "testo.mutations.editSource",
         "title": "Edit Source",
         "category": "Testo",
@@ -542,6 +548,11 @@
           "command": "testo.mutations.showOutput",
           "when": "testo.enabled && view == testo.mutations && testo.mutations.shown",
           "group": "2_output@1"
+        },
+        {
+          "command": "testo.mutations.options",
+          "when": "testo.enabled && view == testo.mutations",
+          "group": "3_options@1"
         }
       ],
       "editor/title/run": [
@@ -716,6 +727,10 @@
         {
           "command": "testo.mutations.showOutput",
           "when": "testo.enabled && testo.mutations.shown"
+        },
+        {
+          "command": "testo.mutations.options",
+          "when": "testo.enabled"
         }
       ],
       "view/item/context": [

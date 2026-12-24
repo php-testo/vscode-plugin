@@ -56,6 +56,49 @@ describe('Testo history (S7.2-S7.4)', () => {
     assert.notEqual(latestRunFolder(api), folder);
   });
 
+  // S11 criterion 24: a run of a named profile records its name; Repeat Run runs that profile again, or the built-in
+  // profile of the same kind once the name is gone.
+  it('records the named profile of a run and repeats with it', async function () {
+    this.timeout(180000);
+    const configuration = vscode.workspace.getConfiguration('testo');
+    const settingsFolder = path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', '.vscode');
+    const settingsFolderExisted = fs.existsSync(settingsFolder);
+    const profileName = (folder: string): unknown => (row(folder).manifest as { profileName?: unknown }).profileName;
+    await configuration.update('profiles', [{ name: 'Arithmetic', kinds: ['run'], groups: ['arithmetic'] }], vscode.ConfigurationTarget.Workspace);
+    try {
+      const deadline = Date.now() + 10000;
+      while (api.namedProfiles.find('Arithmetic', 'run') === undefined && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const named = api.namedProfiles.find('Arithmetic', 'run');
+      assert.ok(named, 'the named profile is registered');
+      const source = new vscode.CancellationTokenSource();
+      await named.runHandler(new vscode.TestRunRequest(undefined, undefined, named), source.token);
+      source.dispose();
+      const first = latestRunFolder(api);
+      assert.equal(profileName(first), 'Arithmetic');
+
+      await vscode.commands.executeCommand('testo.history.repeat', row(first));
+      const repeated = latestRunFolder(api);
+      assert.notEqual(repeated, first);
+      assert.equal(profileName(repeated), 'Arithmetic');
+
+      await configuration.update('profiles', undefined, vscode.ConfigurationTarget.Workspace);
+      while (api.namedProfiles.find('Arithmetic', 'run') !== undefined && Date.now() < deadline + 10000) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await vscode.commands.executeCommand('testo.history.repeat', row(first));
+      const builtIn = latestRunFolder(api);
+      assert.notEqual(builtIn, repeated);
+      assert.equal(profileName(builtIn), undefined);
+    } finally {
+      await configuration.update('profiles', undefined, vscode.ConfigurationTarget.Workspace);
+      if (!settingsFolderExisted) {
+        fs.rmSync(settingsFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
+    }
+  });
+
   // Criterion 14: while a run goes on, a replay is refused and the run keeps the panel to itself.
   it('refuses a replay while a run is in progress', async function () {
     this.timeout(180000);

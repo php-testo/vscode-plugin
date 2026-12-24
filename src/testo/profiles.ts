@@ -216,6 +216,11 @@ export function runnableProfiles(profiles: readonly TestoProfile[], runnable: Re
   return { profiles: kept, warnings };
 }
 
+/** The named profile [name] a run recorded in `run.json`, while [profiles] still has it (criteria 23, 24). */
+export function recordedProfile(name: string | undefined, profiles: readonly TestoProfile[]): TestoProfile | undefined {
+  return name === undefined ? undefined : profiles.find((each) => each.name === name);
+}
+
 /** The label of the test run profile of [name] for [kind] (criterion 5). */
 export function profileLabel(name: string, kind: ProfileKind): string {
   return kind === 'mutation' ? `${name}${MUTATION_SUFFIX}` : name;

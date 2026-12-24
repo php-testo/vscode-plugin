@@ -5,6 +5,7 @@ import { validate, type FieldError } from './validation';
 import { writesOf, type FormWrites } from './writes';
 import { emptyOf } from './fieldView';
 import { formView, type FormView } from './formView';
+import type { FormTarget } from '../target';
 
 export type { EntryView, FormView, HeaderView } from './formView';
 
@@ -34,7 +35,7 @@ export class FormModel {
   }
 
   /** Shows the named profile [name], or the folder defaults of [folderUri] (criterion 11). */
-  show(target: { readonly profile: string } | { readonly folder: string }): void {
+  show(target: FormTarget): void {
     const found = 'profile' in target
       ? this.drafts.find((draft) => draft.kind === 'profile' && draft.name === target.profile)
       : this.drafts.find((draft) => draft.id === folderId(target.folder));

@@ -189,6 +189,7 @@ export class TestRunner {
     const folders = [...job.byFolder.keys()].map((folder) => folder.uri.fsPath);
     job.reports = this.reports?.startRun({
       profile: profileOf(job),
+      ...(job.profile === undefined ? {} : { profileName: job.profile.name }),
       folders,
       ...this.requests.recordedRequest(job),
       versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()], job.profile?.settings) },

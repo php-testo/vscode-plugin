@@ -28,6 +28,11 @@ export class NamedProfiles implements vscode.Disposable {
     private readonly runner: TestRunner,
   ) {}
 
+  /** The named profiles the test run profiles follow now. */
+  get list(): readonly TestoProfile[] {
+    return this.profiles;
+  }
+
   /** The test run profile of [name] for [kind], while `testo.profiles` has it. */
   find(name: string, kind: ProfileKind): vscode.TestRunProfile | undefined {
     return this.created.get(keyOf({ name, kind }));

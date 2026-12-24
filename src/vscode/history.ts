@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 import { historyRow, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
-import { repeatNotice, repeatProfile, repeatRequest } from '../testo/repeatRequest';
+import { repeatNotice, repeatRequest, repeatTarget } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
@@ -37,6 +37,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   readonly onDidChangeTreeData = this.changed.event;
   private shownReplay: Shown | undefined;
   private readonly subscriptions: { dispose(): void }[];
+  /** The runner of the named profile [name] of [kind], while one exists (spec S11, criterion 24). */
+  namedRunner: (name: string, kind: HistoryProfile) => ProfileRunner | undefined = () => undefined;
 
   constructor(
     private readonly reports: ReportService,
@@ -197,8 +199,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       }
       return;
     }
-    const profile = repeatProfile(manifest.manifest.profile, new Set(this.profiles.keys()));
-    const start = this.profiles.get(profile);
+    const target = repeatTarget(manifest.manifest, new Set(this.profiles.keys()), (name, kind) => this.namedRunner(name, kind) !== undefined);
+    const start = 'named' in target ? this.namedRunner(target.named, target.kind) : this.profiles.get(target.builtIn);
     if (start === undefined) {
       return;
     }
