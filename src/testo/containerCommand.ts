@@ -16,7 +16,7 @@ export const DEBUG_UNDER_PREFIX = 'Debugging through testo.commandPrefix is not 
 export interface ProcessCommandInput {
   /** `testo.commandPrefix`; empty when not set. */
   readonly prefix: readonly string[];
-  /** `testo.php` as written. */
+  /** The PHP binary: `testo.php` as written, or the one found for it. */
   readonly php: string;
   /** PHP's own arguments (`-d …`), passed as written. */
   readonly phpOptions: readonly string[];

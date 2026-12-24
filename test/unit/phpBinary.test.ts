@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { choosePhp, describePhp, type PhpLookup } from '../../src/testo/phpBinary';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { choosePhp, DEVSENSE_TIMEOUT_MS, describePhp, type PhpLookup } from '../../src/testo/phpBinary';
 
 const none: PhpLookup = {
   prefixed: false,
@@ -50,6 +50,35 @@ describe('choosePhp', () => {
       php: '/usr/bin/php8.2',
       source: 'php.executablePath',
       devsenseFailure: 'phpBin is not a function',
+    });
+  });
+
+  describe('with a DEVSENSE PHP Tools that does not answer', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('goes on to the settings after DEVSENSE_TIMEOUT_MS, and says why', async () => {
+      vi.useFakeTimers();
+      const lookup: PhpLookup = { ...none, devsense: () => new Promise(() => undefined), executablePath: '/usr/bin/php8.2' };
+      const chosen = choosePhp(lookup);
+      await vi.advanceTimersByTimeAsync(DEVSENSE_TIMEOUT_MS);
+      expect(await chosen).toEqual({
+        php: '/usr/bin/php8.2',
+        source: 'php.executablePath',
+        devsenseFailure: 'no answer in 3 s',
+      });
+    });
+
+    it('takes an answer that comes before the limit', async () => {
+      vi.useFakeTimers();
+      const lookup: PhpLookup = {
+        ...none,
+        devsense: () => new Promise((resolve) => setTimeout(() => { resolve('/opt/php/bin/php'); }, DEVSENSE_TIMEOUT_MS - 1)),
+      };
+      const chosen = choosePhp(lookup);
+      await vi.advanceTimersByTimeAsync(DEVSENSE_TIMEOUT_MS);
+      expect(await chosen).toEqual({ php: '/opt/php/bin/php', source: 'DEVSENSE PHP Tools' });
     });
   });
 
