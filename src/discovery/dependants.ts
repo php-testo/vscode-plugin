@@ -6,12 +6,8 @@ import type { DeclaredCallable, FileDeclarations } from './declarations';
  * parent lists the subclasses its tests run in. [path] itself is left out.
  */
 export function relatedFiles(files: ReadonlyMap<string, FileDeclarations>, path: string): Set<string> {
-  const declaring = new Map<string, string[]>();
-  for (const [file, declarations] of files) {
-    for (const name of declaredNames(declarations)) {
-      declaring.set(name, [...(declaring.get(name) ?? []), file]);
-    }
-  }
+  const declaring = filesByName(files, declaredNames);
+  const referencing = filesByName(files, referencedNames);
   const related = new Set<string>();
   const follow = (start: string, next: (file: FileDeclarations) => string[]): void => {
     const queue = [start];
@@ -25,10 +21,7 @@ export function relatedFiles(files: ReadonlyMap<string, FileDeclarations>, path:
       }
     }
   };
-  follow(path, (declarations) => {
-    const names = new Set(declaredNames(declarations));
-    return [...files].filter(([, other]) => referencedNames(other).some((name) => names.has(name))).map(([file]) => file);
-  });
+  follow(path, (declarations) => declaredNames(declarations).flatMap((name) => referencing.get(name) ?? []));
   const ancestors = new Set<string>();
   const up = (declarations: FileDeclarations): string[] =>
     declarations.classes.flatMap((cls) => (cls.parent === undefined ? [] : (declaring.get(cls.parent.toLowerCase()) ?? [])));
@@ -41,6 +34,22 @@ export function relatedFiles(files: ReadonlyMap<string, FileDeclarations>, path:
     }
   }
   return related;
+}
+
+/** For each name [namesOf] gives, the files that give it; built once per call, so a walk costs no rescan. */
+function filesByName(files: ReadonlyMap<string, FileDeclarations>, namesOf: (declarations: FileDeclarations) => string[]): Map<string, string[]> {
+  const byName = new Map<string, string[]>();
+  for (const [file, declarations] of files) {
+    for (const name of new Set(namesOf(declarations))) {
+      const known = byName.get(name);
+      if (known === undefined) {
+        byName.set(name, [file]);
+      } else {
+        known.push(file);
+      }
+    }
+  }
+  return byName;
 }
 
 function declaredNames(declarations: FileDeclarations): string[] {
