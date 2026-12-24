@@ -1001,7 +1001,7 @@
         },
         {
           "command": "testo.mutations.apply",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply && !listMultiSelection",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant\\.apply/ && !listMultiSelection",
           "group": "4_edit@1"
         },
         {

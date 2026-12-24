@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
 import { loadPhpParser } from '../../../src/discovery/phpParser';
-import { ignoreInsertion } from '../../../src/testo/infection/ignore';
+import type { MutantContext } from '../../../src/testo/infection/apply';
+import { ignoreInsertion, withIgnored } from '../../../src/testo/infection/ignore';
 import type { Mutant } from '../../../src/testo/infection/model';
 
 // Spec S9 criterion 21, from testo-plugin `TestoMutationIgnorePsiTest.kt`.
@@ -89,5 +90,21 @@ describe('ignoreInsertion (criterion 21)', () => {
     const code = '<?php\nfunction f($a) {\n    return $a\n        > 1;\n}\n';
     const mutant: Mutant = { ...mutantAt(2, 'function f($a) {\n    return $a\n        > 1;\n}\n'), lines: { first: 4, count: 1 } };
     expect(ignored(code, mutant)).toBe(code.replace('    return', '    // @infection-ignore-all\n    return'));
+  });
+});
+
+// #564 (point 6 of the S9.4 review): IDEA disables Ignore on an annotated statement (`KI:TestoMutationIgnore.kt:29-33`),
+// so the view needs to know it for every row, with one parse of each file.
+describe('withIgnored (criterion 21)', () => {
+  it('marks an Apply row whose statement is annotated, and leaves the others', () => {
+    const code = '<?php\n\nclass A\n{\n    // @infection-ignore-all\n    public function f($a) { return $a > 1; }\n    public function g($a) { return $a > 1; }\n}\n';
+    const annotated = { ...mutantAt(6, '    public function f($a) { return $a > 1; }\n'), nodeId: 'm1' };
+    const free = { ...mutantAt(7, '    public function g($a) { return $a > 1; }\n'), nodeId: 'm2' };
+    const reverted = { ...free, nodeId: 'm3' };
+    const contexts = new Map<string, MutantContext>([['m1', 'testoMutant.apply'], ['m2', 'testoMutant.apply'], ['m3', 'testoMutant.revert']]);
+    let reads = 0;
+    const marked = withIgnored(contexts, [annotated, free, reverted], () => { reads++; return code; }, parser);
+    expect([...marked]).toEqual([['m1', 'testoMutant.apply.ignored'], ['m2', 'testoMutant.apply'], ['m3', 'testoMutant.revert']]);
+    expect(reads).toBe(1);
   });
 });

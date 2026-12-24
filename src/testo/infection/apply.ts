@@ -13,7 +13,7 @@ export interface MutantEdit extends TextSpan {
 }
 
 /** The context value of a mutant row: whether its file lets it be applied or reverted (criterion 20). */
-export type MutantContext = 'testoMutant' | 'testoMutant.apply' | 'testoMutant.revert';
+export type MutantContext = 'testoMutant' | 'testoMutant.apply' | 'testoMutant.apply.ignored' | 'testoMutant.revert';
 
 /** A file's text with what every mutant of it asks, worked out once: its line ends and where each line starts. */
 export interface IndexedText {

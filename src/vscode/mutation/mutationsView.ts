@@ -2,7 +2,9 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { normalizePath } from '../../testo/locationHint';
 import { changedFiles } from '../../testo/infection/changed';
+import type { Parser } from 'web-tree-sitter';
 import { mutantContexts, type MutantContext } from '../../testo/infection/apply';
+import { withIgnored } from '../../testo/infection/ignore';
 import type { Mutant } from '../../testo/infection/model';
 import { mutantLine } from '../../testo/infection/mutantLine';
 import { CoveringTestIndex, killingTests, sourceCoverageXml } from '../../testo/infection/mutantTests';
@@ -95,6 +97,9 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       lineOf: (mutant) => mutantLine(mutant, this.savedContent(mutant.file)),
     };
   }
+
+  /** Parses a mutated file to tell a statement already ignored, which offers no Ignore (#564). */
+  parser: Parser | undefined;
 
   /** The rerun of the kept run in a folder: Stop in place of Rerun, and the mutants it runs (criterion 18). */
   rerunState: (dir: string | undefined) => RerunState = () => ({ rerunning: false, marks: new Set() });
@@ -301,7 +306,12 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
 
   /** The context value of each mutant of the shown run, each file read once until the next refresh. */
   private mutantContexts(): ReadonlyMap<string, MutantContext> {
-    this.contexts ??= mutantContexts(this.shownRun?.run.mutants ?? [], (file) => this.currentText(file));
+    if (this.contexts === undefined) {
+      const mutants = this.shownRun?.run.mutants ?? [];
+      const textOf = (file: string): string | undefined => this.currentText(file);
+      const contexts = mutantContexts(mutants, textOf);
+      this.contexts = this.parser === undefined ? contexts : withIgnored(contexts, mutants, textOf, this.parser);
+    }
     return this.contexts;
   }
 
