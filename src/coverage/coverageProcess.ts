@@ -1,5 +1,5 @@
 import type { TestLocation } from '../testo/locationHint';
-import * as path from 'node:path';
+import { reportCandidates, type ReportContainer } from '../testo/runFolders';
 import { coverageArguments, engineEnvironment, enginePhpArguments, engineVariables, flagReports, isBenchTarget } from './arguments';
 import type { AnnouncedReport, ContainerSide, CoverageProcess } from './coverageRun';
 import type { CoverageSettings } from './settings';
@@ -46,8 +46,8 @@ export interface CoverageProcessStart {
   readonly variables: Readonly<Record<string, string>>;
   /** Lines for the run output before the process starts. */
   readonly notes: readonly string[];
-  /** The process announced a report through `testoReport` (criterion 18). */
-  announce(report: { readonly format: string; readonly path: string; readonly relativePath?: string }): void;
+  /** The process announced a report through `testoReport` (criterion 18); [container] under a prefix (S10 criterion 16). */
+  announce(report: { readonly format: string; readonly path: string; readonly relativePath?: string }, container?: ReportContainer): void;
   /** The process as the end of the run sees it; [ran] is false when PHP could not start. */
   exited(ran: boolean): CoverageProcess;
 }
@@ -80,9 +80,8 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
     ...(environment === undefined ? {} : { environment }),
     variables: engineVariables(settings.engine),
     notes,
-    announce: (report) => {
-      const relative = report.relativePath === undefined ? [] : [path.join(cwd, report.relativePath)];
-      announced.push({ format: report.format, candidates: [report.path, ...relative] });
+    announce: (report, container) => {
+      announced.push({ format: report.format, candidates: reportCandidates(report, cwd, container) });
     },
     exited: (ran) => ({
       folder: input.folder,
