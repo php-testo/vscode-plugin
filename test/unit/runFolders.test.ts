@@ -137,6 +137,18 @@ describe('RunFolders (S5 criterion 5, S7 criteria 2, 3, 7)', { timeout: 30_000 }
     expect(runIds()).toEqual([busy[0], run.id].sort());
   });
 
+  it('leaves alone what in runs/ is no run folder: a file, a folder whose name is no run id', () => {
+    finishedRun();
+    mkdirSync(path.join(storage, 'runs', 'backup'));
+    writeFileSync(path.join(storage, 'runs', 'notes.txt'), 'mine');
+    clock += 2 * DAY;
+
+    finishedRun();
+
+    expect(runIds()).toContain('backup');
+    expect(runIds()).toContain('notes.txt');
+  });
+
   it('returns nothing when run.json was written', () => {
     const run = folders.start(start());
 

@@ -29,6 +29,9 @@ export interface RunFolder {
 
 const RECORD = 'run.json';
 
+/** A run id: a UTC time stamp to the millisecond, maybe with `-NN` for runs of one millisecond and `-N` for an import. */
+const RUN_ID = /^\d{8}T\d{9}Z(-\d+)*$/;
+
 /**
  * The run folders under [storage]: one per run and its `run.json` (S5 criterion 5, S7 criteria 2, 3), and the cleanup
  * at the end of each run (S7 criterion 7). [now] is the clock; [remove] deletes a run folder.
@@ -100,7 +103,9 @@ export class RunFolders {
     const folder = path.join(this.storage, 'runs');
     let ids: string[];
     try {
-      ids = readdirSync(folder);
+      ids = readdirSync(folder, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && RUN_ID.test(entry.name))
+        .map((entry) => entry.name);
     } catch (error) {
       return [`Cannot clean up the Testo runs in ${folder}: ${reason(error)}`];
     }
@@ -144,8 +149,8 @@ function modifiedAt(file: string): number {
 /** Writes [value] as JSON to [file] through a temporary file, so a reader never sees half of it. */
 function writeAtomically(file: string, value: unknown): void {
   const temporary = `${file}.tmp`;
-  writeFileSync(temporary, JSON.stringify(value));
   try {
+    writeFileSync(temporary, JSON.stringify(value));
     renameSync(temporary, file);
   } catch (error) {
     rmSync(temporary, { force: true });
