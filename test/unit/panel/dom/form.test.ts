@@ -178,6 +178,22 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     expect(field('php').querySelector<HTMLInputElement>('input')?.value).toBe('php9');
   });
 
+  it('asks for the view again when a composition that dropped one ends; not after one that dropped none (review rev 11 of #555)', () => {
+    selectDb();
+    const input = field('executable').querySelector<HTMLInputElement>('input');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(posted).toEqual([]);
+
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    draw();
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(posted).toEqual([{ type: 'ready' }]);
+  });
+
   // Review of 98955ad, finding 1: a new tab draws the view that reveals Mutation, then the reply to its own `ready`.
   it('keeps the revealed section in view across the next redraws of the entry; another entry starts at the top', () => {
     const details = (): HTMLElement | null => container.querySelector<HTMLElement>('.details');
@@ -198,6 +214,25 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
 
     selectDb();
     expect(details()?.scrollTop).toBe(0);
+  });
+
+  it('scrolls to a section revealed by a view dropped during a composition at the next draw (review of 98955ad, 4)', () => {
+    const scrolled: string[] = [];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this.querySelector('h2')?.textContent ?? this.tagName);
+    });
+    try {
+      const input = field('executable').querySelector<HTMLInputElement>('input');
+      input?.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      form.receive({ type: 'view', view: model.view(), reveal: 'Mutation' });
+      expect(scrolled).toEqual([]);
+      input?.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      draw();
+      draw();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(scrolled).toEqual(['Mutation']);
   });
 
   it('scrolls to the section a view reveals, and only for that view (criterion 23)', () => {

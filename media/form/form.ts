@@ -1,5 +1,6 @@
 import type { FormView } from '../../src/form/model/formModel';
 import type { FormHostMessage, FormWebviewMessage } from '../../src/form/protocol';
+import type { FormSection } from '../../src/form/model/fields';
 import { PROFILE_KINDS } from '../../src/testo/profiles';
 import { element } from '../panel/dom';
 import { fieldRow } from './fields';
@@ -12,6 +13,8 @@ export interface Form {
 export function createForm(container: HTMLElement, post: (message: FormWebviewMessage) => void): Form {
   let composing = false;
   let shown: string | undefined;
+  /** A section to scroll to that a view dropped during a composition revealed (criterion 23). */
+  let pendingReveal: FormSection | undefined;
   const draw = (message: FormHostMessage): void => {
     const same = message.view.selected === shown;
     const focus = focused(container);
@@ -26,22 +29,33 @@ export function createForm(container: HTMLElement, post: (message: FormWebviewMe
     if (scrollTop !== undefined && details !== null) {
       details.scrollTop = scrollTop;
     }
-    if (message.reveal !== undefined) {
-      container.querySelector(`section[data-section="${message.reveal}"]`)?.scrollIntoView({ block: 'start' });
+    const reveal = message.reveal ?? pendingReveal;
+    pendingReveal = undefined;
+    if (reveal !== undefined) {
+      container.querySelector(`section[data-section="${reveal}"]`)?.scrollIntoView({ block: 'start' });
     }
   };
   // A redraw replaces the input an input method composes in, which ends the composition: no view is drawn during one.
-  // A view that came then is older than the committed text, whose own reply draws next.
+  // A view dropped then may hold a change no edit of the composition will answer (a setting changed outside, or the
+  // composition cancelled), so its end asks for the view again; the host answers after the committed text's edit.
+  let dropped = false;
   container.addEventListener('compositionstart', () => {
     composing = true;
   });
   container.addEventListener('compositionend', () => {
     composing = false;
+    if (dropped) {
+      dropped = false;
+      post({ type: 'ready' });
+    }
   });
   post({ type: 'ready' });
   return {
     receive: (message) => {
-      if (!composing) {
+      if (composing) {
+        dropped = true;
+        pendingReveal = message.reveal ?? pendingReveal;
+      } else {
         draw(message);
       }
     },
