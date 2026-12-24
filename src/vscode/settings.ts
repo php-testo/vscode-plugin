@@ -42,7 +42,7 @@ export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
 }
 
 function mappingsOf(raw: unknown, scope: vscode.Uri | undefined): PathMappingSettings & { readonly raw: unknown } {
-  return { ...readPathMappings(raw, scope?.fsPath ?? ''), raw };
+  return { ...readPathMappings(raw, scope?.fsPath ?? '', process.platform === 'win32'), raw };
 }
 
 function nonEmptyString(value: unknown): string | undefined {
