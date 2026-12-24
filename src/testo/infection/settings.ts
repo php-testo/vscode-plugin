@@ -1,3 +1,5 @@
+import { isStringList } from '../jsonShape';
+
 /** What `testo.infection.scope` mutates: the covered code, the changed lines, or everything (spec S9, criterion 7). */
 export type InfectionScope = 'covered' | 'git-lines' | 'all';
 
@@ -37,10 +39,6 @@ export function isInfectionThreads(value: string): boolean {
 
 function isScope(value: unknown): value is InfectionScope {
   return typeof value === 'string' && INFECTION_SCOPES.includes(value);
-}
-
-function isStringList(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((each) => typeof each === 'string');
 }
 
 /** The settings read through [get] by key under `testo.infection`; a value outside its type or choices gets the default (criterion 8). */

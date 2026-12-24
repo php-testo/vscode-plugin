@@ -1,3 +1,5 @@
+import { isRecord } from './jsonShape';
+
 /** The Composer package of Testo. */
 const TESTO_PACKAGE = 'testo/testo';
 
@@ -56,8 +58,4 @@ export function namesTestoPackage(path: string, text: string): boolean {
     const required = parsed[key];
     return isRecord(required) && Object.hasOwn(required, TESTO_PACKAGE);
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

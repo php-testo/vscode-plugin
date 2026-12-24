@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { readXml } from '../../coverage/xml';
 import { coveredSourceFiles } from './coverageCopy';
 import type { MutantTest } from './viewText';
+import { isRecord } from '../jsonShape';
 
 /**
  * The tests whose failure killed a mutant (spec S9, criterion 16; `KI:TestoMutantTests.kt` `killing`): Testo's Infection
@@ -70,10 +71,6 @@ function firstObject(text: string): string | undefined {
     }
   }
   return undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
