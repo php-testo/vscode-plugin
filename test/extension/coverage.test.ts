@@ -8,12 +8,20 @@ interface Recorded {
   readonly coverage: vscode.FileCoverage[];
   readonly output: string[];
   run?: vscode.TestRun;
+  /** Puts the controller's own createTestRun back. */
+  readonly restore: () => void;
 }
 
 /** Records the coverage and output of the runs [controller] creates. */
 function recordCoverage(controller: vscode.TestController): Recorded {
-  const recorded: Recorded = { coverage: [], output: [] };
   const createTestRun = controller.createTestRun.bind(controller);
+  const recorded: Recorded = {
+    coverage: [],
+    output: [],
+    restore: () => {
+      controller.createTestRun = createTestRun;
+    },
+  };
   controller.createTestRun = (request, name, persist) => {
     const run = createTestRun(request, name, persist);
     recorded.run = run;
@@ -80,6 +88,7 @@ describe('Testo coverage', () => {
       await api.coverageProfile.runHandler(new vscode.TestRunRequest([test], undefined, api.coverageProfile), cancellation.token);
     } finally {
       cancellation.dispose();
+      recorded.restore();
     }
     const output = recorded.output.join('');
     if (!xdebug) {
