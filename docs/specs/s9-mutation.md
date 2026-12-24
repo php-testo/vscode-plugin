@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.3 |
+| Version | 0.4 |
 | Date | 2026-12-23 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15) |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.4 (criteria 12, 16) approved by the lead, 2026-12-24 (#508) |
 | Item | #496 (parent #490); map `docs/feature-map.md` rows M1–M10, slice S9 |
 
 Prefixes:
@@ -70,14 +70,14 @@ The user mutates a passing coverage run with Infection without running the tests
 
 10. While Infection runs, the extension shall parse its TeamCity stream into files and mutants with mutator, hash, byte range and status from «Mutation result:» (else escaped on `testFailed`, skipped on `testIgnored`, killed on `testFinished`), and show progress «Mutation testing: <title>» with «<d> of <t> mutants» (`B:190-191`).
 11. When Infection exits, the extension shall read `mutations.log` diffs by hash, compute MSI and covered MSI as `KI:TestoMutationModel.kt:107-120`, and show «MSI n%, k escaped of t mutants» (`B:183`), «Stopped» for a stopped run (`B:184`), «–» for no score, with «Show Mutations» (`B:189`) and, when `report.html` exists, «Open the Mutation Report» (`B:180`).
-12. If Infection exits non-zero with no mutant and was not stopped, then the extension shall show «Infection exited with code N before mutating anything.» (`B:185`), keep the run out of the history, and show its output in the view with `B:199-200`.
+12. If Infection exits non-zero with no mutant and was not stopped, then the extension shall show «Infection exited with code N before mutating anything.» (`B:185`), keep the run out of the history, and show its output in the view with `B:199-200`, B:200 adapted to «Show Output opens it.»: VS Code has no output pane under the view (0.4).
 
 ### Mutations view (M5, M9)
 
 13. While a mutation run is shown, the view «Mutations» in its own container (`mutation.svg`) shall group by file, mutator or status (title toggle, default file, kept per workspace) and sort as `KI:TestoMutationPanel.kt:488-501`. A group row shows its escaped count (not under status grouping) and total; a file row shows its escaped count, «done of total» and «changed since the run» (`KI:TestoMutationPanel.kt:526-541,560`), plus this run's MSI of the file `msi% (defeated/considered)` in place of the coverage view's column (M9); a mutant row is titled by the grouping (mutator, file, or «mutator · file»), shows its status label or «prev → now» (`B:227`), «line N», «applied», and «changed since the run» outside file grouping (`KI:TestoMutationPanel.kt:558-598`).
 14. The view message shall be `B:197`, or `B:198` before any score; «Show Only Escaped» keeps escaped, formerly escaped and rerunning mutants; «Filter by Mutator» narrows to the chosen mutators.
 15. When a new mutation run starts, the view shall show it; «Pin» marks the shown run, and «Select Mutation Run…» lists pinned runs first, then the archived runs newest first, each with its Testo run's label, verdict, «MSI n%» or «Mutants d/t», «N escaped» and elapsed time.
-16. When a mutant is selected, the extension shall open a diff of its original and mutated code (Q4) and its tooltip shall hold status, «Before the rerun», Mutation ID, time, Killed by and Covered by (`B:203-207`); «Show Output» opens its output as a read-only document; «Edit Source» (context menu and inline action; a tree item has one command, `index.d.ts:12281`) opens the file at the mutant.
+16. When a mutant is selected, the extension shall open a diff of its original and mutated code (Q4) and its tooltip shall hold status, «Before the rerun», Mutation ID, time, Killed by and Covered by (`B:203-207`; Killed by from the mutant's output as `KI:TestoMutantTests.kt` reads it; Covered by needs the coverage-xml index and comes with slice S9.3, 0.4); «Show Output» opens its output as a read-only document; «Edit Source» (context menu and inline action; a tree item has one command, `index.d.ts:12281`) opens the file at the mutant.
 17. When a file of the run is unsaved, or its SHA-256 differs from the one in `mutation.json`, the extension shall mark it «changed since the run», checked 300 ms after a change (`KI:TestoMutationPanel.kt:205-206`).
 
 ### Actions (M6)
@@ -149,7 +149,7 @@ The user mutates a passing coverage run with Infection without running the tests
 |---|---|---|---|
 | S9.1 | Readiness, command, process and stop, parsers, score, archive and the S7 ties (without the view parts of 9, 11, 12) | 3, 4, 6–12, 26, 27 | S6, S7.2; Q3, Q8 |
 | S9.2 | Mutations view with Stop, «Show Mutations», failed-run output; details, run picker, pin, changed flag | 9, 11, 12 (view parts), 13–17 | S9.1; Q4 |
-| S9.3 | Mutation profile, «Mutate» on a run, a second start, Repeat Run | 1, 2 (run actions), 5, 28 | S9.2, S7.2, S4.1; Q1, Q2 |
+| S9.3 | Mutation profile, «Mutate» on a run, a second start, Repeat Run, Covered by | 1, 2 (run actions), 5, 16 (Covered by), 28 | S9.2, S7.2, S4.1; Q1, Q2 |
 | S9.4 | Rerun, Rerun Mutation Testing, Apply, Revert, Ignore, Tests, Copy ID | 18–22 | S9.2 |
 | S9.5 | Editor marks, hover, code actions | 23, 24 | S9.2 |
 | S9.6 | Mutate File / Folder, the report tab | 2 (files), 25 | S9.3; Q5–Q7 |
