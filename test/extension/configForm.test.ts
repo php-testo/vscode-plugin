@@ -57,7 +57,7 @@ describe('Testo run configuration form (S11.2)', () => {
 
   after(() => {
     if (!settingsFolderExisted) {
-      fs.rmSync(settingsFolder, { recursive: true, force: true });
+      fs.rmSync(settingsFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 

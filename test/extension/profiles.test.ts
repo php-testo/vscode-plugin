@@ -33,7 +33,7 @@ describe('Testo named profiles (S11.1)', () => {
   after(async () => {
     await vscode.workspace.getConfiguration('testo').update('profiles', undefined, vscode.ConfigurationTarget.Workspace);
     if (!settingsFolderExisted) {
-      fs.rmSync(settingsFolder, { recursive: true, force: true });
+      fs.rmSync(settingsFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 
