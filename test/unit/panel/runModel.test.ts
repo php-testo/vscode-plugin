@@ -476,3 +476,24 @@ describe('RunModel time and assertions', () => {
     expect(run({ lines, exitCode: 0 }).state().totalTooltip).toBe('2 of 2 tests finished. Click to show the whole tree');
   });
 });
+
+describe('RunModel without output', () => {
+  it('keeps no output, but counts and judges the run as one that keeps it (S7 criterion 3)', () => {
+    const lean = new RunModel(Date.now, { keepOutput: false });
+    const full = new RunModel();
+    for (const model of [lean, full]) {
+      model.runStarted(['C:/project']);
+      model.processStarted(0, 'C:/project');
+      for (const line of fixture('fail.txt')) {
+        model.stdout(0, line);
+      }
+      model.stderr(0, 'Deprecated: x');
+      model.processExited(0, 1);
+      model.runEnded(false);
+    }
+
+    expect(lean.state().output).toEqual([]);
+    expect(full.state().output.length).toBeGreaterThan(0);
+    expect([lean.state().counters, lean.state().verdict]).toEqual([full.state().counters, full.state().verdict]);
+  });
+});

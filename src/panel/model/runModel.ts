@@ -2,7 +2,7 @@ import { parseServiceMessage, type ServiceMessage } from '../../teamcity/service
 import type { ReportButton } from '../../testo/reportButton';
 import { NODE_MESSAGES } from '../../testo/runReader';
 import type { RunObserver } from '../../vscode/runObserver';
-import { OutputLog, type ChannelHints, type OutputChunk } from './outputLog';
+import { DiscardedOutput, OutputLog, type ChannelHints, type OutputChunk } from './outputLog';
 import { ROOT, RunTree, type PanelNode } from './runTree';
 import { TESTO_STATUSES, toStatus, type TestoStatus } from './status';
 import { formatElapsed, RunTimings, timeTooltip, totalTooltip, type TooltipLine } from './timings';
@@ -58,7 +58,7 @@ export class RunModel implements RunObserver {
   private tops: string[] = [];
   private groupFolders = false;
   private timings = new RunTimings();
-  private log = new OutputLog();
+  private log: OutputLog;
   /** What closed a test before its testFinished, for a Testo that sends no `status` (0.10.39). */
   private verdicts = new Map<string, TestoStatus>();
   /** The sum of the `assertions` attributes; undefined while none arrived. */
@@ -69,8 +69,20 @@ export class RunModel implements RunObserver {
   private gated = new Set<number>();
   private reportButtons: readonly ReportButton[] = [];
 
-  /** [now] reads the clock in milliseconds; tests pass their own. */
-  constructor(private readonly now: () => number = Date.now) {}
+  /**
+   * [now] reads the clock in milliseconds; tests pass their own. Without [options] `keepOutput`, the model keeps no
+   * output and only counts and judges the run (S7 criterion 3).
+   */
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly options: { readonly keepOutput: boolean } = { keepOutput: true },
+  ) {
+    this.log = this.newLog();
+  }
+
+  private newLog(): OutputLog {
+    return this.options.keepOutput ? new OutputLog() : new DiscardedOutput();
+  }
 
   /** How many `testStarted` messages this run has read. */
   get testsStarted(): number {
@@ -81,7 +93,7 @@ export class RunModel implements RunObserver {
   runStarted(folders: readonly string[]): void {
     this.tree = new RunTree();
     this.timings = new RunTimings();
-    this.log = new OutputLog();
+    this.log = this.newLog();
     this.verdicts = new Map();
     this.assertions = undefined;
     this.started = 0;

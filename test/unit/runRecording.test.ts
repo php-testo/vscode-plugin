@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEventLog } from '../../src/testo/runArchive';
-import { RunRecording } from '../../src/testo/runRecording';
+import { RunRecording, type LogFile } from '../../src/testo/runRecording';
 import { fanOut, silentObserver, type RunObserver } from '../../src/vscode/runObserver';
 
 const START = 1_700_000_000_000;
@@ -113,6 +113,56 @@ describe('RunRecording (S7 criteria 1, 3, 4, 6)', () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/^Cannot record the Testo run in .*output\.log: /);
     expect(run.summary().processes).toEqual([{ folder: 'app', cwd: '/w/app', command: ['php'], exitCode: 0 }]);
+  });
+});
+
+describe('RunRecording output.log file', () => {
+  function fakeFile(failOn?: string) {
+    const calls: string[] = [];
+    const logFile: LogFile = {
+      open: (file) => {
+        calls.push(`open ${path.basename(file)}`);
+        return 7;
+      },
+      write: (descriptor, text) => {
+        if (failOn !== undefined && text.includes(failOn)) {
+          throw new Error('ENOSPC');
+        }
+        calls.push(`write ${String(descriptor)} ${(JSON.parse(text) as { e: string }).e}`);
+      },
+      close: (descriptor) => calls.push(`close ${String(descriptor)}`),
+    };
+    return { calls, logFile };
+  }
+
+  function run(logFile: LogFile, failures: string[] = []) {
+    return new RunRecording({ folder: runFolder, startedAt: START, now: () => START, folderName: (each) => each, failed: (message) => failures.push(message), logFile });
+  }
+
+  it('opens output.log once for the whole run and closes it at the run end', () => {
+    const { calls, logFile } = fakeFile();
+    const recording = run(logFile);
+
+    recording.runStarted(['/w']);
+    recording.stdout(0, 'a');
+    recording.stdout(0, 'b');
+    recording.runEnded(false);
+
+    expect(calls).toEqual(['open output.log', 'write 7 runStarted', 'write 7 stdout', 'write 7 stdout', 'write 7 runEnded', 'close 7']);
+  });
+
+  it('closes output.log at the first write error', () => {
+    const { calls, logFile } = fakeFile('stderr');
+    const failures: string[] = [];
+    const recording = run(logFile, failures);
+
+    recording.runStarted(['/w']);
+    recording.stderr(0, 'x');
+    recording.stdout(0, 'y');
+    recording.runEnded(false);
+
+    expect(calls).toEqual(['open output.log', 'write 7 runStarted', 'close 7']);
+    expect(failures).toHaveLength(1);
   });
 });
 

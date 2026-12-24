@@ -112,3 +112,30 @@ function comparison(attributes: Readonly<Record<string, string>>): string {
 function nonBlank(value: string | undefined): string | undefined {
   return value === undefined || value.trim() === '' ? undefined : value;
 }
+
+/** An output log that keeps nothing, for a run model that only counts and judges its run. */
+export class DiscardedOutput extends OutputLog {
+  override std(): void {
+    // Kept by no one.
+  }
+
+  override failed(): void {
+    // Kept by no one.
+  }
+
+  override standalone(): void {
+    // Kept by no one.
+  }
+
+  override buildProblem(): void {
+    // Kept by no one.
+  }
+
+  override processLine(): void {
+    // Kept by no one.
+  }
+
+  override runError(): void {
+    // Kept by no one.
+  }
+}
