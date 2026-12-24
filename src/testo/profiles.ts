@@ -1,7 +1,3 @@
-import { filterOf, type ProcessArguments } from './commandLine';
-import { debugEnvironment } from './debugLaunch';
-import type { TestLocation } from './locationHint';
-
 /** A kind of run a named profile offers (spec S11, criterion 1). */
 export type ProfileKind = 'run' | 'debug' | 'coverage' | 'mutation';
 
@@ -154,8 +150,8 @@ function readKinds(value: unknown, problems: string[]): ProfileKind[] {
     problems.push(`kinds must be a list of ${PROFILE_KINDS.join(', ')}`);
     return [...PROFILE_KINDS];
   }
-  return value.filter((kind): kind is ProfileKind => {
-    if (PROFILE_KINDS.includes(kind as ProfileKind)) {
+  return value.filter((kind: unknown): kind is ProfileKind => {
+    if (PROFILE_KINDS.some((known) => known === kind)) {
       return true;
     }
     problems.push(`unknown kind «${String(kind)}»`);
@@ -175,7 +171,7 @@ function readSettings(value: unknown, problems: string[]): Record<string, unknow
   for (const [key, setting] of Object.entries(value)) {
     const check = Object.hasOwn(RUN_TIME_KEYS, key) ? RUN_TIME_KEYS[key] : undefined;
     if (check === undefined) {
-      problems.push(`settings.${key} is not a run-time setting`);
+      problems.push(key.startsWith('infection.') ? `settings.${key} is not supported yet` : `settings.${key} is not a run-time setting`);
     } else if (!check(setting)) {
       problems.push(`settings.${key} has a value of the wrong type`);
     } else {
@@ -187,6 +183,21 @@ function readSettings(value: unknown, problems: string[]): Record<string, unknow
 
 function warning(subject: string, reason: string): string {
   return `testo.profiles: ${subject}: ${reason}.`;
+}
+
+/**
+ * [profiles] with only the kinds of [runnable], and a warning for each profile left with none (criterion 4): `mutation`
+ * is read, but runs only once mutation testing is built.
+ */
+export function runnableProfiles(profiles: readonly TestoProfile[], runnable: ReadonlySet<ProfileKind>): ProfilesRead {
+  const warnings: string[] = [];
+  const kept = profiles.map((profile) => ({ ...profile, kinds: profile.kinds.filter((kind) => runnable.has(kind)) }));
+  for (const profile of kept) {
+    if (profile.kinds.length === 0) {
+      warnings.push(warning(profile.name, 'it has no kind this version runs; mutation comes with mutation testing'));
+    }
+  }
+  return { profiles: kept, warnings };
 }
 
 /** The label of the test run profile of [name] for [kind] (criterion 5). */
@@ -223,119 +234,6 @@ export function diffProfiles(before: readonly TestoProfile[], after: readonly Te
     add: next.filter((slot) => !oldKeys.has(key(slot))),
     keep: next.filter((slot) => oldKeys.has(key(slot))),
   };
-}
-
-/** The `--suite` and `--group` arguments of a profile (criterion 8); an excluded group gets one leading `!`. */
-export function filterArguments(filter: Pick<TestoProfile, 'suites' | 'groups' | 'excludeGroups'>): string[] {
-  return [
-    ...filter.suites.flatMap((suite) => ['--suite', suite]),
-    ...filter.groups.flatMap((group) => ['--group', group]),
-    ...filter.excludeGroups.flatMap((group) => ['--group', group.startsWith('!') ? group : `!${group}`]),
-  ];
-}
-
-/**
- * The `--type` values of a process under a profile's [types] (criterion 9): all of them for a process without a type of
- * its own; its [own] type when the profile allows it; undefined when the profile leaves the process out.
- */
-export function processTypes(types: readonly string[], own: string | undefined): readonly string[] | undefined {
-  if (own === undefined) {
-    return types;
-  }
-  const positive = types.filter((type) => !type.startsWith('!'));
-  const allowed = (positive.length === 0 || positive.includes(own)) && !types.includes(`!${own}`);
-  return allowed ? [own] : undefined;
-}
-
-/** The notice for an [item] that profile [name] leaves out by its type (criterion 9). */
-export function skippedTypeNotice(item: string, name: string, type: string): string {
-  return `Skipped ${item}: profile ${name} leaves out type ${type}.`;
-}
-
-/**
- * Reads a run-time key as a run under a profile with [settings] does (criterion 7): the profile's value over the
- * folder's from [folder]; `env` merged by variable name, the profile's winning.
- */
-export function profileSettings(folder: (key: string) => unknown, settings: Readonly<Record<string, unknown>>): (key: string) => unknown {
-  return (key) => {
-    if (!Object.hasOwn(settings, key)) {
-      return folder(key);
-    }
-    const value = settings[key];
-    if (key !== 'env') {
-      return value;
-    }
-    const inherited = folder(key);
-    return { ...(isObject(inherited) ? inherited : {}), ...(isObject(value) ? value : {}) };
-  };
-}
-
-/** A process of a run under a profile: its argument parts and the targets it runs. */
-export interface ProfiledProcess {
-  readonly parts: ProcessArguments;
-  readonly targets: readonly TestLocation[];
-}
-
-/**
- * The processes of a folder under [profile] (criteria 8–10): each gets the profile's filter and the types of
- * {@link processTypes}; a process the profile leaves out by its type is dropped with a notice per target. Without a
- * profile, or with an empty filter, every process stays as it is.
- */
-export function applyProfile(
-  processes: readonly ProcessArguments[],
-  targetLists: readonly (readonly TestLocation[])[],
-  profile: Pick<TestoProfile, 'name' | 'types' | 'suites' | 'groups' | 'excludeGroups'> | undefined,
-): { readonly processes: readonly ProfiledProcess[]; readonly skipped: readonly string[] } {
-  const kept: ProfiledProcess[] = [];
-  const skipped: string[] = [];
-  const filter = profile === undefined ? [] : filterArguments(profile);
-  for (const [index, parts] of processes.entries()) {
-    const targets = targetLists[index] ?? [];
-    const own = parts.types?.[0];
-    if (profile === undefined) {
-      kept.push({ parts, targets });
-      continue;
-    }
-    const types = processTypes(profile.types, own);
-    if (types === undefined) {
-      skipped.push(...targets.map((target) => skippedTypeNotice(filterOf(target) ?? target.path, profile.name, own ?? '')));
-      continue;
-    }
-    const typed = types.length === 0 ? withoutTypes(parts) : { ...parts, types };
-    kept.push({ parts: filter.length === 0 ? typed : { ...typed, filter }, targets });
-  }
-  return { processes: kept, skipped };
-}
-
-type Environment = Readonly<Record<string, string | undefined>>;
-
-/**
- * The whole environment of a process (criterion 3): the [inherited] one, then `testo.env` ([env]), then what the
- * extension sets ([coverage]'s engine variables, or debug's, which also drop `XDEBUG_CONFIG`). Undefined when the child
- * may inherit the extension's own: nothing to add, or a prefix, which passes the variables through `env` instead.
- */
-export function processEnvironment(input: {
-  readonly inherited: Environment;
-  readonly env: Readonly<Record<string, string>>;
-  readonly debug: boolean;
-  readonly prefixed: boolean;
-  readonly namesIgnoreCase: boolean;
-  readonly coverage?: (base: Environment) => Environment | undefined;
-}): Environment | undefined {
-  const base = { ...input.inherited, ...input.env };
-  if (input.debug) {
-    return debugEnvironment(base, input.namesIgnoreCase);
-  }
-  if (input.prefixed) {
-    return undefined;
-  }
-  return input.coverage?.(base) ?? (Object.keys(input.env).length === 0 ? undefined : base);
-}
-
-function withoutTypes(parts: ProcessArguments): ProcessArguments {
-  const copy = { ...parts };
-  delete (copy as { types?: readonly string[] }).types;
-  return copy;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyProfile, diffProfiles, filterArguments, processEnvironment, processTypes, profileLabel, profileSettings, readProfiles, skippedTypeNotice, type TestoProfile } from '../../src/testo/profiles';
+import { diffProfiles, profileLabel, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -130,6 +130,7 @@ describe('readProfiles (S11 criteria 1, 4, 5)', () => {
             env: { A: 1 },
             'coverage.engine': 'phpdbg',
             'coverage.formats_': [],
+            'infection.threads': 'max',
           },
         },
       ],
@@ -156,6 +157,7 @@ describe('readProfiles (S11 criteria 1, 4, 5)', () => {
       'testo.profiles: P: settings.env has a value of the wrong type.',
       'testo.profiles: P: settings.coverage.engine has a value of the wrong type.',
       'testo.profiles: P: settings.coverage.formats_ is not a run-time setting.',
+      'testo.profiles: P: settings.infection.threads is not supported yet.',
     ]);
   });
 
@@ -207,116 +209,10 @@ describe('diffProfiles (S11 criterion 6)', () => {
   });
 });
 
-describe('filterArguments (S11 criterion 8)', () => {
-  it('gives --suite per suite, --group per group and --group !<g> per excluded group, a leading ! kept once', () => {
-    // BL:command-run.txt «groups and excluded groups» and «suites and type».
-    expect(filterArguments({ suites: ['Unit', 'My Suite'], groups: ['db', 'a b'], excludeGroups: ['slow', '!flaky'] })).toEqual([
-      '--suite',
-      'Unit',
-      '--suite',
-      'My Suite',
-      '--group',
-      'db',
-      '--group',
-      'a b',
-      '--group',
-      '!slow',
-      '--group',
-      '!flaky',
-    ]);
-    expect(filterArguments({ suites: [], groups: [], excludeGroups: [] })).toEqual([]);
-  });
-});
-
-describe('processTypes (S11 criterion 9)', () => {
-  it('gives a process without a type of its own every type of the profile', () => {
-    expect(processTypes(['bench', '!test'], undefined)).toEqual(['bench', '!test']);
-    expect(processTypes([], undefined)).toEqual([]);
-  });
-
-  it('keeps an own type the profile allows, and skips one it leaves out', () => {
-    expect(processTypes([], 'bench')).toEqual(['bench']);
-    expect(processTypes(['!bench'], 'test')).toEqual(['test']);
-    expect(processTypes(['test'], 'test')).toEqual(['test']);
-    expect(processTypes(['!bench'], 'bench')).toBeUndefined();
-    expect(processTypes(['test'], 'bench')).toBeUndefined();
-    expect(processTypes(['test', '!test'], 'test')).toBeUndefined();
-  });
-
-  it('words the skip notice', () => {
-    expect(skippedTypeNotice('tests/CalcBench.php', 'Fast', 'bench')).toBe('Skipped tests/CalcBench.php: profile Fast leaves out type bench.');
-  });
-});
-
-describe('profileSettings (S11 criterion 7, «Run-time keys»)', () => {
-  const folder: Record<string, unknown> = { php: 'php', env: { A: 'folder', B: 'folder' }, runnerOptions: ['-q'] };
-  const get = (key: string): unknown => folder[key];
-
-  it('gives the profile value of a run-time key over the folder value, and the folder value for the rest', () => {
-    const read = profileSettings(get, { php: '/opt/php', runnerOptions: [] });
-    expect(read('php')).toBe('/opt/php');
-    expect(read('runnerOptions')).toEqual([]);
-    expect(read('include')).toBeUndefined();
-  });
-
-  it('merges env by variable name, the profile winning', () => {
-    expect(profileSettings(get, { env: { B: 'profile', C: 'profile' } })('env')).toEqual({ A: 'folder', B: 'profile', C: 'profile' });
-    expect(profileSettings(get, {})('env')).toEqual({ A: 'folder', B: 'folder' });
-    expect(profileSettings(() => undefined, { env: { C: 'profile' } })('env')).toEqual({ C: 'profile' });
-  });
-});
-
-describe('applyProfile (S11 criteria 8-10)', () => {
-  const BASE = ['run', '-q', '-n', '--teamcity'];
-  const bench = { path: '/p/tests/CalcBench.php', symbol: '\\CalcBench', member: 'sum', kind: 'bench' };
-  const test = { path: '/p/tests/CalcTest.php', symbol: '\\CalcTest', member: 'adds', kind: 'test' };
-  const processes = [
-    { leading: BASE, selectors: ['--path', 'tests/A.php'] },
-    { leading: BASE, types: ['bench'], selectors: ['--filter', 'CalcBench::sum'] },
-    { leading: BASE, types: ['test'], selectors: ['--filter', 'CalcTest::adds'] },
-  ];
-  const targets = [[{ path: '/p/tests/A.php' }], [bench], [test]];
-
-  it('leaves every process as it is without a profile, and with an empty filter (criterion 10)', () => {
-    expect(applyProfile(processes, targets, undefined)).toEqual({ processes: processes.map((parts, index) => ({ parts, targets: targets[index] })), skipped: [] });
-    expect(applyProfile(processes, targets, profile('Empty'))).toEqual(applyProfile(processes, targets, undefined));
-  });
-
-  it('adds the filter to every process, gives the profile types to one without its own, and skips one it leaves out', () => {
-    const result = applyProfile(processes, targets, profile('Fast', { types: ['!bench'], suites: ['Unit'], groups: ['db'] }));
-
-    expect(result.processes).toEqual([
-      { parts: { ...processes[0], types: ['!bench'], filter: ['--suite', 'Unit', '--group', 'db'] }, targets: targets[0] },
-      { parts: { ...processes[2], types: ['test'], filter: ['--suite', 'Unit', '--group', 'db'] }, targets: targets[2] },
-    ]);
-    expect(result.skipped).toEqual(['Skipped CalcBench::sum: profile Fast leaves out type bench.']);
-  });
-});
-
-describe('processEnvironment (S11 criterion 3)', () => {
-  const inherited = { PATH: '/bin', XDEBUG_CONFIG: 'idekey=x', XDEBUG_MODE: 'off' };
-
-  it('inherits the environment with testo.env over it, and leaves it to the child when testo.env is empty', () => {
-    expect(processEnvironment({ inherited, env: { APP_ENV: 'test', PATH: '/opt' }, debug: false, prefixed: false, namesIgnoreCase: false })).toEqual({
-      PATH: '/opt',
-      XDEBUG_CONFIG: 'idekey=x',
-      XDEBUG_MODE: 'off',
-      APP_ENV: 'test',
-    });
-    expect(processEnvironment({ inherited, env: {}, debug: false, prefixed: false, namesIgnoreCase: false })).toBeUndefined();
-  });
-
-  it('lets the coverage engine variables win over testo.env', () => {
-    const coverage = (base: Readonly<Record<string, string | undefined>>) => ({ ...base, XDEBUG_MODE: 'coverage' });
-    expect(processEnvironment({ inherited, env: { XDEBUG_MODE: 'debug' }, debug: false, prefixed: false, namesIgnoreCase: false, coverage })?.['XDEBUG_MODE']).toBe('coverage');
-  });
-
-  it('removes XDEBUG_CONFIG in a debug run even when testo.env sets it', () => {
-    const environment = processEnvironment({ inherited, env: { XDEBUG_CONFIG: 'idekey=mine', A: '1' }, debug: true, prefixed: false, namesIgnoreCase: false });
-    expect(environment).toEqual({ PATH: '/bin', A: '1', XDEBUG_MODE: 'debug' });
-  });
-
-  it('leaves the environment to the child under a prefix, where the variables go through env', () => {
-    expect(processEnvironment({ inherited, env: { A: '1' }, debug: false, prefixed: true, namesIgnoreCase: false })).toBeUndefined();
+describe('runnableProfiles (S11 criterion 4, review finding 3)', () => {
+  it('keeps the kinds this version runs and warns once for a profile left with none', () => {
+    const read = runnableProfiles([profile('Mut', { kinds: ['mutation'] }), profile('All')], new Set(['run', 'debug', 'coverage']));
+    expect(read.profiles.map((each) => each.kinds)).toEqual([[], ['run', 'debug', 'coverage']]);
+    expect(read.warnings).toEqual(['testo.profiles: Mut: it has no kind this version runs; mutation comes with mutation testing.']);
   });
 });

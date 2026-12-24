@@ -161,7 +161,7 @@ export class CoverageJob {
   async admit(
     folder: vscode.WorkspaceFolder,
     php: string,
-    probe: { readonly file: string; readonly leading: readonly string[] },
+    probe: { readonly file: string; readonly leading: readonly string[]; readonly environment?: Readonly<Record<string, string | undefined>> },
     cwd: string,
     token: StopToken,
   ): Promise<boolean> {
@@ -169,7 +169,7 @@ export class CoverageJob {
     if (engine === 'none') {
       return true;
     }
-    const modules = await listPhpModules(probe.file, cwd, probe.leading, token);
+    const modules = await listPhpModules(probe.file, cwd, probe.leading, token, probe.environment);
     if (modules === undefined) {
       return false;
     }

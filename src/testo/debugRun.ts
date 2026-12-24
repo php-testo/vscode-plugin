@@ -101,11 +101,11 @@ export interface DebugRunHost {
   readonly port: number;
   /** The run has the lock and begins: views may show it now. A run refused as busy never begins. */
   begin(): void;
-  /** The PHP binary of each folder of the run. */
-  readonly interpreters: readonly string[];
+  /** The PHP binary of each folder of the run, with the options and variables it runs with (spec S11, criterion 3). */
+  readonly interpreters: readonly XdebugTarget[];
   /** Whether `xdebug.php-debug` is installed and enabled. */
   phpDebugInstalled(): boolean;
-  checkXdebug(php: string): Promise<XdebugCheck>;
+  checkXdebug(target: XdebugTarget): Promise<XdebugCheck>;
   /** Shows an error; [offersPhpDebug] adds a button that opens PHP Debug in the Extensions view. */
   showError(message: string, offersPhpDebug: boolean): void;
   /** Starts the run's session; undefined when it did not start. */
@@ -114,6 +114,13 @@ export interface DebugRunHost {
   runProcesses(stop: StopToken): Promise<void>;
   /** Marks each test that started and has no outcome as errored with [message]. */
   markStopped(message: string): void;
+}
+
+/** A PHP binary whose Xdebug a debug run checks: `testo.phpOptions` and `testo.env` may load it. */
+export interface XdebugTarget {
+  readonly php: string;
+  readonly phpOptions: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
 }
 
 /** How a debug run ended. */
@@ -147,8 +154,9 @@ async function checkedRun(host: DebugRunHost): Promise<DebugRunEnd> {
     host.showError('Debugging Testo tests needs the PHP Debug extension (xdebug.php-debug). Install or enable it.', true);
     return 'checkFailed';
   }
-  for (const php of new Set(host.interpreters)) {
-    const problem = xdebugProblem(php, await host.checkXdebug(php));
+  const targets = new Map(host.interpreters.map((target) => [JSON.stringify([target.php, target.phpOptions, target.env]), target]));
+  for (const target of targets.values()) {
+    const problem = xdebugProblem(target.php, await host.checkXdebug(target));
     if (problem !== undefined) {
       host.showError(problem, false);
       return 'checkFailed';

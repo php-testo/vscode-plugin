@@ -22,7 +22,7 @@ import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
 import type { RunScope } from './testo/runScope';
 import { TestRunner } from './vscode/testRunner';
-import { affectsMinLogLevel, readMinLogLevel } from './vscode/settings';
+import { affectsMinLogLevel, readMinLogLevel, type ProfileValues } from './vscode/settings';
 import { TestoGate } from './vscode/testoGate';
 import { TestTree } from './vscode/testTree';
 
@@ -102,7 +102,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const configs = new SuiteConfigs(parser, log);
   const tree = new TestTree(controller, parser, log, configs);
   const clock = new ReplayClock();
-  const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action), clock.now);
+  const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action), clock.now, (): ProfileValues | undefined => runner.shownProfile);
   panel.session.setMinLevel(readMinLogLevel());
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);
