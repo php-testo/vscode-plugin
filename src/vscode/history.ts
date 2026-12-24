@@ -100,6 +100,11 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     }
   }
 
+  /** Whether a run is in progress; read anew after each await. */
+  private busy(): boolean {
+    return this.reports.history.running;
+  }
+
   private shown(): Shown | undefined {
     const live = this.reports.currentRunId();
     return this.shownReplay ?? (live === undefined ? undefined : { id: live, replay: false });
@@ -117,7 +122,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     if (run === undefined) {
       return;
     }
-    if (this.reports.history.running) {
+    if (this.busy()) {
       void vscode.window.showInformationMessage(REPLAY_BUSY);
       return;
     }
@@ -127,6 +132,11 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       return;
     }
     await vscode.commands.executeCommand('testo.panel.focus');
+    // A run may have started while the panel opened; it owns the panel now (criterion 14).
+    if (this.busy()) {
+      void vscode.window.showInformationMessage(REPLAY_BUSY);
+      return;
+    }
     this.shownReplay = { id: run.id, replay: true };
     this.panel.setReplayTitle(loaded.manifest.label);
     replayLog(loaded.log, loaded.manifest.startedAt, this.panel.session, this.clock);
