@@ -18,7 +18,7 @@ describe('Testo reports', () => {
     await api.discovered;
   });
 
-  // S5 criteria 1, 2, 5, 6, 7: a run writes both reports into its own run folder and records them.
+  // S5 criteria 1, 2, 5, 6, 7 and S7 criteria 2, 3: a run writes both reports into its own run folder and records them.
   it('writes the HTML and JUnit reports of a run into its run folder', async function () {
     this.timeout(120000);
     await api.run(new vscode.TestRunRequest());
@@ -35,7 +35,12 @@ describe('Testo reports', () => {
     assert.ok(html !== undefined && fs.existsSync(html.path));
     const runFolder = path.dirname(path.dirname(html.path));
     assert.equal(path.basename(path.dirname(html.path)), 'p0');
-    const record: unknown = JSON.parse(fs.readFileSync(path.join(runFolder, 'run.json'), 'utf8'));
-    assert.deepEqual(record, { profile: 'run', folders: [vscode.workspace.workspaceFolders?.[0]?.uri.fsPath], reports });
+    // S7 criteria 2, 3: run.json is the manifest of the run, complete once it ended.
+    const record = JSON.parse(fs.readFileSync(path.join(runFolder, 'run.json'), 'utf8')) as Record<string, unknown>;
+    assert.deepEqual(
+      { format: record['format'], profile: record['profile'], folders: record['folders'], label: record['label'], request: record['request'], retention: record['retention'], cancelled: record['cancelled'], reports: record['reports'] },
+      { format: 1, profile: 'run', folders: [vscode.workspace.workspaceFolders?.[0]?.uri.fsPath], label: 'All tests', request: 'all', retention: 'auto', cancelled: false, reports },
+    );
+    assert.equal(typeof record['endedAt'], 'number');
   });
 });
