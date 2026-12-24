@@ -119,3 +119,13 @@ export function prefixStartError(prefix: readonly string[], reason: string): str
 export function debugRefusal(prefixes: readonly (readonly string[])[]): string | undefined {
   return prefixes.some((prefix) => prefix.length > 0) ? DEBUG_UNDER_PREFIX : undefined;
 }
+
+export const COVERAGE_UNDER_PREFIX = 'Coverage through testo.commandPrefix is not supported yet.';
+
+/**
+ * Why a Coverage run must not start: a prefix in any of its folders. A stopgap until S10.2 (criteria 11, 12, 17) maps
+ * the probe, `XDEBUG_MODE` and the report paths into the container; without them the coverage comes out empty.
+ */
+export function coverageRefusal(prefixes: readonly (readonly string[])[]): string | undefined {
+  return prefixes.some((prefix) => prefix.length > 0) ? COVERAGE_UNDER_PREFIX : undefined;
+}
