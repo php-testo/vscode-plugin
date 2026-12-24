@@ -202,6 +202,41 @@
           "scope": "resource",
           "description": "Glob of the files never searched for Testo tests."
         },
+        "testo.coverage.formats": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["cobertura", "clover", "coverage-xml"]
+          },
+          "uniqueItems": true,
+          "default": ["cobertura", "coverage-xml"],
+          "scope": "resource",
+          "description": "The coverage reports Testo writes on a coverage run. With none, Testo collects coverage with a bare --coverage."
+        },
+        "testo.coverage.level": {
+          "type": "string",
+          "enum": ["auto", "line", "branch", "path"],
+          "default": "auto",
+          "scope": "resource",
+          "description": "Testo's --coverage-level. auto sends branch for Xdebug with Cobertura or Clover, else none. Needs Testo 0.10.41 or later."
+        },
+        "testo.coverage.engine": {
+          "type": "string",
+          "enum": ["xdebug", "pcov", "none"],
+          "enumDescriptions": ["Set XDEBUG_MODE=coverage.", "Pass -dpcov.enabled=1 to PHP.", "Enable no engine."],
+          "default": "xdebug",
+          "scope": "resource",
+          "description": "The PHP extension a coverage run enables. Testo picks the driver itself."
+        },
+        "testo.coverage.options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": ["--type=!bench"],
+          "scope": "resource",
+          "description": "Testo options added to coverage runs only. --type=!bench is left out for a run of a bench."
+        },
         "testo.reports.html": {
           "type": "boolean",
           "default": true,

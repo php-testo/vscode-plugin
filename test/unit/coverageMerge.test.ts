@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCobertura } from '../../src/coverage/cobertura';
-import { fileSummary, mergeReports } from '../../src/coverage/merge';
+import { fileSummary, mergeReports, statementsOf } from '../../src/coverage/merge';
 import type { ReportFile } from '../../src/coverage/model';
 import { inScope } from '../../src/coverage/paths';
 
@@ -113,5 +113,16 @@ describe('fileSummary (criterion 14)', () => {
   it('counts the merged lines of a file Cobertura also lists', () => {
     const [merged] = mergeReports([report('/a.php', [[1, true]], { totals: 9 }), report('/a.php', [[1, true], [2, false]])]);
     expect(merged === undefined ? undefined : fileSummary(merged)).toEqual({ statements: { covered: 1, total: 2 } });
+  });
+});
+
+describe('statementsOf (criterion 15)', () => {
+  it('gives each merged line, zero-based, with as many branches as its total and the covered number of them executed', () => {
+    const [merged] = mergeReports([report('/a.php', [[3, true, [1, 3]], [1, false], [2, true]])]);
+    expect(merged === undefined ? [] : statementsOf(merged)).toEqual([
+      { line: 0, executed: false, branches: [] },
+      { line: 1, executed: true, branches: [] },
+      { line: 2, executed: true, branches: [true, false, false] },
+    ]);
   });
 });

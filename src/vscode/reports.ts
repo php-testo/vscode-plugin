@@ -229,6 +229,11 @@ export class ReportRun {
     return notice === undefined ? { flags } : { flags, notice };
   }
 
+  /** The folder of process [index] of the run, where its reports go. */
+  processFolder(index: number): string {
+    return this.folder.processFolder(index);
+  }
+
   /** Testo of process [index], started in [cwd] for workspace folder [folder], announced [report] (criterion 6). */
   announce(index: number, cwd: string, folder: string, report: ReportEvent): void {
     this.announced.announce(index, cwd, folder, report);

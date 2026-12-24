@@ -60,12 +60,12 @@ describe('discovery log lines', () => {
           line: 4,
           endLine: 20,
           methods: [
-            { name: 'adds', line: 6, endLine: 7, tags: [], children: [] },
-            { name: 'subtracts', line: 9, endLine: 10, tags: [], children: [] },
+            { name: 'adds', line: 6, endLine: 7, tags: [], kinds: ['test' as const], children: [] },
+            { name: 'subtracts', line: 9, endLine: 10, tags: [], kinds: ['test' as const], children: [] },
           ],
         },
       ],
-      functions: [{ name: 'medianOf', fqn: '\\App\\medianOf', line: 22, endLine: 23, tags: [], children: [] }],
+      functions: [{ name: 'medianOf', fqn: '\\App\\medianOf', line: 22, endLine: 23, tags: [], kinds: ['test' as const], children: [] }],
     };
     expect(fileLine('d:/ws/tests/CalcTest.php', found)).toBe(
       'd:/ws/tests/CalcTest.php: 3 tests: \\App\\CalcTest::adds, \\App\\CalcTest::subtracts, \\App\\medianOf',

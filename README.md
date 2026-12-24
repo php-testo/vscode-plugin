@@ -70,6 +70,12 @@ VS Code allows.
   toolbar ends the run and marks the interrupted test errored. PHP Debug's defaults apply: `launch.json` is not read.
   Before the session starts, the run checks that PHP Debug is enabled and that `testo.php` loads Xdebug
   (`php --ri xdebug`), and it names the port when the session cannot listen. One debug run goes at a time.
+- **Coverage.** The Coverage profile runs the same tests with coverage and fills VS Code's Test Coverage view and the
+  editor gutter: covered lines, and branches with Xdebug. Testo writes the reports of `testo.coverage.formats` into
+  the run's own folder; the extension reads the Cobertura report when the last process ends. Files under the working
+  directory's `vendor/` and outside the workspace folder are left out. Before the run, `php -m` checks that the
+  engine of `testo.coverage.engine` is loaded. A run that writes no report, or a report with no executed line, says
+  why.
 
 | Testo status | Test Explorer |
 |---|---|
@@ -87,6 +93,8 @@ VS Code allows.
 - A trusted workspace. Running tests executes the project's code.
 - For the Debug profile: Xdebug 3 in the PHP of `testo.php`, and the
   [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug) extension (checked with 1.40.2).
+- For the Coverage profile: Xdebug or PCOV in the PHP of `testo.php`, and Testo 0.10.17 or later (0.10.41 for
+  `testo.coverage.level`).
 
 ## Settings
 
@@ -99,6 +107,10 @@ VS Code allows.
 | `testo.runnerOptions` | `["-q", "-n", "--teamcity"]` | Options after `run`. `--teamcity` is always added. |
 | `testo.include` | `**/*.php` | Files searched for tests. |
 | `testo.exclude` | `{**/vendor/**,**/node_modules/**,**/.git/**}` | Files never searched for tests. |
+| `testo.coverage.formats` | `["cobertura", "coverage-xml"]` | The reports a coverage run writes: `cobertura`, `clover`, `coverage-xml`. Empty: a bare `--coverage`. |
+| `testo.coverage.level` | `auto` | `--coverage-level`: `line`, `branch`, `path`, or `auto`, which sends `branch` for Xdebug with Cobertura or Clover. |
+| `testo.coverage.engine` | `xdebug` | The extension a coverage run enables: `xdebug` (`XDEBUG_MODE=coverage`), `pcov` (`-dpcov.enabled=1`) or `none`. Testo picks the driver itself. |
+| `testo.coverage.options` | `["--type=!bench"]` | Options added to coverage runs only. `--type=!bench` is left out for a run of a benchmark. |
 | `testo.debug.port` | `9003` | The port a debug run listens on for Xdebug, one for the whole workspace. Change it when a debug listener of your own uses 9003. |
 
 ## Development

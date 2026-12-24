@@ -15,6 +15,8 @@
 * leave tests hidden in the Test Explorer out of a run
 * debug any test item with Xdebug through PHP Debug: a Debug profile with its own listening session
   (`testo.debug.port`)
+* run any test item with coverage: a Coverage profile that fills VS Code's coverage view and gutter from Testo's
+  Cobertura report (`testo.coverage.*`)
 * package the extension as a VSIX (`npm run vsix`)
 
 ### Continuous integration

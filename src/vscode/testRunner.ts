@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import * as readline from 'node:readline';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
+import { installedTestoVersion } from '../testo/installedVersion';
+import type { ProfileKind } from '../testo/runFolders';
 import { debugEnvironment, debugPhpArguments, debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
@@ -12,6 +14,7 @@ import { selectTests, withoutCovered } from '../testo/selection';
 import { distinctTargets, type CopyOutcomes } from '../testo/abstractRuns';
 import { copyOutcomes, reportAbstract, runTargets } from './abstractOutcomes';
 import type { ReportRun, ReportService } from './reports';
+import { CoverageJob, CoverageStore } from './coverage';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
 import { silentObserver, type RunObserver } from './runObserver';
@@ -21,6 +24,9 @@ import type { TestTree } from './testTree';
 
 /** Runs Testo for a Test Explorer request and reports what it says back onto the tree. */
 export class TestRunner {
+  /** The coverage of the runs of the Coverage profile, for VS Code's detailed coverage. */
+  readonly coverageStore = new CoverageStore();
+
   constructor(
     private readonly controller: vscode.TestController,
     private readonly tree: TestTree,
@@ -35,6 +41,20 @@ export class TestRunner {
     this.begin(job);
     try {
       await this.runFolders(job, token);
+    } finally {
+      this.endJob(job, token.isCancellationRequested);
+    }
+  }
+
+  /** Runs a request with coverage and adds the coverage of Testo's reports to the run (spec S6). */
+  async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
+    const startedAt = Date.now();
+    const job = this.startJob(request, undefined);
+    job.coverage = new CoverageJob(job.run, this.coverageStore, this.observer, startedAt, (location) => this.tree.kindsOf(location));
+    this.begin(job);
+    try {
+      await this.runFolders(job, token);
+      await job.coverage.finish(token);
     } finally {
       this.endJob(job, token.isCancellationRequested);
     }
@@ -92,7 +112,7 @@ export class TestRunner {
   /** The run begins: its reports folder is made and the views hear of it. */
   private begin(job: RunJob): void {
     const folders = [...job.byFolder.keys()].map((folder) => folder.uri.fsPath);
-    job.reports = this.reports?.startRun(job.debugPort === undefined ? 'run' : 'debug', folders);
+    job.reports = this.reports?.startRun(profileOf(job), folders);
     job.began = true;
     this.observer.runStarted(folders);
   }
@@ -178,24 +198,38 @@ export class TestRunner {
       void vscode.window.showErrorMessage(message);
       return;
     }
-    for (const testoArguments of invocations.argumentLists) {
+    if (job.coverage !== undefined && !(await job.coverage.admit(folder, settings.php, cwd))) {
+      return;
+    }
+    const testoVersion = job.coverage === undefined ? undefined : installedTestoVersion(executable);
+    for (const [processNumber, testoArguments] of invocations.argumentLists.entries()) {
       if (token.isCancellationRequested) {
         return;
       }
       const index = job.processes.next++;
+      const coverage = job.coverage?.process(
+        folder,
+        cwd,
+        invocations.targetLists[processNumber] ?? [],
+        job.reports?.processFolder(index),
+        testoVersion,
+      );
       const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable);
       if (report?.notice !== undefined) {
         run.appendOutput(`${report.notice}\r\n`);
         this.observer.notice(folder.uri.fsPath, report.notice, false);
       }
-      const testo = [...testoArguments, ...(report?.flags ?? [])];
+      const testo = [...testoArguments, ...(coverage?.testoArguments ?? []), ...(report?.flags ?? [])];
       const spec = {
         session: new RunSession(run, this.tree, job.started, job.copies, (announced) =>
           job.reports?.announce(index, cwd, folder.uri.fsPath, announced),
         ),
         settings,
         ...(job.debugPort === undefined
-          ? { phpArguments: [executable, ...testo] }
+          ? {
+              phpArguments: [...(coverage?.phpArguments ?? []), executable, ...testo],
+              ...(coverage?.environment === undefined ? {} : { environment: coverage.environment }),
+            }
           : {
               phpArguments: debugPhpArguments(job.debugPort, executable, testo),
               environment: debugEnvironment(process.env, process.platform === 'win32'),
@@ -205,8 +239,9 @@ export class TestRunner {
         index,
         observer: this.observer,
       };
-      await runProcess(spec, token);
+      const ran = await runProcess(spec, token);
       job.reports?.exited(index);
+      coverage?.exited(ran);
     }
   }
 }
@@ -224,6 +259,15 @@ interface RunJob {
   began: boolean;
   /** The Xdebug port of a debug run; absent in a plain run. */
   readonly debugPort?: number;
+  /** The coverage side of a run of the Coverage profile. */
+  coverage?: CoverageJob;
+}
+
+function profileOf(job: RunJob): ProfileKind {
+  if (job.coverage !== undefined) {
+    return 'coverage';
+  }
+  return job.debugPort === undefined ? 'run' : 'debug';
 }
 
 /** One Testo process to start: what it runs, where, and who hears about it. */
@@ -239,7 +283,8 @@ interface ProcessSpec {
   readonly observer: RunObserver;
 }
 
-function runProcess(spec: ProcessSpec, token: StopToken): Promise<void> {
+/** Runs one Testo process; settles with false when PHP could not start. */
+function runProcess(spec: ProcessSpec, token: StopToken): Promise<boolean> {
   const { session, settings, observer, index } = spec;
   session.output(`> ${[settings.php, ...spec.phpArguments].join(' ')}`);
   observer.processStarted(index, spec.folder);
@@ -267,7 +312,7 @@ function runProcess(spec: ProcessSpec, token: StopToken): Promise<void> {
   } catch (error) {
     cannotStart(error);
     exit(null);
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
   const cancel = token.onCancellationRequested(() => child.kill());
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
@@ -285,7 +330,7 @@ function runProcess(spec: ProcessSpec, token: StopToken): Promise<void> {
       session.output(`Testo exited with code ${String(code)}.`);
       // A process that failed to start still closes, with a negative errno as its code.
       exit(failed ? null : code);
-      resolve();
+      resolve(!failed);
     });
   });
 }

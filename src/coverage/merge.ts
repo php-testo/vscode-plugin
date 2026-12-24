@@ -91,3 +91,21 @@ export function fileSummary(file: MergedFile): FileSummary {
     },
   };
 }
+
+/** One line of a file's detailed coverage: zero-based, executed, and one entry per branch, the covered ones true. */
+export interface StatementDetail {
+  readonly line: number;
+  readonly executed: boolean;
+  readonly branches: readonly boolean[];
+}
+
+/** The detailed coverage of [file] in line order (criterion 15). */
+export function statementsOf(file: MergedFile): StatementDetail[] {
+  return [...file.lines]
+    .sort(([a], [b]) => a - b)
+    .map(([number, line]) => ({
+      line: number - 1,
+      executed: line.executed,
+      branches: Array.from({ length: line.branches?.total ?? 0 }, (_, index) => index < (line.branches?.covered ?? 0)),
+    }));
+}

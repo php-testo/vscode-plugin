@@ -11,6 +11,8 @@ export interface ItemSpec {
   readonly line: number;
   readonly endLine: number;
   readonly tags: readonly string[];
+  /** For a method or function item: the kinds it is a test of (S6 criterion 4). */
+  readonly kinds?: readonly string[];
   /** For an item of an abstract class: the tests Testo runs for it, one per subclass it is a test in (spec S2, 23). */
   readonly runsIn?: readonly TestLocation[];
   readonly children: readonly ItemSpec[];
@@ -38,9 +40,9 @@ function classItem(path: string, cls: FoundClass): ItemSpec {
 }
 
 function testItem(location: TestLocation, label: string, file: string, test: FoundTest, copies: TestLocation[] | undefined): ItemSpec {
-  const { line, endLine, tags } = test;
+  const { line, endLine, tags, kinds } = test;
   const children = test.children.map((child) => childItem(location, child, file, tags, copies));
-  return { location, label, file, line, endLine, tags, children, ...runsIn(copies) };
+  return { location, label, file, line, endLine, tags, kinds, children, ...runsIn(copies) };
 }
 
 function childItem(

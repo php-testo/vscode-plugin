@@ -20,6 +20,7 @@ export class TestTree implements vscode.Disposable {
   private readonly locations = new WeakMap<vscode.TestItem, TestLocation>();
   /** For an item of an abstract class: the tests Testo runs for it in the subclasses (spec S2, criterion 23). */
   private readonly copies = new WeakMap<vscode.TestItem, readonly TestLocation[]>();
+  private readonly kinds = new WeakMap<vscode.TestItem, readonly string[]>();
   private readonly disposables: vscode.Disposable[] = [];
   /** Per file path, the items made from results, in the order they were made. */
   private readonly created = new Map<string, CreatedItem[]>();
@@ -46,6 +47,12 @@ export class TestTree implements vscode.Disposable {
   /** The tests Testo runs for an item of an abstract class, one per subclass; undefined for any other item. */
   copiesOf(item: vscode.TestItem): readonly TestLocation[] | undefined {
     return this.copies.get(item);
+  }
+
+  /** The kinds of the method or function test at [location]; undefined for any other item (S6 criterion 4). */
+  kindsOf(location: TestLocation): readonly string[] | undefined {
+    const item = this.itemById(testId(location));
+    return item === undefined ? undefined : this.kinds.get(item);
   }
 
   /** The item with [id], anywhere under the file item its id starts with. */
@@ -289,6 +296,9 @@ export class TestTree implements vscode.Disposable {
     item.tags = spec.tags.map((tag) => new vscode.TestTag(tag));
     if (spec.runsIn !== undefined) {
       this.copies.set(item, spec.runsIn);
+    }
+    if (spec.kinds !== undefined) {
+      this.kinds.set(item, spec.kinds);
     }
     item.children.replace(spec.children.map((child) => this.specItem(child)));
     return item;
