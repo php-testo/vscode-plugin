@@ -133,10 +133,14 @@ export class RunFolders {
     const archived = runs.flatMap(({ id, read }) => archivedRun(id, read) ?? []);
     const kept = new Set(keptReportRuns([...archived].sort((a, b) => b.startedAt - a.startedAt)));
     return archived.flatMap((run): string[] => {
+      // «Delete Unlocked» spares a locked run whatever else holds for it (`K:runs/TestoRunStore.kt` `clearHistory`).
+      if (mode === 'unlocked' && run.retention === 'locked') {
+        return [];
+      }
       if (this.inProgress.has(run.id) || (run.complete && shown.has(run.id) && !kept.has(run.id))) {
         return this.discard(run);
       }
-      if (!run.complete || kept.has(run.id) || (mode === 'unlocked' && run.retention === 'locked')) {
+      if (!run.complete || kept.has(run.id)) {
         return [];
       }
       return this.delete(run.id);
