@@ -56,7 +56,7 @@ describe('the Mutations view (S9.2)', () => {
 
   it('registers its commands', async () => {
     const commands = new Set(await vscode.commands.getCommands(true));
-    for (const id of ['selectRun', 'stop', 'pin', 'unpin', 'showOnlyEscaped', 'showAll', 'groupByFile', 'groupByMutator', 'groupByStatus', 'filterByMutator', 'showDiff', 'showOutput', 'editSource', 'options', 'rerun', 'rerunEscaped', 'rerunMutationTesting', 'apply', 'revert', 'ignore']) {
+    for (const id of ['selectRun', 'stop', 'pin', 'unpin', 'showOnlyEscaped', 'showAll', 'groupByFile', 'groupByMutator', 'groupByStatus', 'filterByMutator', 'showDiff', 'showOutput', 'editSource', 'options', 'rerun', 'rerunEscaped', 'rerunMutationTesting', 'apply', 'revert', 'ignore', 'tests', 'copyId']) {
       assert.ok(commands.has(`testo.mutations.${id}`), id);
     }
     // The run actions of S9.3 (criterion 2).
@@ -81,6 +81,19 @@ describe('the Mutations view (S9.2)', () => {
     assert.deepEqual(api.mutations.rows().map((row) => row.label), ['Escaped']);
     await vscode.commands.executeCommand('testo.mutations.showAll');
     await vscode.commands.executeCommand('testo.mutations.groupByFile');
+  });
+
+  // Criterion 22: «Copy Mutation ID» copies the hashes of the chosen mutants, one per line.
+  it('copies the mutation ID of the chosen mutants', async () => {
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    const mutants = api.mutations.rows(file).flatMap((row) => (row.kind === 'mutant' ? [row] : []));
+    const escaped = mutants.find((row) => row.mutant.hash === ESCAPED_HASH);
+    const other = mutants.find((row) => row !== escaped);
+    assert.ok(escaped !== undefined && other !== undefined);
+    await vscode.commands.executeCommand('testo.mutations.copyId', escaped, [escaped, other]);
+    assert.equal(await vscode.env.clipboard.readText(), `${ESCAPED_HASH}\n${other.mutant.hash}`);
   });
 
   // Criterion 16: a selected mutant opens the diff of its code; «Show Output» opens what its tests printed.
