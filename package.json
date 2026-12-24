@@ -85,7 +85,7 @@
                 "items": {
                   "type": "string"
                 },
-                "markdownDescription": "Files and folders whose Testo tests run, absolute or relative to the workspace folder; `${file}` is the open file. Without it, every test of the folder."
+                "markdownDescription": "Files and folders whose Testo tests run, absolute or relative to the workspace folder; `${file}` is the open file; a `:<line>` suffix, as in `${file}:${lineNumber}`, runs the test at that line. Without it, every test of the folder."
               }
             }
           }
@@ -116,6 +116,18 @@
               "name": "Testo: current file",
               "paths": [
                 "^\"\\${file}\""
+              ]
+            }
+          },
+          {
+            "label": "Testo: current test",
+            "description": "Debug or run the Testo test at the cursor, or its class between tests",
+            "body": {
+              "type": "testo",
+              "request": "launch",
+              "name": "Testo: current test",
+              "paths": [
+                "^\"\\${file}:\\${lineNumber}\""
               ]
             }
           },

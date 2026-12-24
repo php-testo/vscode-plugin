@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dynamicLaunches, emptyPathsNotice, launchError, noTestsIn, profileProblem, readLaunch } from '../../src/testo/launchConfig';
+import { dynamicLaunches, emptyPathsNotice, innermostAt, launchError, noTestsIn, profileProblem, readLaunch, splitLine } from '../../src/testo/launchConfig';
 
 const base = { type: 'testo', request: 'launch', name: 'Testo' };
 
@@ -60,7 +60,7 @@ describe('launchError', () => {
 });
 
 describe('dynamicLaunches', () => {
-  it('offers every test, the current file and each named profile in its first runnable kind', () => {
+  it('offers every test, the current file, the current test and each named profile in its first runnable kind', () => {
     expect(
       dynamicLaunches([
         { name: 'Unit', kinds: ['run', 'debug', 'coverage', 'mutation'] },
@@ -70,6 +70,7 @@ describe('dynamicLaunches', () => {
     ).toEqual([
       { ...base, name: 'Testo: all tests' },
       { ...base, name: 'Testo: current file', paths: ['${file}'] },
+      { ...base, name: 'Testo: current test', paths: ['${file}:${lineNumber}'] },
       { ...base, name: 'Testo: Unit', profile: 'Unit' },
       { ...base, name: 'Testo: Slow', profile: 'Slow', kind: 'run' },
     ]);
@@ -95,5 +96,51 @@ describe('emptyPathsNotice', () => {
   it('refuses when no place holds a test, also a whole folder without paths', () => {
     expect(emptyPathsNotice([{ place: 'a', tests: 0 }, { place: 'b', tests: 0 }])).toEqual({ level: 'error', reason: 'no Testo tests in a, b' });
     expect(emptyPathsNotice([{ place: 'api', tests: 0 }])).toEqual({ level: 'error', reason: 'no Testo tests in api' });
+  });
+});
+
+describe('splitLine', () => {
+  it('takes a line number off the end of a path, as a zero-based row', () => {
+    expect(splitLine('tests/CalculatorTest.php:14')).toEqual({ path: 'tests/CalculatorTest.php', row: 13 });
+    expect(splitLine('C:\\app\\tests\\CalculatorTest.php:1')).toEqual({ path: 'C:\\app\\tests\\CalculatorTest.php', row: 0 });
+  });
+
+  it('leaves a path without a line number whole, a drive letter included', () => {
+    expect(splitLine('tests')).toEqual({ path: 'tests' });
+    expect(splitLine('C:\\app\\tests')).toEqual({ path: 'C:\\app\\tests' });
+    expect(splitLine('tests/CalculatorTest.php:0')).toEqual({ path: 'tests/CalculatorTest.php:0' });
+    expect(splitLine(':12')).toEqual({ path: ':12' });
+  });
+});
+
+describe('innermostAt', () => {
+  interface Node {
+    readonly id: string;
+    readonly lines?: { readonly start: number; readonly end: number };
+    readonly children: readonly Node[];
+  }
+  const at = (nodes: readonly Node[], row: number): string | undefined =>
+    innermostAt(nodes, row, (node) => node.lines, (node) => node.children)?.id;
+  const dataSet = { id: 'adds#0', lines: { start: 12, end: 16 }, children: [] };
+  const adds = { id: 'adds', lines: { start: 12, end: 16 }, children: [dataSet] };
+  const fails = { id: 'failsOnPurpose', lines: { start: 18, end: 22 }, children: [] };
+  const calculator = { id: 'CalculatorTest', lines: { start: 10, end: 30 }, children: [adds, fails] };
+  const fn = { id: 'standalone', lines: { start: 33, end: 36 }, children: [] };
+  const unplaced = { id: 'unplaced', children: [] };
+
+  it('finds the test method or function that holds the row', () => {
+    expect(at([calculator, fn], 15)).toBe('adds');
+    expect(at([calculator, fn], 18)).toBe('failsOnPurpose');
+    expect(at([calculator, fn], 36)).toBe('standalone');
+  });
+
+  it('falls back to the class between its methods, and to nothing outside every test', () => {
+    expect(at([calculator, fn], 17)).toBe('CalculatorTest');
+    expect(at([calculator, fn], 3)).toBeUndefined();
+    expect(at([unplaced], 3)).toBeUndefined();
+  });
+
+  it('keeps the test whose child only shares its lines, so every data set runs', () => {
+    expect(at([calculator], 14)).toBe('adds');
   });
 });
