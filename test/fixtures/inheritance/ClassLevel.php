@@ -30,3 +30,27 @@ final class UsesMarkingTrait
 
     public function alsoRuns(): void {}
 }
+
+trait UsesMarks
+{
+    use MarksTests;
+}
+
+trait UsesUsesMarks
+{
+    use UsesMarks;
+}
+
+final class TraitOfTrait
+{
+    use UsesMarks;
+
+    public function runsToo(): void {}
+}
+
+final class TraitTwoLevelsDown
+{
+    use UsesUsesMarks;
+
+    public function notATest(): void {}
+}
