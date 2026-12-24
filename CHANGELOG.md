@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
+
+The first preview release on the Visual Studio Marketplace and Open VSX.
 
 ### Features
 
@@ -18,8 +20,20 @@
   (`testo.debug.port`)
 * run any test item with coverage: a Coverage profile that fills VS Code's coverage view and gutter from Testo's
   Cobertura report (`testo.coverage.*`)
+* read Clover and coverage-xml reports too, and the coverage reports `testo.php` announces; filter a file's coverage
+  by the test that covers it, and show a «N covering tests» lens above methods and functions
+* follow edits across files: rebuild the files that inherit from, use or take data from a changed one, and follow
+  folders created, deleted or renamed; warn once about a class declared in two files
+* run a group, a suite or the config file from a CodeLens
+* write, open and announce the reports of every run, with report buttons in the Testo view
+* keep a folder per run with its output, tests and `run.json` manifest, cleaned up by `testo.history.keep`
+* run Testo in a container through `testo.commandPrefix` (for example `docker compose exec`) with
+  `testo.pathMappings`: results, failures and stack frames map back to the host files, and Cancel stops PHP in the
+  container
 * package the extension as a VSIX (`npm run vsix`)
 
 ### Continuous integration
 
 * check the extension on Ubuntu and Windows and build the VSIX on every push to `main` and every pull request
+* publish a tagged version `v*` to the Visual Studio Marketplace and Open VSX, and attach the VSIX to a GitHub
+  release

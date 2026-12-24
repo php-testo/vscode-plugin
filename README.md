@@ -1,7 +1,7 @@
 <p align="center">
     <a href="#features"
 ><img alt="TESTO"
-         src="https://github.com/php-testo/.github/blob/1.x/resources/logo-full.svg?raw=true"
+         src="https://raw.githubusercontent.com/php-testo/vscode-plugin/main/resources/readme/logo-full.png"
          style="width: 2in; display: block"
     /></a>
 </p>
@@ -26,6 +26,18 @@ Run [Testo](https://php-testo.github.io) PHP tests from the VS Code Test Explore
 
 The extension follows the [Testo plugin for PhpStorm](https://plugins.jetbrains.com/plugin/28842-testo) as closely as
 VS Code allows.
+
+## Installation
+
+Install **Testo PHP** (`testo.testo-vscode`) from the
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=testo.testo-vscode) or from
+[Open VSX](https://open-vsx.org/extension/testo/testo-vscode), or run:
+
+```bash
+code --install-extension testo.testo-vscode
+```
+
+The extension is a preview: settings and views may still change between versions.
 
 ## Features
 
@@ -145,8 +157,8 @@ npm run vsix                                   # production bundle, then testo-v
 code --install-extension testo-vscode.vsix     # install it into VS Code
 ```
 
-The package holds the esbuild bundle, its two WASM files, the icons, this README and the licence. It carries no
-`node_modules`, since the bundle already contains every runtime dependency.
+The package holds the esbuild bundle, its two WASM files, the icons, this README, the changelog and the licences. It
+carries no `node_modules`, since the bundle already contains every runtime dependency.
 
 ## Continuous integration
 
@@ -167,6 +179,23 @@ composer install --working-dir=test/fixtures/workspace
 npm run test:extension
 npm run vsix
 ```
+
+## Releasing
+
+`.github/workflows/release.yml` runs only on a pushed tag `v*`. It calls `ci.yml` and then publishes:
+
+1. `check`, on Ubuntu and Windows: the same steps as CI.
+2. `package`, after both checks pass: `npm run vsix` once, uploaded as the artefact `testo-vscode-<commit>`.
+3. `release`: refuses the tag unless it equals `v` + `version` in `package.json`, its commit is on `main`, and
+   `CHANGELOG.md` has a `## <version>` heading. Then it downloads that one VSIX and publishes it to the Visual Studio
+   Marketplace (`vsce publish --packagePath`, secret `VSCE_PAT`) and to Open VSX (`ovsx publish`, secret `OVSX_PAT`),
+   and attaches it to a GitHub release of the tag, with that CHANGELOG section as the notes.
+
+To release: set `version` in `package.json`, add a `## <version>` heading to `CHANGELOG.md` above the changes since the
+previous version, land both on `main`, then `git tag v<version>` on that commit and `git push origin v<version>`.
+
+Rollback: a published version cannot be replaced in either store, so a bad release is undone by the next one. Publish
+the fix, or the previous code, under a new version and tag; installed copies update to it.
 
 ## Licence
 
