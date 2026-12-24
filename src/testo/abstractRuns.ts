@@ -1,4 +1,4 @@
-import { testId, type TestLocation } from './locationHint';
+import { normalizePath, testId, type TestLocation } from './locationHint';
 
 /** How a test ended. */
 export type Outcome = 'passed' | 'failed' | 'errored' | 'skipped';
@@ -36,7 +36,7 @@ export function distinctTargets(targets: readonly TestLocation[]): TestLocation[
 
 /** Whether running [outer], another target than [inner], also runs it: it is the file, class or method of [inner]. */
 function covers(outer: TestLocation, inner: TestLocation): boolean {
-  if (outer.path !== inner.path || outer.coordinates !== undefined || outer.kind !== undefined) {
+  if (normalizePath(outer.path) !== normalizePath(inner.path) || outer.coordinates !== undefined || outer.kind !== undefined) {
     return false;
   }
   if (outer.symbol === undefined) {
@@ -74,12 +74,21 @@ export class CopyOutcomes {
   worst(): Map<string, Outcome> {
     const worst = new Map<string, Outcome>();
     for (const [item, copyIds] of this.copies) {
-      const outcomes = copyIds.flatMap((id) => this.recorded.get(id) ?? []);
+      const outcomes = copyIds.flatMap((id) => this.outcomeOf(id) ?? []);
       const outcome = worstOutcome(outcomes);
       if (outcome !== undefined && outcomes.length === copyIds.length) {
         worst.set(item, outcome);
       }
     }
     return worst;
+  }
+
+  /**
+   * The worst outcome of copy [id] and of the items under it (`<id>:<data set>`, `<id>@<kind>`): Testo reports a test
+   * with a provider as a suite and only its data sets as tests.
+   */
+  private outcomeOf(id: string): Outcome | undefined {
+    const own = [...this.recorded].filter(([recorded]) => recorded === id || recorded.startsWith(`${id}:`) || recorded.startsWith(`${id}@`));
+    return worstOutcome(own.map(([, outcome]) => outcome));
   }
 }
