@@ -76,10 +76,6 @@
                 ],
                 "markdownDescription": "How the tests run: with the Run, Debug or Coverage profile. Without it, Start Debugging debugs and Run Without Debugging runs."
               },
-              "profile": {
-                "type": "string",
-                "markdownDescription": "The name of a `#testo.profiles#` entry whose filter and settings the run uses. Without it, the built-in profile."
-              },
               "paths": {
                 "type": "array",
                 "items": {
@@ -117,16 +113,6 @@
               "paths": [
                 "^\"\\${file}\""
               ]
-            }
-          },
-          {
-            "label": "Testo: named profile",
-            "description": "Run the tests with a testo.profiles entry",
-            "body": {
-              "type": "testo",
-              "request": "launch",
-              "name": "Testo: ${1:profile}",
-              "profile": "${1:profile}"
             }
           }
         ]

@@ -91,9 +91,9 @@ The extension is a preview: settings and views may still change between versions
   folder are left out. Before the run, `php -m` checks that the engine of `testo.coverage.engine` is loaded. A run
   that writes no report, or, with Xdebug, a report with no executed line, says why.
 - **Run and Debug.** Launch configurations of type `testo` start a test run from the Run and Debug view: F5 debugs,
-  **Run Without Debugging** runs. `kind` (`run`, `debug`, `coverage`) picks the profile, `profile` names a
-  `testo.profiles` entry, `paths` lists files and folders (`${file}` is the open file); without `paths`, every test of
-  the folder runs. Without a launch.json, the view offers all tests, the current file and each named profile.
+  **Run Without Debugging** runs. `kind` (`run`, `debug`, `coverage`) picks the profile, `paths` lists files
+  and folders (`${file}` is the open file); without `paths`, every test of the folder runs. Without a launch.json, the
+  view offers all tests and the current file.
 
 | Testo status | Test Explorer |
 |---|---|
