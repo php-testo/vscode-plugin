@@ -107,6 +107,15 @@ describe('testFilePath (S8 criterion 8: the test file of New Test for Class)', (
     expect(testFilePath('C:\\abs\\CalcTest.php')).toEqual({ error: 'Enter a path relative to the workspace folder' });
   });
 
+  it('refuses a path with a .. segment, which could leave the workspace folder', () => {
+    expect(testFilePath('tests/../../x/FooTest.php')).toEqual({ error: 'Enter a path inside the workspace folder, without ..' });
+    expect(testFilePath('..\\FooTest.php')).toEqual({ error: 'Enter a path inside the workspace folder, without ..' });
+  });
+
+  it('keeps a file name that only contains dots', () => {
+    expect(testFilePath('tests/..x/FooTest.php')).toEqual({ path: 'tests/..x/FooTest.php', className: 'FooTest' });
+  });
+
   it('refuses an empty path', () => {
     expect(testFilePath('  ')).toEqual({ error: 'Enter the test file' });
   });
