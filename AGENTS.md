@@ -34,6 +34,7 @@ npm run test:extension   # a real VS Code on test/fixtures/workspace
 | `test/extension/` | mocha tests that run inside VS Code | |
 | `test/fixtures/workspace/` | a Testo project used by the extension tests | |
 | `resources/icons/` | SVGs copied from the PhpStorm plugin | |
+| `scripts/bundles.mjs` | what goes into `dist/`: the esbuild bundles and the copied files, for `esbuild.mjs` and the THIRD-PARTY-NOTICES test | |
 
 ## Rules
 
@@ -43,6 +44,8 @@ npm run test:extension   # a real VS Code on test/fixtures/workspace
 - Write a failing test first. A bug fix starts with a test that reproduces the bug.
 - Expected values come from Testo's real output or from the PhpStorm plugin's baselines
   (`testo-plugin/src/test/testData/baseline/`). Never recompute them the way the code does.
+- Every npm package whose code or files ship in `dist/` has a section in `THIRD-PARTY-NOTICES.md`, naming it as «npm
+  package [`name`](url)», with its licence text. `test/unit/thirdPartyNotices.test.ts` fails on a missing or stale one.
 - Repository text (code, comments, docs, commit messages) is in English.
 - The feature map, with every IDEA feature, its VS Code counterpart and the build order, is in
   `docs/feature-map.md`.
