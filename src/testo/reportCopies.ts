@@ -10,7 +10,7 @@ export interface CopiedReports {
 
 /**
  * Copies each of [reports] that lies outside [runFolder] into `<runFolder>/reports/` and records the copy, relative to
- * the run folder (S7 criterion 5). A copy is named after the report's format, `-2`, `-3` … on a clash; a
+ * the run folder (S7 criterion 5); a report inside it records its own place there, so an imported run finds it. A copy is named after the report's format, `-2`, `-3` … on a clash; a
  * report that is a whole folder (HTML with `assets/`, coverage-xml) is copied with that folder.
  */
 export function copyReports(runFolder: string, reports: readonly WrittenReport[]): CopiedReports {
@@ -18,7 +18,7 @@ export function copyReports(runFolder: string, reports: readonly WrittenReport[]
   let failure: string | undefined;
   const copied = reports.map((report) => {
     if (isInside(runFolder, report.path)) {
-      return report;
+      return { ...report, copy: path.relative(runFolder, report.path).split(path.sep).join('/') };
     }
     const base = freeName(fileNamePart(report.format), taken);
     const directory = isDirectoryLayout(report);

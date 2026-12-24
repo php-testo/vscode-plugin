@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RunFolders, type RunStart } from '../../src/testo/runFolders';
+import { replayReports } from '../../src/testo/runReplay';
 import { exportFailedMessage, exportFileName, exportRun, exportedMessage, importRun, NO_RUN } from '../../src/testo/runZip';
 
 let work: string;
@@ -80,6 +81,35 @@ describe('export and import (S7 criteria 20–22, KT:TestoRunArchiveTest.kt:24,4
     expect(folders.manifestOf(`${id}-2`)?.retention).toBe('locked');
     expect(folders.list().map((run) => run.id).sort()).toEqual([id, `${id}-2`]);
     expect(leftovers()).toEqual([]);
+  });
+
+  it('points the report buttons of an imported run at its own folder, for a report written in p0/ too', () => {
+    const run = folders.start(RUN_START);
+    const html = path.join(run.processFolder(0), 'html', 'index.html');
+    mkdirSync(path.dirname(html), { recursive: true });
+    writeFileSync(html, '<html>');
+    folders.end(run.id, { ...ENDING, reports: [{ format: 'html', path: html, name: 'HTML report', folder: '/w' }] }, 10);
+    const zip = path.join(work, 'run.zip');
+    exportRun(run.path, zip);
+
+    const imported = importRun(storage, zip, () => START + 5);
+
+    const back = imported.kind === 'imported' ? imported.path : '';
+    const paths = replayReports(folders.manifestOf(path.basename(back))?.reports ?? [], back)
+      .buttons('Reveal')
+      .map((button) => button.path);
+    expect(paths).toEqual([path.join(back, 'p0', 'html', 'index.html')]);
+    expect(existsSync(paths[0] ?? '')).toBe(true);
+  });
+
+  it('drops a recorded copy that would lie outside the imported run folder', () => {
+    const report = { format: 'html', path: '/elsewhere/index.html', name: 'HTML report', folder: '/w' };
+    const record = { ...(JSON.parse(completeRecord()) as Record<string, unknown>), reports: [{ ...report, copy: '../../x/index.html' }, { ...report, copy: 'reports/html/index.html' }] };
+
+    const imported = importRun(storage, zipOf({ 'run.json': JSON.stringify(record) }), () => START);
+
+    const id = imported.kind === 'imported' ? imported.id : '';
+    expect(folders.manifestOf(id)?.reports).toEqual([report, { ...report, copy: 'reports/html/index.html' }]);
   });
 
   it('takes -3 when -2 is taken too', () => {

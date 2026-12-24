@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
+import type { RunManifest } from './runManifest';
 import { readManifestFile, reason, recordOf, runStamp, writeAtomically } from './runFolderFiles';
 
 /** Shown when an imported zip holds no complete run (S7 criterion 22, `B:136`). */
@@ -60,7 +61,7 @@ export function importRun(storage: string, zip: string, now: () => number = Date
     const id = freeId(runs, runStamp(read.manifest.startedAt));
     const target = path.join(runs, id);
     renameSync(staging, target);
-    writeAtomically(recordOf(target), { ...read.manifest, retention: 'locked' });
+    writeAtomically(recordOf(target), { ...read.manifest, ...reportsWithin(read.manifest.reports, target), retention: 'locked' });
     return { kind: 'imported', id, path: target };
   } catch {
     rmSync(staging, { recursive: true, force: true });
@@ -68,13 +69,27 @@ export function importRun(storage: string, zip: string, now: () => number = Date
   }
 }
 
+/** [reports] without a `copy` that would lie outside [folder]: a crafted `run.json` points nowhere else. */
+function reportsWithin(reports: RunManifest['reports'], folder: string): Pick<RunManifest, 'reports'> {
+  if (reports === undefined) {
+    return {};
+  }
+  return {
+    reports: reports.map(({ copy, ...report }) => (copy === undefined || !isWithin(folder, path.resolve(folder, copy)) ? report : { ...report, copy })),
+  };
+}
+
+function isWithin(root: string, file: string): boolean {
+  const relative = path.relative(root, file);
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
 /** Writes [entries] under [root]; an entry that would land outside it is skipped (`KT:TestoRunArchiveTest.kt:46`). */
 function unpack(entries: Readonly<Record<string, Uint8Array>>, root: string): void {
   mkdirSync(root, { recursive: true });
   for (const [name, bytes] of Object.entries(entries)) {
     const file = path.resolve(root, name);
-    const relative = path.relative(root, file);
-    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+    if (!isWithin(root, file)) {
       continue;
     }
     if (name.endsWith('/')) {
