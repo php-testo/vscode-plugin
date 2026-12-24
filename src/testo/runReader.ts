@@ -1,5 +1,5 @@
 import { parseServiceMessage, type ServiceMessage } from '../teamcity/serviceMessage';
-import { normalizePath, parseLocationHint, type TestLocation } from './locationHint';
+import { normalizePath, parseLocationHint, sameFile, type TestLocation } from './locationHint';
 
 /** What happened in a Testo run, one step at a time, keyed by Testo's `nodeId`. */
 export type RunEvent =
@@ -82,6 +82,9 @@ export class RunReader {
   /** The Testo version from the banner, once it was read. */
   version: string | undefined;
 
+  /** [toHost] maps a file Testo names to the host, for a Testo that runs in a container (spec S10, criterion 15). */
+  constructor(private readonly toHost: (file: string) => string = sameFile) {}
+
   readLine(line: string): RunEvent[] {
     if (this.stopped) {
       return [];
@@ -106,7 +109,7 @@ export class RunReader {
     switch (message.name) {
       case 'testSuiteStarted':
       case 'testStarted':
-        return [started(nodeId, attributes, message.name === 'testSuiteStarted')];
+        return [started(nodeId, attributes, message.name === 'testSuiteStarted', this.toHost)];
       case 'testStdOut':
       case 'testStdErr': {
         const text = attributes['out'];
@@ -177,10 +180,15 @@ function verdictStatus(verdict: Verdict | undefined): string {
   return verdict === undefined ? 'passed' : verdict.kind;
 }
 
-function started(nodeId: string, attributes: Readonly<Record<string, string>>, isSuite: boolean): RunEvent {
+function started(
+  nodeId: string,
+  attributes: Readonly<Record<string, string>>,
+  isSuite: boolean,
+  toHost: (file: string) => string,
+): RunEvent {
   const event = { kind: 'started' as const, nodeId, name: attributes['name'] ?? '', isSuite };
   const withParent = withOptional(event, 'parentNodeId', attributes['parentNodeId']);
-  const withLocation = withOptional(withParent, 'location', locationOf(attributes['locationHint']));
+  const withLocation = withOptional(withParent, 'location', locationOf(attributes['locationHint'], toHost));
   const withType = withOptional(withLocation, 'testType', nonEmpty(attributes['testType']));
   return withOptional(withType, 'summary', attributes['metainfo']);
 }
@@ -200,12 +208,12 @@ function failure(nodeId: string, attributes: Readonly<Record<string, string>>): 
   return event;
 }
 
-/** A `php_qn://` or `file://` address as a location. */
-function locationOf(hint: string | undefined): TestLocation | undefined {
+/** A `php_qn://` or `file://` address as a location, its file mapped by [toHost]. */
+export function locationOf(hint: string | undefined, toHost: (file: string) => string = sameFile): TestLocation | undefined {
   if (hint?.startsWith('file://') === true) {
-    return { path: normalizePath(hint.slice('file://'.length)) };
+    return { path: normalizePath(toHost(hint.slice('file://'.length))) };
   }
-  return hint === undefined ? undefined : parseLocationHint(hint);
+  return hint === undefined ? undefined : parseLocationHint(hint, toHost);
 }
 
 function toNumber(value: string | undefined): number | undefined {
@@ -226,13 +234,13 @@ export interface StackFrame {
   readonly line?: number;
 }
 
-/** The `#N …` frames of a PHP stack trace in [details], in order. */
-export function stackFrames(details: string): StackFrame[] {
+/** The `#N …` frames of a PHP stack trace in [details], in order, each file mapped by [toHost]. */
+export function stackFrames(details: string, toHost: (file: string) => string = sameFile): StackFrame[] {
   const frames: StackFrame[] = [];
   for (const [, frame] of details.matchAll(/^#\d+ (.+)$/gm)) {
     const located = frame === undefined ? null : /^(.+)\((\d+)\): (.*)$/.exec(frame);
     if (located?.[1] !== undefined && located[2] !== undefined && located[3] !== undefined) {
-      frames.push({ label: located[3], path: located[1], line: Number(located[2]) - 1 });
+      frames.push({ label: located[3], path: toHost(located[1]), line: Number(located[2]) - 1 });
     } else if (frame !== undefined) {
       frames.push({ label: frame.replace(/^\[internal function\]: /, '') });
     }
@@ -241,7 +249,7 @@ export function stackFrames(details: string): StackFrame[] {
 }
 
 /** The zero-based line of the first stack frame of [details] that lies in [path]; undefined when none does. */
-export function failureLine(details: string, path: string): number | undefined {
+export function failureLine(details: string, path: string, toHost: (file: string) => string = sameFile): number | undefined {
   const file = normalizePath(path);
-  return stackFrames(details).find((frame) => frame.path !== undefined && normalizePath(frame.path) === file)?.line;
+  return stackFrames(details, toHost).find((frame) => frame.path !== undefined && normalizePath(frame.path) === file)?.line;
 }

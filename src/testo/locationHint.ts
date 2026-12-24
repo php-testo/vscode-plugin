@@ -25,8 +25,11 @@ export interface TestLocation {
 
 const SCHEME = 'php_qn://';
 
-/** Reads a `php_qn://` address; undefined for another scheme or an address of more than three parts. */
-export function parseLocationHint(hint: string): TestLocation | undefined {
+/**
+ * Reads a `php_qn://` address; undefined for another scheme or an address of more than three parts. [toHost] maps the
+ * file from where Testo ran to the host first (spec S10, criterion 15).
+ */
+export function parseLocationHint(hint: string, toHost: (file: string) => string = sameFile): TestLocation | undefined {
   if (!hint.startsWith(SCHEME)) {
     return undefined;
   }
@@ -35,7 +38,7 @@ export function parseLocationHint(hint: string): TestLocation | undefined {
   if (file === undefined || file === '' || parts.length > 3) {
     return undefined;
   }
-  const path = normalizePath(file);
+  const path = normalizePath(toHost(file));
   if (symbol === undefined) {
     return { path };
   }
@@ -44,6 +47,11 @@ export function parseLocationHint(hint: string): TestLocation | undefined {
   const location =
     member === undefined ? { path, symbol: last.name } : { path, symbol, member: last.name };
   return last.coordinates === undefined ? location : { ...location, coordinates: last.coordinates };
+}
+
+/** A file as it is: no mapping. */
+export function sameFile(file: string): string {
+  return file;
 }
 
 function splitCoordinates(segment: string): { name: string; coordinates?: string } {

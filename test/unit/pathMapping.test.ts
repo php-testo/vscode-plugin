@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderProblem, PathMapper, readPathMappings } from '../../src/testo/pathMapping';
+import { folderProblem, hostFileOf, PathMapper, readPathMappings } from '../../src/testo/pathMapping';
 
 describe('readPathMappings', () => {
   it('reads entries with an absolute or a workspace-relative host', () => {
@@ -138,5 +138,20 @@ describe('folderProblem', () => {
     const none = new PathMapper([], false);
     expect(folderProblem({ mapper: none, prefixed: true, windowsHost: false, cwd: '/w', script: '/w/t' })).toBeUndefined();
     expect(folderProblem({ mapper: none, prefixed: false, windowsHost: true, cwd: 'd:/w', script: 'd:/w/t' })).toBeUndefined();
+  });
+});
+
+describe('hostFileOf', () => {
+  const api = new PathMapper([{ host: '/w/api', container: '/app' }], false);
+  const web = new PathMapper([{ host: '/w/web', container: '/app' }], false);
+
+  it('takes the first folder mapping that lands on an existing file', () => {
+    const exists = (file: string): boolean => file === '/w/web/src/A.php';
+    expect(hostFileOf('/app/src/A.php', [api, web], exists)).toBe('/w/web/src/A.php');
+  });
+
+  it('keeps the file as named when no mapping lands on an existing file', () => {
+    expect(hostFileOf('/app/src/A.php', [api, web], () => false)).toBe('/app/src/A.php');
+    expect(hostFileOf('/w/api/x.php', [], () => true)).toBe('/w/api/x.php');
   });
 });
