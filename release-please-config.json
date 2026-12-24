@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "bootstrap-sha": "977fe8296d08e93c4fc439f065911e5b5472a491",
+  "bootstrap-sha": "042eae22da593e2a8359c0790a3cc0a0c381287c",
+  "last-release-sha": "042eae22da593e2a8359c0790a3cc0a0c381287c",
   "include-v-in-tag": false,
   "include-component-in-tag": false,
   "initial-version": "0.1.0",
@@ -10,7 +11,7 @@
     { "type": "perf", "section": "Performance" },
     { "type": "revert", "section": "Reverts" },
     { "type": "deps", "section": "Dependencies" },
-    { "type": "ci", "section": "Continuous Integration" },
+    { "type": "ci", "section": "Continuous Integration", "hidden": true },
     { "type": "docs", "section": "Documentation", "hidden": true },
     { "type": "build", "section": "Build System", "hidden": true },
     { "type": "chore", "section": "Miscellaneous Chores", "hidden": true },
