@@ -584,6 +584,69 @@
           "minimum": 1,
           "scope": "window",
           "description": "How many finished Testo runs to keep in the history, besides locked runs."
+        },
+        "testo.infection.scope": {
+          "type": "string",
+          "enum": ["covered", "git-lines", "all"],
+          "enumDescriptions": [
+            "Mutate the code the run's tests covered.",
+            "Mutate the lines changed since the Git base (--git-diff-lines).",
+            "Mutate every source file Infection is configured for."
+          ],
+          "default": "covered",
+          "scope": "resource",
+          "description": "What mutation testing mutates."
+        },
+        "testo.infection.gitDiffBase": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Infection's --git-diff-base for the git-lines scope; empty: Infection's default."
+        },
+        "testo.infection.threads": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Infection's --threads: a number or max; empty: Infection's default."
+        },
+        "testo.infection.onlyCoveringTestCases": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Run only the test cases that cover a mutant (--only-covering-test-cases)."
+        },
+        "testo.infection.withUncovered": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Mutate uncovered code too (--with-uncovered)."
+        },
+        "testo.infection.timeoutsAsEscaped": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Count timed-out mutants as escaped (--with-timeouts)."
+        },
+        "testo.infection.mutators": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Infection's --mutators, such as @default,-MethodCallRemoval; empty: the configured ones."
+        },
+        "testo.infection.staticAnalysisTool": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Infection's --static-analysis-tool, such as phpstan; empty: none."
+        },
+        "testo.infection.options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Infection options added last, one argument per item."
         }
       }
     }
