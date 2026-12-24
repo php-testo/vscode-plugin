@@ -132,6 +132,11 @@
           "id": "testo",
           "title": "Testo",
           "icon": "resources/icons/testo/activity.svg"
+        },
+        {
+          "id": "testo-mutations",
+          "title": "Mutations",
+          "icon": "resources/icons/testo/mutation.svg"
         }
       ],
       "panel": [
@@ -164,6 +169,13 @@
           "name": "Testo History",
           "when": "testo.enabled"
         }
+      ],
+      "testo-mutations": [
+        {
+          "id": "testo.mutations",
+          "name": "Mutations",
+          "when": "testo.enabled"
+        }
       ]
     },
     "viewsWelcome": [
@@ -176,6 +188,11 @@
         "view": "testo.history",
         "contents": "No archived Testo runs yet — run some tests first",
         "when": "testo.enabled"
+      },
+      {
+        "view": "testo.mutations",
+        "when": "testo.enabled",
+        "contents": "No mutation run is shown.\n[Select Mutation Run…](command:testo.mutations.selectRun)"
       }
     ],
     "commands": [
@@ -279,6 +296,82 @@
         "command": "testo.history.reveal",
         "title": "Reveal in File Explorer",
         "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.selectRun",
+        "title": "Select Mutation Run…",
+        "category": "Testo",
+        "icon": "$(history)"
+      },
+      {
+        "command": "testo.mutations.stop",
+        "title": "Stop",
+        "category": "Testo",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "testo.mutations.pin",
+        "title": "Pin",
+        "category": "Testo",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "testo.mutations.unpin",
+        "title": "Unpin",
+        "category": "Testo",
+        "icon": "$(pinned)"
+      },
+      {
+        "command": "testo.mutations.showOnlyEscaped",
+        "title": "Show Only Escaped",
+        "category": "Testo",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "testo.mutations.showAll",
+        "title": "Show All Mutants",
+        "category": "Testo",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "testo.mutations.groupByFile",
+        "title": "File",
+        "category": "Testo",
+        "toggled": "testo.mutations.grouping == file"
+      },
+      {
+        "command": "testo.mutations.groupByMutator",
+        "title": "Mutator",
+        "category": "Testo",
+        "toggled": "testo.mutations.grouping == mutator"
+      },
+      {
+        "command": "testo.mutations.groupByStatus",
+        "title": "Status",
+        "category": "Testo",
+        "toggled": "testo.mutations.grouping == status"
+      },
+      {
+        "command": "testo.mutations.filterByMutator",
+        "title": "Filter by Mutator…",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.showDiff",
+        "title": "Show Diff",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.showOutput",
+        "title": "Show Output",
+        "category": "Testo",
+        "icon": "$(output)"
+      },
+      {
+        "command": "testo.mutations.editSource",
+        "title": "Edit Source",
+        "category": "Testo",
+        "icon": "$(go-to-file)"
       }
     ],
     "menus": {
@@ -332,6 +425,51 @@
           "command": "testo.history.clear",
           "when": "testo.enabled && view == testo.history",
           "group": "navigation@2"
+        },
+        {
+          "command": "testo.mutations.selectRun",
+          "when": "testo.enabled && view == testo.mutations",
+          "group": "navigation@1"
+        },
+        {
+          "command": "testo.mutations.stop",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "testo.mutations.showOnlyEscaped",
+          "when": "testo.enabled && view == testo.mutations && !testo.mutations.escapedOnly",
+          "group": "navigation@3"
+        },
+        {
+          "command": "testo.mutations.showAll",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.escapedOnly",
+          "group": "navigation@3"
+        },
+        {
+          "submenu": "testo.mutations.groupBy",
+          "when": "testo.enabled && view == testo.mutations",
+          "group": "navigation@4"
+        },
+        {
+          "command": "testo.mutations.pin",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown && !testo.mutations.pinned",
+          "group": "navigation@5"
+        },
+        {
+          "command": "testo.mutations.unpin",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.pinned",
+          "group": "navigation@5"
+        },
+        {
+          "command": "testo.mutations.filterByMutator",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown",
+          "group": "1_filter@1"
+        },
+        {
+          "command": "testo.mutations.showOutput",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown",
+          "group": "2_output@1"
         }
       ],
       "editor/title/run": [
@@ -413,6 +551,58 @@
         {
           "command": "testo.history.import",
           "when": "testo.enabled"
+        },
+        {
+          "command": "testo.mutations.groupByFile",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.groupByMutator",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.groupByStatus",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.showDiff",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.editSource",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.pin",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.unpin",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.stop",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.showOnlyEscaped",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.showAll",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.filterByMutator",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.selectRun",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.mutations.showOutput",
+          "when": "testo.enabled && testo.mutations.shown"
         }
       ],
       "view/item/context": [
@@ -460,6 +650,38 @@
           "command": "testo.history.reveal",
           "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "3_files@2"
+        },
+        {
+          "command": "testo.mutations.editSource",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant",
+          "group": "inline"
+        },
+        {
+          "command": "testo.mutations.editSource",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant",
+          "group": "navigation@1"
+        },
+        {
+          "command": "testo.mutations.showOutput",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant",
+          "group": "navigation@2"
+        }
+      ],
+      "testo.mutations.groupBy": [
+        {
+          "command": "testo.mutations.groupByFile",
+          "when": "testo.enabled",
+          "group": "1_grouping@1"
+        },
+        {
+          "command": "testo.mutations.groupByMutator",
+          "when": "testo.enabled",
+          "group": "1_grouping@2"
+        },
+        {
+          "command": "testo.mutations.groupByStatus",
+          "when": "testo.enabled",
+          "group": "1_grouping@3"
         }
       ]
     },
@@ -800,7 +1022,14 @@
           }
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "testo.mutations.groupBy",
+        "label": "Group By",
+        "icon": "$(list-tree)"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

@@ -15,6 +15,11 @@ import { registerEditorHelpers } from './vscode/editorHelpers';
 import { EditorRun, startRequest } from './vscode/editorRun';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
+import { MutationArchive } from './testo/infection/archive';
+import { MutationCommands, type StartedMutationRun } from './vscode/mutation/mutationCommands';
+import { MutationDocuments } from './vscode/mutation/mutationDocuments';
+import { MutationsView } from './vscode/mutation/mutationsView';
+import type { MutationViewRow } from './testo/infection/view';
 import { HistoryLens } from './vscode/historyLens';
 import { PhpLocator } from './vscode/phpLocator';
 import { registerLaunchProvider, type LaunchHost } from './vscode/launchProvider';
@@ -51,6 +56,14 @@ export interface TestoExtensionApi {
   latestReports(): readonly WrittenReport[];
   /** The files whose editor title run menu offers Testo's Run and Debug. */
   editorTestFiles(): readonly string[];
+  /** The Mutations view: shows a kept mutation run, and reads its rows and message. */
+  readonly mutations: {
+    showArchived(dir: string): boolean;
+    /** Shows a started mutation run while it goes; settles once its end notice is answered. */
+    follow(launch: StartedMutationRun, title: string): Promise<void>;
+    rows(row?: MutationViewRow): MutationViewRow[];
+    message(): string | undefined;
+  };
   /** What the `testo` launch configurations of Run and Debug run with. */
   readonly launch: LaunchHost;
   /** The test run profiles of `testo.profiles`. */
@@ -109,9 +122,10 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const clock = new ReplayClock();
   const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action), clock.now, (): ProfileValues | undefined => runner.shownProfile);
   panel.session.setMinLevel(readMinLogLevel());
+  const mutationArchive = new MutationArchive();
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);
-  });
+  }, (folder) => mutationArchive.busy(folder));
   const inProgress = new RunsInProgress();
   const runner = new TestRunner(controller, tree, fanOut([panel.session, inProgress.observer]), reports, undefined, new PhpLocator(log));
   const runProfile = controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
@@ -137,6 +151,11 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       panel.session.select(node);
     }
   });
+  const mutationDocuments = new MutationDocuments();
+  const mutations = new MutationsView(context.workspaceState, mutationDocuments, vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons'), () =>
+    (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+  );
+  const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list());
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
@@ -175,6 +194,10 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     history,
     ...history.register(),
+    mutationDocuments.register(),
+    mutations,
+    ...mutations.register(),
+    ...mutationCommands.register(),
     historyLens,
     ...historyLens.register(),
     runner.coverageStore.onDidAddPerTest(({ run, startedAt, files }) => {
@@ -194,6 +217,12 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     discoveryLog: () => log.lines(),
     latestReports: () => reports.latestReports(),
     editorTestFiles: () => editorRun.testFiles(),
+    mutations: {
+      showArchived: (dir) => mutationCommands.showArchived(dir),
+      follow: (launch, title) => mutationCommands.follow(launch, title),
+      rows: (row) => mutations.getChildren(row),
+      message: () => mutations.message(),
+    },
     launch: {
       tree,
       profileFor: (kind) => ({ run: runProfile, debug: debugProfile, coverage: coverageProfile })[kind],

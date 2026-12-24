@@ -1,0 +1,293 @@
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { normalizePath } from '../../testo/locationHint';
+import { changedFiles } from '../../testo/infection/changed';
+import { mutantDiff } from '../../testo/infection/diff';
+import type { Mutant } from '../../testo/infection/model';
+import { mutantLine } from '../../testo/infection/mutantLine';
+import { killingTests } from '../../testo/infection/mutantTests';
+import { readRunFile, runFilePath } from '../../testo/infection/runFiles';
+import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
+import { mutationChildren, mutationRoots, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
+import { mutantTooltip } from '../../testo/infection/viewText';
+import type { MutationDocuments } from './mutationDocuments';
+
+export const MUTATIONS_VIEW_ID = 'testo.mutations';
+
+const GROUPING_KEY = 'testo.mutations.grouping';
+const PINNED_KEY = 'testo.mutations.pinned';
+const CHANGED_DELAY_MS = 300;
+
+/** The «Mutations» view (spec S9, criteria 13–17): a thin adapter over `view.ts` and `viewText.ts`. */
+export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, vscode.Disposable {
+  private readonly changedTree = new vscode.EventEmitter<undefined>();
+  readonly onDidChangeTreeData = this.changedTree.event;
+  private shownRun: ShownMutationRun | undefined;
+  private grouping: MutationGrouping;
+  private escapedOnly = false;
+  private hiddenMutators = new Set<string>();
+  private changed = new Set<string>();
+  private readonly contents = new Map<string, Buffer | undefined>();
+  private view: vscode.TreeView<MutationViewRow> | undefined;
+  private changedTimer: NodeJS.Timeout | undefined;
+  private readonly subscriptions: { dispose(): void }[] = [this.changedTree];
+
+  constructor(
+    private readonly state: vscode.Memento,
+    private readonly documents: MutationDocuments,
+    /** The status SVGs of the panel, which the rows share: `media/panel/icons`. */
+    private readonly iconRoot: vscode.Uri,
+    /** The workspace folders: the only places a run's files are read or opened from. */
+    private readonly roots: () => readonly string[],
+    private readonly now: () => number = Date.now,
+  ) {
+    const stored = state.get<unknown>(GROUPING_KEY);
+    this.grouping = stored === 'mutator' || stored === 'status' ? stored : 'file';
+  }
+
+  /** Creates the tree view and follows the editor for the changed flag (criterion 17). */
+  register(): { dispose(): void }[] {
+    this.view = vscode.window.createTreeView(MUTATIONS_VIEW_ID, { treeDataProvider: this, showCollapseAll: true });
+    // Only the run's own files: an output channel streaming into a document would keep the check from firing.
+    const later = (document: vscode.TextDocument): void => {
+      if (document.uri.scheme === 'file' && this.isRunFile(document.uri.fsPath)) {
+        this.checkChangedLater();
+      }
+    };
+    this.subscriptions.push(
+      this.view,
+      vscode.workspace.onDidChangeTextDocument((event) => { later(event.document); }),
+      vscode.workspace.onDidSaveTextDocument(later),
+      vscode.workspace.onDidCloseTextDocument(later),
+    );
+    this.updateContext();
+    return this.subscriptions;
+  }
+
+  get shown(): ShownMutationRun | undefined {
+    return this.shownRun;
+  }
+
+  get options(): MutationViewOptions {
+    return {
+      grouping: this.grouping,
+      escapedOnly: this.escapedOnly,
+      hiddenMutators: this.hiddenMutators,
+      changed: this.changed,
+      applied: new Set(),
+      rerunning: new Set(),
+      running: isRunning(this.shownRun),
+      lineOf: (mutant) => mutantLine(mutant, this.content(mutant.file)),
+    };
+  }
+
+  /** Shows [run] in place of the run shown (criterion 15). */
+  show(run: ShownMutationRun): void {
+    this.shownRun = run;
+    this.hiddenMutators = new Set();
+    this.contents.clear();
+    this.checkChanged();
+  }
+
+  /** The host paths of the shown run grew: reads its files again, then redraws it. */
+  pathsChanged(): void {
+    this.contents.clear();
+    this.refresh();
+  }
+
+  /** The shown run changed: redraws it. */
+  refresh(): void {
+    this.changedTree.fire(undefined);
+    if (this.view !== undefined) {
+      this.view.message = this.message() ?? '';
+    }
+    this.updateContext();
+  }
+
+  setGrouping(grouping: MutationGrouping): void {
+    this.grouping = grouping;
+    void this.state.update(GROUPING_KEY, grouping);
+    this.refresh();
+  }
+
+  setEscapedOnly(on: boolean): void {
+    this.escapedOnly = on;
+    this.refresh();
+  }
+
+  setHiddenMutators(hidden: ReadonlySet<string>): void {
+    this.hiddenMutators = new Set(hidden);
+    this.refresh();
+  }
+
+  pinned(): Set<string> {
+    const stored = this.state.get<unknown>(PINNED_KEY);
+    return new Set(Array.isArray(stored) ? stored.filter((each): each is string => typeof each === 'string') : []);
+  }
+
+  /** Pins or unpins the shown run (criterion 15). */
+  setPinned(on: boolean): void {
+    const dir = this.shownRun?.dir;
+    if (dir === undefined) {
+      return;
+    }
+    const pinned = this.pinned();
+    if (on) {
+      pinned.add(dir);
+    } else {
+      pinned.delete(dir);
+    }
+    void this.state.update(PINNED_KEY, [...pinned]).then(() => { this.updateContext(); });
+  }
+
+  getTreeItem(row: MutationViewRow): vscode.TreeItem {
+    const collapsible = row.kind === 'mutant' ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Expanded;
+    const item = new vscode.TreeItem(row.label, collapsible);
+    item.description = row.description.join('  ·  ');
+    item.iconPath = this.icon(row);
+    if (row.kind === 'file') {
+      const local = this.localPath(row.file.path);
+      if (local !== undefined) {
+        item.resourceUri = vscode.Uri.file(local);
+      }
+      item.contextValue = 'testoMutationFile';
+    } else if (row.kind === 'group') {
+      item.contextValue = 'testoMutationGroup';
+    } else {
+      item.contextValue = 'testoMutant';
+      item.tooltip = this.tooltip(row.mutant);
+      item.command = { command: 'testo.mutations.showDiff', title: 'Show Diff', arguments: [row] };
+    }
+    return item;
+  }
+
+  getChildren(row?: MutationViewRow): MutationViewRow[] {
+    const shown = this.shownRun;
+    if (shown === undefined) {
+      return [];
+    }
+    return row === undefined ? mutationRoots(shown.run, this.options) : mutationChildren(shown.run, row, this.options);
+  }
+
+  /** Opens the diff of [mutant] (criterion 16, Q4). */
+  async showDiff(mutant: Mutant): Promise<void> {
+    const name = this.fileName(mutant.file);
+    const diff = mutantDiff(mutant, { fileName: name, text: this.content(mutant.file)?.toString('utf8'), changed: this.changed.has(mutant.file) });
+    if (diff === undefined) {
+      void vscode.window.showInformationMessage('The code of this mutant and its test output arrive once Infection finishes');
+      return;
+    }
+    const left = this.documents.open(`Original/${name}`, diff.original);
+    const right = this.documents.open(`Mutant/${name}`, diff.mutated);
+    await vscode.commands.executeCommand('vscode.diff', left, right, diff.title, { preview: true, preserveFocus: true });
+  }
+
+  /** Opens what the tests printed over [mutant], or the run's own output, as a read-only document (criteria 12, 16). */
+  async showOutput(mutant: Mutant | undefined): Promise<void> {
+    const text = mutant === undefined ? this.shownRun?.run.log() : mutant.output;
+    const name = mutant === undefined ? 'infection.log' : `${mutant.mutator}-${mutant.hash.slice(0, 8)}.log`;
+    await vscode.window.showTextDocument(this.documents.open(name, text ?? ''), { preview: true });
+  }
+
+  /** Opens the file of [mutant] at its line (criterion 16). */
+  async editSource(mutant: Mutant): Promise<void> {
+    const local = this.localPath(mutant.file);
+    if (local === undefined) {
+      void vscode.window.showWarningMessage(`${mutant.file} is not in a workspace folder, so it is not opened.`);
+      return;
+    }
+    const line = mutantLine(mutant, this.content(mutant.file)) ?? 0;
+    const position = new vscode.Position(line, 0);
+    await vscode.window.showTextDocument(vscode.Uri.file(local), { selection: new vscode.Range(position, position) });
+  }
+
+  dispose(): void {
+    clearTimeout(this.changedTimer);
+    for (const each of this.subscriptions) {
+      each.dispose();
+    }
+  }
+
+  /** The view message (criteria 9, 12, 14). */
+  message(): string | undefined {
+    return this.shownRun === undefined ? undefined : viewMessage(this.shownRun, this.now());
+  }
+
+  private tooltip(mutant: Mutant): string {
+    const line = mutantLine(mutant, this.content(mutant.file));
+    return mutantTooltip(mutant, {
+      fileName: this.fileName(mutant.file),
+      ...(line === undefined ? {} : { line }),
+      applied: false,
+      changed: this.changed.has(mutant.file),
+      // Covering tests need the run's coverage index: spec S9 0.4 moves them to S9.3.
+      tests: { killing: killingTests(mutant.output), covering: [] },
+    });
+  }
+
+  private icon(row: MutationViewRow): vscode.ThemeIcon | { readonly light: vscode.Uri; readonly dark: vscode.Uri } {
+    if (row.icon === 'running') {
+      return new vscode.ThemeIcon('loading~spin');
+    }
+    if (row.icon === 'file') {
+      return vscode.ThemeIcon.File;
+    }
+    if (row.icon === 'mutator') {
+      return new vscode.ThemeIcon('symbol-function');
+    }
+    const name = statusIcon(row.icon);
+    return { light: vscode.Uri.joinPath(this.iconRoot, `${name}.svg`), dark: vscode.Uri.joinPath(this.iconRoot, `${name}_dark.svg`) };
+  }
+
+  /** The host path of the run's [file] to read or open; undefined outside the workspace folders (an imported run). */
+  private localPath(file: string): string | undefined {
+    return runFilePath(this.shownRun?.localPaths.get(file) ?? file, this.roots());
+  }
+
+  private fileName(file: string): string {
+    return path.basename(this.localPath(file) ?? file.replace(/\\/g, '/'));
+  }
+
+  private isRunFile(fsPath: string): boolean {
+    const target = normalizePath(fsPath);
+    return this.shownRun?.run.files.some((file) => this.localPath(file.path) === target) === true;
+  }
+
+  /** The bytes of a mutated file as saved, read once per shown run and change check. */
+  private content(file: string): Buffer | undefined {
+    if (!this.contents.has(file)) {
+      const local = this.localPath(file);
+      this.contents.set(file, local === undefined ? undefined : readRunFile(local));
+    }
+    return this.contents.get(file);
+  }
+
+  private checkChangedLater(): void {
+    clearTimeout(this.changedTimer);
+    this.changedTimer = setTimeout(() => { this.checkChanged(); }, CHANGED_DELAY_MS);
+  }
+
+  private checkChanged(): void {
+    const shown = this.shownRun;
+    this.contents.clear();
+    if (shown !== undefined) {
+      const files = shown.run.files.map((file) => file.path);
+      const unsaved = new Set(vscode.workspace.textDocuments.filter((document) => document.isDirty).map((document) => document.uri.fsPath));
+      this.changed = changedFiles({
+        localPaths: new Map(files.map((file) => [file, this.localPath(file)])),
+        fingerprints: shown.fingerprints,
+        unsaved,
+      });
+    }
+    this.refresh();
+  }
+
+  private updateContext(): void {
+    const shown = this.shownRun;
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.shown', shown !== undefined);
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.running', shown?.stop !== undefined);
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.grouping', this.grouping);
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.escapedOnly', this.escapedOnly);
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.pinned', shown !== undefined && this.pinned().has(shown.dir));
+  }
+}
