@@ -35,15 +35,19 @@ interface StoredFile {
 export class CoverageStore {
   private readonly byRun = new CoverageByRun<vscode.TestRun, vscode.FileCoverage, StoredFile>();
 
-  private readonly perTestAdded = new vscode.EventEmitter<{ run: vscode.TestRun; files: readonly ReportedTests[] }>();
+  private readonly perTestAdded = new vscode.EventEmitter<{
+    run: vscode.TestRun;
+    startedAt: number;
+    files: readonly ReportedTests[];
+  }>();
   /** The covering test items of each line of the files a run added, for the lens (criterion 19). */
   readonly onDidAddPerTest = this.perTestAdded.event;
 
   /**
    * Adds one `FileCoverage` per merged file to [run] (criterion 14), with the items of its covering tests among
-   * [items], the method and function items by key (criterion 16).
+   * [items], the method and function items by key (criterion 16). [startedAt] is when the run started.
    */
-  add(run: vscode.TestRun, merged: readonly MergedFile[], items: ReadonlyMap<string, vscode.TestItem>): void {
+  add(run: vscode.TestRun, startedAt: number, merged: readonly MergedFile[], items: ReadonlyMap<string, vscode.TestItem>): void {
     if (merged.length === 0) {
       return;
     }
@@ -72,7 +76,7 @@ export class CoverageStore {
       this.byRun.forget(run);
     });
     if (perTest.length > 0) {
-      this.perTestAdded.fire({ run, files: perTest });
+      this.perTestAdded.fire({ run, startedAt, files: perTest });
     }
   }
 
@@ -234,7 +238,7 @@ export class CoverageJob {
       this.run.appendOutput(`${warning}\r\n`);
       void vscode.window.showWarningMessage(warning);
     }
-    this.store.add(this.run, collected.files, testItemsByKey(this.tree, new Set(this.processes.map((each) => each.folder))));
+    this.store.add(this.run, this.startedAt, collected.files, testItemsByKey(this.tree, new Set(this.processes.map((each) => each.folder))));
   }
 }
 

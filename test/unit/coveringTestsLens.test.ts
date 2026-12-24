@@ -96,35 +96,49 @@ describe('CoveringTestsByFile (criterion 19)', () => {
 
   it('keeps for each file the data of the run that reported it last, also after a narrower rerun', () => {
     const store = new CoveringTestsByFile<string, string>();
-    store.record('run1', [
-      { path: '/w/a.php', tests: lines('A1'), stamp: 10 },
-      { path: '/w/b.php', tests: lines('B1'), stamp: 10 },
+    store.record('run1', 100, [
+      { path: '/w/a.php', tests: lines('A1') },
+      { path: '/w/b.php', tests: lines('B1') },
     ]);
-    store.record('run2', [{ path: '/w/a.php', tests: lines('A2'), stamp: 20 }]);
-    expect(store.get('/w/a.php', 20)?.get(1)).toEqual(['A2']);
-    expect(store.get('/w/b.php', 10)?.get(1)).toEqual(['B1']);
+    store.record('run2', 200, [{ path: '/w/a.php', tests: lines('A2') }]);
+    expect(store.get('/w/a.php', 50)?.get(1)).toEqual(['A2']);
+    expect(store.get('/w/b.php', 50)?.get(1)).toEqual(['B1']);
   });
 
-  it('gives nothing for a file changed since its run', () => {
+  it('keeps the run that ended last, also when it started first', () => {
     const store = new CoveringTestsByFile<string, string>();
-    store.record('run1', [{ path: '/w/a.php', tests: lines('A1'), stamp: 10 }]);
-    expect(store.get('/w/a.php', 11)).toBeUndefined();
+    store.record('later start, ended first', 200, [{ path: '/w/a.php', tests: lines('A2') }]);
+    store.record('earlier start, ended last', 100, [{ path: '/w/a.php', tests: lines('A1') }]);
+    expect(store.get('/w/a.php', 50)?.get(1)).toEqual(['A1']);
+  });
+
+  it('gives the data of a file last modified before its run started, or when the run started', () => {
+    const store = new CoveringTestsByFile<string, string>();
+    store.record('run1', 100, [{ path: '/w/a.php', tests: lines('A1') }]);
+    expect(store.get('/w/a.php', 99)?.get(1)).toEqual(['A1']);
+    expect(store.get('/w/a.php', 100)?.get(1)).toEqual(['A1']);
+  });
+
+  it('gives nothing for a file saved while its run was going or after it', () => {
+    const store = new CoveringTestsByFile<string, string>();
+    store.record('run1', 100, [{ path: '/w/a.php', tests: lines('A1') }]);
+    expect(store.get('/w/a.php', 101)).toBeUndefined();
     expect(store.get('/w/a.php', undefined)).toBeUndefined();
   });
 
   it('drops the files of a disposed run, without going back to an older run', () => {
     const store = new CoveringTestsByFile<string, string>();
-    store.record('run1', [{ path: '/w/a.php', tests: lines('A1'), stamp: 10 }]);
-    store.record('run2', [{ path: '/w/a.php', tests: lines('A2'), stamp: 10 }]);
+    store.record('run1', 100, [{ path: '/w/a.php', tests: lines('A1') }]);
+    store.record('run2', 100, [{ path: '/w/a.php', tests: lines('A2') }]);
     store.forget('run1');
-    expect(store.get('/w/a.php', 10)?.get(1)).toEqual(['A2']);
+    expect(store.get('/w/a.php', 50)?.get(1)).toEqual(['A2']);
     store.forget('run2');
-    expect(store.get('/w/a.php', 10)).toBeUndefined();
+    expect(store.get('/w/a.php', 50)).toBeUndefined();
   });
 
   it('compares paths after normalizePath', () => {
     const store = new CoveringTestsByFile<string, string>();
-    store.record('run1', [{ path: 'C:\\w\\a.php', tests: lines('A1'), stamp: 10 }]);
-    expect(store.get('c:/w/a.php', 10)?.get(1)).toEqual(['A1']);
+    store.record('run1', 100, [{ path: 'C:\\w\\a.php', tests: lines('A1') }]);
+    expect(store.get('c:/w/a.php', 50)?.get(1)).toEqual(['A1']);
   });
 });

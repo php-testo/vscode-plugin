@@ -49,12 +49,10 @@ export function pickEntries<T>(tests: readonly T[], label: (test: T) => string):
   return [{ label: `Run all ${String(tests.length)} tests`, run: tests }, ...tests.map((test) => ({ label: label(test), open: test }))];
 }
 
-/** The per-test data of one file a coverage run reported: tests by one-based line, and the file's stamp then. */
+/** The per-test data of one file a coverage run reported: tests by one-based line. */
 export interface FileTests<T> {
   readonly path: string;
   readonly tests: ReadonlyMap<number, readonly T[]>;
-  /** The file's modification time when the run's coverage was added. */
-  readonly stamp: number;
 }
 
 /**
@@ -62,11 +60,12 @@ export interface FileTests<T> {
  * the files it reports; a disposed run takes its files away, with no fall back to an older run.
  */
 export class CoveringTestsByFile<Run, T> {
-  private readonly files = new Map<string, FileTests<T> & { readonly run: Run }>();
+  private readonly files = new Map<string, FileTests<T> & { readonly run: Run; readonly startedAt: number }>();
 
-  record(run: Run, files: readonly FileTests<T>[]): void {
+  /** Records [files] of [run], which started at [startedAt] (ms since the epoch); call it in the order the runs end. */
+  record(run: Run, startedAt: number, files: readonly FileTests<T>[]): void {
     for (const file of files) {
-      this.files.set(normalizePath(file.path), { ...file, run });
+      this.files.set(normalizePath(file.path), { ...file, run, startedAt });
     }
   }
 
@@ -78,9 +77,12 @@ export class CoveringTestsByFile<Run, T> {
     }
   }
 
-  /** The tests by line of [path], if the file's modification time is still [stamp]; undefined otherwise. */
-  get(path: string, stamp: number | undefined): ReadonlyMap<number, readonly T[]> | undefined {
+  /**
+   * The tests by line of [path], if its modification time [modifiedAt] is not after its run started: a file saved
+   * during the run or later may have other lines. Undefined otherwise, and for an unknown [modifiedAt].
+   */
+  get(path: string, modifiedAt: number | undefined): ReadonlyMap<number, readonly T[]> | undefined {
     const file = this.files.get(normalizePath(path));
-    return file === undefined || file.stamp !== stamp ? undefined : file.tests;
+    return file === undefined || modifiedAt === undefined || modifiedAt > file.startedAt ? undefined : file.tests;
   }
 }
