@@ -399,3 +399,83 @@ body {
 .file-link:hover {
   color: var(--vscode-textLink-activeForeground);
 }
+
+/* Report buttons at the end of the summary row (S5): IDEA tints the icon green when armed, blue once written. */
+.reports {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.report {
+  display: inline-flex;
+  align-items: center;
+}
+
+.summary .report .report-open {
+  padding-right: 2px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.summary .report .report-arrow {
+  padding: 2px 2px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.report .codicon-indent {
+  color: var(--vscode-descriptionForeground);
+}
+
+.report[data-look='armed'] .codicon-indent {
+  color: var(--vscode-testing-iconPassed);
+}
+
+.report[data-look='ready'] .codicon-indent {
+  color: var(--vscode-charts-blue);
+}
+
+.report-arrow[aria-expanded='true'] {
+  background: var(--vscode-toolbar-activeBackground);
+}
+
+.report-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px 0;
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border));
+  border-radius: 4px;
+  background: var(--vscode-menu-background);
+  color: var(--vscode-menu-foreground);
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.report-menu[hidden] {
+  display: none;
+}
+
+.report-menu-item {
+  padding: 4px 12px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.report-menu-item:hover:not(:disabled),
+.report-menu-item:focus-visible {
+  background: var(--vscode-menu-selectionBackground);
+  color: var(--vscode-menu-selectionForeground);
+  outline: none;
+}
+
+.report-menu-item:disabled {
+  color: var(--vscode-disabledForeground);
+  cursor: default;
+}

@@ -3,6 +3,7 @@ import type { PanelState } from '../../src/panel/model/runModel';
 import { element } from './dom';
 import { OutputView } from './output';
 import { patchChildren } from './patch';
+import { renderReports, ReportMenu } from './reports';
 import { renderSummary } from './summary';
 import { TreeView } from './tree';
 
@@ -43,20 +44,37 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       post({ type: 'openFile', path, line });
     },
   });
-  container.replaceChildren(summary, element('div', 'body', tree.element), output.element);
+  const menu = new ReportMenu(
+    (path, action) => {
+      post({ type: 'report', path, action });
+    },
+    () => {
+      render();
+    },
+  );
+  container.replaceChildren(summary, element('div', 'body', tree.element), output.element, menu.element);
 
   const render = (): void => {
     if (state === undefined) {
       return;
     }
-    patchChildren(
-      summary,
-      renderSummary(state, view.filter, (status) => {
+    const reports = state.reports;
+    menu.render(reports);
+    patchChildren(summary, [
+      ...renderSummary(state, view.filter, (status) => {
         view = { ...view, filter: status };
         post({ type: 'filter', status });
         render();
       }),
-    );
+      ...renderReports(reports, menu.openFor, {
+        act: (path, action) => {
+          post({ type: 'report', path, action });
+        },
+        toggleMenu: (path, anchor) => {
+          menu.toggle(path, anchor, reports);
+        },
+      }),
+    ]);
     tree.render(state, view.filter, view.selected);
     output.render(state, view);
   };
