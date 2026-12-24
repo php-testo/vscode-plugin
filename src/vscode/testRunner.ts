@@ -9,7 +9,7 @@ import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken 
 import type { TestLocation } from '../testo/locationHint';
 import { checkXdebug } from '../testo/xdebugCheck';
 import { selectTests, withoutCovered } from '../testo/selection';
-import type { CopyOutcomes } from '../testo/abstractRuns';
+import { distinctTargets, type CopyOutcomes } from '../testo/abstractRuns';
 import { copyOutcomes, reportAbstract, runTargets } from './abstractOutcomes';
 import type { ReportRun, ReportService } from './reports';
 import { runPathsOf } from './runPaths';
@@ -66,6 +66,7 @@ export class TestRunner {
         markStopped: (message) => {
           for (const item of job.started.pending()) {
             job.run.errored(item, new vscode.TestMessage(message));
+            job.copies.record(item.id, 'errored');
           }
         },
       });
@@ -75,11 +76,12 @@ export class TestRunner {
   }
 
   private startJob(request: vscode.TestRunRequest, debugPort: number | undefined): RunJob {
+    const items = this.itemsToRun(request);
     return {
       run: this.controller.createTestRun(request),
-      byFolder: this.targetsByFolder(request),
+      byFolder: this.targetsByFolder(items),
       started: new StartedTests(),
-      copies: copyOutcomes(this.tree, request.include ?? this.tree.roots()),
+      copies: copyOutcomes(this.tree, items ?? this.tree.roots()),
       processes: { next: 0 },
       reports: undefined,
       began: false,
@@ -116,28 +118,36 @@ export class TestRunner {
     }
   }
 
-  /**
-   * The requested locations of each workspace folder; undefined locations run the whole folder. A location's folder is
-   * that of its own file: a copy of an abstract test may lie in another folder than the item.
-   */
-  private targetsByFolder(request: vscode.TestRunRequest): Map<vscode.WorkspaceFolder, TestLocation[] | undefined> {
-    const byFolder = new Map<vscode.WorkspaceFolder, TestLocation[] | undefined>();
+  /** The fewest items that run what [request] asks for; undefined: everything. */
+  private itemsToRun(request: vscode.TestRunRequest): vscode.TestItem[] | undefined {
     const excluded = new Set(request.exclude ?? []);
     if (request.include === undefined && excluded.size === 0) {
+      return undefined;
+    }
+    const requested = withoutCovered(request.include ?? this.tree.roots(), (item) => item.parent);
+    return excluded.size === 0 ? requested : selectTests(requested, excluded, (item) => this.tree.childrenOf(item));
+  }
+
+  /**
+   * The locations of [items] by workspace folder, each test once; undefined [items] run every folder whole. A
+   * location's folder is that of its own file: a copy of an abstract test may lie in another folder than the item.
+   */
+  private targetsByFolder(items: readonly vscode.TestItem[] | undefined): Map<vscode.WorkspaceFolder, TestLocation[] | undefined> {
+    const byFolder = new Map<vscode.WorkspaceFolder, TestLocation[] | undefined>();
+    if (items === undefined) {
       for (const folder of vscode.workspace.workspaceFolders ?? []) {
         byFolder.set(folder, undefined);
       }
       return byFolder;
     }
-    const requested = withoutCovered(request.include ?? this.tree.roots(), (item) => item.parent);
-    const items = excluded.size === 0 ? requested : selectTests(requested, excluded, (item) => this.tree.childrenOf(item));
-    for (const item of items) {
+    const targets = items.flatMap((item) => {
       const location = this.tree.locationOf(item);
-      for (const target of location === undefined ? [] : runTargets(this.tree, item, location)) {
-        const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(target.path));
-        if (folder !== undefined) {
-          byFolder.set(folder, [...(byFolder.get(folder) ?? []), target]);
-        }
+      return location === undefined ? [] : runTargets(this.tree, item, location);
+    });
+    for (const target of distinctTargets(targets)) {
+      const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(target.path));
+      if (folder !== undefined) {
+        byFolder.set(folder, [...(byFolder.get(folder) ?? []), target]);
       }
     }
     return byFolder;

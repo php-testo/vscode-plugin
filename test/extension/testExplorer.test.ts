@@ -60,6 +60,9 @@ function recordRuns(controller: vscode.TestController): Reported {
   return reported;
 }
 
+/** An abstract class and its two subclasses: `inherited` passes in OneTest and fails in TwoTest. */
+const ABSTRACT_FILES = ['tests/Base/AbstractBaseTest.php', 'tests/Base/OneTest.php', 'tests/Base/TwoTest.php'];
+
 function labels(collection: vscode.TestItemCollection): string[] {
   const result: string[] = [];
   collection.forEach((item) => {
@@ -94,7 +97,7 @@ describe('Testo in the Test Explorer', () => {
   });
 
   it('shows the test files, classes, methods and functions of the workspace', () => {
-    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
     const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
     assert.deepEqual(labels(calculator.children), ['adds', 'failsOnPurpose', 'skipped']);
     const adds = child(calculator.children, 'adds');
@@ -174,6 +177,33 @@ describe('Testo in the Test Explorer', () => {
     const adds = child(calculator.children, 'adds');
     await api.run(new vscode.TestRunRequest([adds]));
     assert.deepEqual([...reported.outcomes.entries()], [['adds', 'passed']]);
+  });
+
+  it('runs an abstract class in its subclasses only and gives it their worst outcome', async () => {
+    const reported = recordRuns(api.controller);
+    const abstract = child(child(api.controller.items, 'tests/Base/AbstractBaseTest.php').children, 'AbstractBaseTest');
+    await api.run(new vscode.TestRunRequest([abstract]));
+    assert.deepEqual(reported.started.filter((label) => label === 'inherited').length, 2, 'once in each subclass');
+    assert.equal(reported.outcomes.get('AbstractBaseTest'), 'failed', 'TwoTest fails');
+    assert.ok(!reported.output.join('').includes('No tests were executed'), 'the abstract file itself is not run');
+  });
+
+  it('runs a subclass test once when the request also holds its abstract test', async () => {
+    const reported = recordRuns(api.controller);
+    const abstract = child(child(api.controller.items, 'tests/Base/AbstractBaseTest.php').children, 'AbstractBaseTest');
+    const oneFile = child(api.controller.items, 'tests/Base/OneTest.php');
+    await api.run(new vscode.TestRunRequest([child(abstract.children, 'inherited'), oneFile]));
+    assert.deepEqual(reported.started.filter((label) => label === 'inherited').length, 2, 'once in each subclass');
+    assert.equal(reported.outcomes.get('AbstractBaseTest'), undefined, 'the class item was not requested');
+  });
+
+  it('gives a hidden abstract class no outcome when its subclasses run', async () => {
+    const reported = recordRuns(api.controller);
+    const abstractFile = child(api.controller.items, 'tests/Base/AbstractBaseTest.php');
+    const subclasses = ['tests/Base/OneTest.php', 'tests/Base/TwoTest.php'].map((file) => child(api.controller.items, file));
+    await api.run(new vscode.TestRunRequest([abstractFile, ...subclasses], [child(abstractFile.children, 'AbstractBaseTest')]));
+    assert.equal(reported.started.filter((label) => label === 'inherited').length, 2, 'both subclasses run');
+    assert.equal(reported.outcomes.get('AbstractBaseTest'), undefined);
   });
 
   it('runs everything but the tests hidden in the Test Explorer', async () => {
@@ -266,14 +296,15 @@ describe('Testo in the Test Explorer', () => {
     await vscode.commands.executeCommand('testo.panel.focus');
     await api.run(new vscode.TestRunRequest());
     const state = api.panelState();
-    // A testo run --teamcity of the fixture workspace (with DataProviderTest.php): 6 passed, 1 failed, 1 skipped.
+    // A testo run --teamcity of the fixture workspace (with DataProviderTest.php and tests/Base): 7 passed, 2 failed,
+    // 1 skipped.
     assert.equal(state.verdict, 'failure');
     assert.deepEqual(state.counters, [
-      { status: 'passed', count: 6 },
-      { status: 'failed', count: 1 },
+      { status: 'passed', count: 7 },
+      { status: 'failed', count: 2 },
       { status: 'skipped', count: 1 },
     ]);
-    assert.deepEqual(state.progress, { finished: 8, total: 8 });
+    assert.deepEqual(state.progress, { finished: 10, total: 10 });
     const tops = state.root.children.map((id) => state.nodes[id]?.name).sort();
     assert.deepEqual(tops, ['Sources', 'Unit'], 'the Testo suites hang under the root');
   });
@@ -326,14 +357,14 @@ describe('Testo in the Test Explorer', () => {
     await testo.update('exclude', '{**/vendor/**,tests/functions.php}', vscode.ConfigurationTarget.Global);
     try {
       await vscode.commands.executeCommand('testo.refresh');
-      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php'], 'Refresh drops it');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php'], 'Refresh drops it');
 
       await vscode.workspace.openTextDocument(functions);
       await editDocument((edit) => {
         edit.insert(functions, new vscode.Position(0, 0), '\n');
       });
       await new Promise((resolve) => setTimeout(resolve, 500));
-      assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php'], 'an edit does not add it');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php'], 'an edit does not add it');
       await editDocument((edit) => {
         edit.delete(functions, new vscode.Range(0, 0, 1, 0));
       });
@@ -341,7 +372,7 @@ describe('Testo in the Test Explorer', () => {
       await testo.update('exclude', undefined, vscode.ConfigurationTarget.Global);
     }
     await vscode.commands.executeCommand('testo.refresh');
-    assert.deepEqual(labels(api.controller.items), ['src/math.php', 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/functions.php']);
   });
 });
 
