@@ -167,9 +167,14 @@ export class ConfigForm implements vscode.Disposable {
     if ('disabled' in target || !(await this.save(model))) {
       return;
     }
-    const profile = target.kind === 'folder' ? this.runProfile : await this.namedProfiles.whenFound(target.name, 'run');
-    if (profile === undefined) {
-      return;
+    let profile = this.runProfile;
+    if (target.kind !== 'folder') {
+      const found = await this.namedProfiles.whenFound(target.name, 'run');
+      if (found === undefined) {
+        void vscode.window.showWarningMessage(`Testo: «${target.name}» is saved, but its run profile is not ready yet. Run it from the Test Explorer.`);
+        return;
+      }
+      profile = found;
     }
     const include = target.kind === 'folder' ? this.tree.itemsUnder(vscode.Uri.parse(target.uri)) : undefined;
     const cancellation = new vscode.CancellationTokenSource();

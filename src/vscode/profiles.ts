@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { diffProfiles, profileLabel, runnableProfiles, type ProfileKind, type ProfileSlot, type TestoProfile } from '../testo/profiles';
+import { diffProfiles, profileLabel, runnableProfiles, sameProfiles, type ProfileKind, type ProfileSlot, type TestoProfile } from '../testo/profiles';
 import { readProfilesSetting } from './settings';
 import type { TestRunner } from './testRunner';
 
@@ -34,12 +34,13 @@ export class NamedProfiles implements vscode.Disposable {
   }
 
   /**
-   * The test run profile of [name] for [kind] once a refresh has created it (criterion 19: Run waits until criterion 6
-   * applied the list it saved); undefined when none has after [timeout] milliseconds.
+   * The test run profile of [name] for [kind] once a refresh has applied the list `testo.profiles` holds now (criterion
+   * 19: Run waits until criterion 6 applied the list it saved, a changed profile as well as a new one); undefined when
+   * that has not happened after [timeout] milliseconds.
    */
   async whenFound(name: string, kind: ProfileKind, timeout = 5000): Promise<vscode.TestRunProfile | undefined> {
     const deadline = Date.now() + timeout;
-    while (this.find(name, kind) === undefined && Date.now() < deadline) {
+    while (!this.isCurrent() && Date.now() < deadline) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
         this.waiters.push(() => {
@@ -48,7 +49,12 @@ export class NamedProfiles implements vscode.Disposable {
         });
       });
     }
-    return this.find(name, kind);
+    return this.isCurrent() ? this.find(name, kind) : undefined;
+  }
+
+  /** Whether the test run profiles follow `testo.profiles` as it is now. */
+  private isCurrent(): boolean {
+    return sameProfiles(this.profiles, runnableProfiles(readProfilesSetting().profiles, RUNNABLE).profiles);
   }
 
   /** Reads `testo.profiles` and applies it; shows each warning of the read once (criterion 4). */
