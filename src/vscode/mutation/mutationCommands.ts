@@ -19,6 +19,9 @@ const OPEN_REPORT = 'Open the Mutation Report';
 
 /** The commands of the Mutations view (spec S9, criteria 9, 11–16) and the live runs it follows. */
 export class MutationCommands {
+  /** The live runs [follow] shows, by their folder. */
+  private readonly followed = new Map<string, ShownMutationRun>();
+
   constructor(
     private readonly view: MutationsView,
     private readonly archive: MutationArchive,
@@ -71,6 +74,7 @@ export class MutationCommands {
       stop: () => launch.stop(),
     };
     this.view.show(live);
+    this.followed.set(launch.dir, live);
     const timer = setInterval(() => {
       const known = localPaths.size;
       for (const file of launch.run.files) {
@@ -85,7 +89,10 @@ export class MutationCommands {
         this.view.refresh();
       }
     }, 500);
-    const result = await launch.finished.finally(() => { clearInterval(timer); });
+    const result = await launch.finished.finally(() => {
+      clearInterval(timer);
+      this.followed.delete(launch.dir);
+    });
     const notice = endNotice(result, title);
     const ended = endedRun(launch.dir, result, notice, () => launch.stop(), Date.now);
     if (this.view.shown?.dir === launch.dir) {
@@ -100,6 +107,15 @@ export class MutationCommands {
       await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
     } else if (choice === OPEN_REPORT) {
       await vscode.env.openExternal(vscode.Uri.file(report));
+    }
+  }
+
+  /** Shows the live run in [dir] and focuses the view (criterion 5); nothing once it ended. */
+  async showFollowed(dir: string): Promise<void> {
+    const live = this.followed.get(dir);
+    if (live !== undefined) {
+      this.view.show(live);
+      await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
     }
   }
 

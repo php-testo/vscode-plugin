@@ -151,6 +151,8 @@ export class CoverageJob {
     private readonly tree: TestTree,
     /** A named profile's run-time keys (spec S11, criterion 7). */
     private readonly values?: ProfileValues,
+    /** Changes the settings of each process: the Mutation profile adds coverage-xml (spec S9, criterion 1). */
+    private readonly adjust: (settings: CoverageSettings) => CoverageSettings = (settings) => settings,
   ) {}
 
   /**
@@ -206,7 +208,7 @@ export class CoverageJob {
     const start = coverageProcess({
       folder: folder.uri.fsPath,
       cwd,
-      settings: readCoverageSettings(folder.uri, this.values),
+      settings: this.adjust(readCoverageSettings(folder.uri, this.values)),
       profileTypes: from.profileTypes,
       targets,
       kindsOf: (location) => this.tree.kindsOf(location),
@@ -249,12 +251,17 @@ export class CoverageJob {
 }
 
 /** The «Coverage» run profile of [controller], for every item the Run profile accepts (criteria 1, 15). */
-export function registerCoverageProfile(controller: vscode.TestController, runner: TestRunner): vscode.TestRunProfile {
+export function registerCoverageProfile(
+  controller: vscode.TestController,
+  runner: TestRunner,
+  /** The Mutation profile is a Coverage-kind profile of its own (spec S9, criterion 1, Q1). */
+  mutation = false,
+): vscode.TestRunProfile {
   const profile = controller.createRunProfile(
-    'Coverage',
+    mutation ? 'Mutation' : 'Coverage',
     vscode.TestRunProfileKind.Coverage,
-    (request, token) => runner.coverage(request, token),
-    true,
+    (request, token) => (mutation ? runner.mutation(request, token) : runner.coverage(request, token)),
+    !mutation,
   );
   profile.loadDetailedCoverage = (_run, coverage) => Promise.resolve(runner.coverageStore.details(coverage));
   profile.loadDetailedCoverageForTest = (_run, coverage, test) => Promise.resolve(runner.coverageStore.detailsForTest(coverage, test));

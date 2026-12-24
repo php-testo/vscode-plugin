@@ -20,6 +20,7 @@ import { History } from './vscode/history';
 import { MutationArchive } from './testo/infection/archive';
 import { MutationCommands, type StartedMutationRun } from './vscode/mutation/mutationCommands';
 import { MutationDocuments } from './vscode/mutation/mutationDocuments';
+import { MutationStarter } from './vscode/mutation/mutationStarter';
 import { MutationsView } from './vscode/mutation/mutationsView';
 import type { MutationViewRow } from './testo/infection/view';
 import { HistoryLens } from './vscode/historyLens';
@@ -44,6 +45,8 @@ export interface TestoExtensionApi {
   readonly debugProfile: vscode.TestRunProfile;
   /** The Coverage run profile, which fills VS Code's coverage view from Testo's reports. */
   readonly coverageProfile: vscode.TestRunProfile;
+  /** The Mutation run profile: a coverage run, then mutation testing of each of its processes. */
+  readonly mutationProfile: vscode.TestRunProfile;
   /** Settles once the first discovery of the workspace is done. */
   readonly discovered: Promise<void>;
   /** Runs a request the way the Run profile does, settling when the run ends. */
@@ -131,7 +134,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     panel.session.reports(buttons);
   }, (folder) => mutationArchive.busy(folder));
   const inProgress = new RunsInProgress();
-  const runner = new TestRunner(controller, tree, fanOut([panel.session, inProgress.observer]), reports, undefined, new PhpLocator(log));
+  const phpLocator = new PhpLocator(log);
+  const runner = new TestRunner(controller, tree, fanOut([panel.session, inProgress.observer]), reports, undefined, phpLocator);
   const runProfile = controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   const debugProfile = controller.createRunProfile(
     'Debug',
@@ -140,11 +144,12 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     true,
   );
   const coverageProfile = registerCoverageProfile(controller, runner);
+  const mutationProfile = registerCoverageProfile(controller, runner, true);
   const namedProfiles = new NamedProfiles(controller, runner);
   namedProfiles.refresh();
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
-  for (const builtIn of [runProfile, debugProfile, coverageProfile]) {
+  for (const builtIn of [runProfile, debugProfile, coverageProfile, mutationProfile]) {
     builtIn.configureHandler = () => { configForm.open(); };
   }
   const coveringTests = new CoveringTestsLens(parser);
@@ -152,6 +157,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['run', (request, token) => runner.run(request, token)],
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
+    ['mutation', (request, token) => runner.mutation(request, token)],
   ]), (folder, scope) => runner.runScope(folder, scope), () => inProgress.any);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;
@@ -165,6 +171,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
   );
   const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list());
+  const mutationStarter = new MutationStarter(mutationArchive, mutationCommands, phpLocator);
+  runner.mutationRunEnded = (runFolder) => void mutationStarter.start(runFolder, true);
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
@@ -222,6 +230,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     tree,
     debugProfile,
     coverageProfile,
+    mutationProfile,
     discovered,
     run: (request) => startRequest(runner, request),
     panelState: () => panel.session.state(),
