@@ -36,10 +36,10 @@ describe('copyReports (S7 criterion 5)', () => {
     expect(readFileSync(path.join(runFolder, 'reports', 'junit.xml'), 'utf8')).toBe('<testsuites/>');
   });
 
-  it('leaves a report inside the run folder where it is', () => {
+  it('leaves a report inside the run folder where it is and records its place there, so an imported run finds it', () => {
     const inside = file('runs/r1/p0/report.html', '<html>');
 
-    expect(copyReports(runFolder, [report('html', inside)])).toEqual({ reports: [report('html', inside)] });
+    expect(copyReports(runFolder, [report('html', inside)])).toEqual({ reports: [{ ...report('html', inside), copy: 'p0/report.html' }] });
     expect(readdirSync(runFolder)).toEqual(['p0']);
   });
 
