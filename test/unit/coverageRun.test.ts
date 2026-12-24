@@ -97,12 +97,32 @@ describe('collectCoverage (criteria 7, 13, 21-24)', () => {
     expect(collected?.warnings).toEqual([]);
   });
 
-  it('counts a written report of a format it does not read yet as written', async () => {
-    const fake = files({ '/runs/1/p0/coverage-xml/index.xml': { text: '<phpunit/>' } });
-    const processes = [testo(0, { reports: [{ format: 'coverage-xml', path: '/runs/1/p0/coverage-xml/index.xml' }] })];
-    const collected = await collectCoverage({ startedAt: STARTED, processes, cancelled: notCancelled }, fake);
+  it('reads a Clover report and a coverage-xml report through its index.xml, and merges them with Cobertura', async () => {
+    const fake = files({
+      '/runs/1/p0/cobertura.xml': { text: cobertura('<line number="1" hits="0"/><line number="2" hits="0"/>') },
+      '/runs/1/p0/clover.xml': { text: '<coverage><project><file name="/w/src/m.php"><line num="3" type="stmt" count="0"/></file></project></coverage>' },
+      '/runs/1/p0/coverage-xml/index.xml': {
+        text: '<phpunit><project source="/w"><directory name="/w"><file name="m.php" href="src/m.php.xml"><totals><lines total="3"/></totals></file></directory></project></phpunit>',
+      },
+      [path.join('/runs/1/p0/coverage-xml', 'src/m.php.xml')]: { text: '<phpunit><file name="m.php"><coverage><line nr="2"><covered by="T::t"/></line></coverage></file></phpunit>' },
+      '/w/src/m.php': { text: '<?php' },
+    });
+    const reports = [
+      { format: 'cobertura' as const, path: '/runs/1/p0/cobertura.xml' },
+      { format: 'clover' as const, path: '/runs/1/p0/clover.xml' },
+      { format: 'coverage-xml' as const, path: '/runs/1/p0/coverage-xml/index.xml' },
+    ];
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [testo(0, { reports })], cancelled: notCancelled }, fake);
+    const [file] = collected?.files ?? [];
+    expect(file?.path).toBe('/w/src/m.php');
+    expect([...(file?.lines ?? [])]).toEqual([
+      [1, { executed: false }],
+      [2, { executed: true }],
+      [3, { executed: false }],
+    ]);
+    expect(file?.totals).toBe(3);
+    expect([...(file?.tests.get(2) ?? [])]).toEqual(['T::t']);
     expect(collected?.warnings).toEqual([]);
-    expect(collected?.files).toEqual([]);
   });
 
   it('warns once when every report has no executed line, with xdebug and a target that is no bench', async () => {
