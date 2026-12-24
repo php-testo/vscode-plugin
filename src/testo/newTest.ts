@@ -77,6 +77,9 @@ export function testFilePath(input: string): { readonly path: string; readonly c
   if (relative.startsWith('/') || /^[A-Za-z]:/.test(relative)) {
     return { error: 'Enter a path relative to the workspace folder' };
   }
+  if (relative.split('/').includes('..')) {
+    return { error: 'Enter a path inside the workspace folder, without ..' };
+  }
   if (!relative.endsWith('.php')) {
     return { error: 'The test file must end with .php' };
   }
