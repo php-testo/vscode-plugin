@@ -128,6 +128,32 @@ describe('Testo in the Test Explorer', () => {
     assert.ok(!reported.output.some((text) => text.startsWith('> ')), 'no Testo process starts');
   });
 
+  it('puts Run and Debug of the file into the editor title run menu of Testo test files only', () => {
+    const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
+    assert.ok(extension);
+    const json = extension.packageJSON as {
+      contributes: {
+        menus: Record<string, { command: string; when?: string; group?: string }[]>;
+        commands: { command: string; title: string; icon?: unknown }[];
+      };
+    };
+    const entries = json.contributes.menus['editor/title/run'] ?? [];
+    assert.deepEqual(
+      entries.map((entry) => [entry.command, entry.when]),
+      [
+        ['testo.runFile', 'resourcePath in testo.testFiles'],
+        ['testo.debugFile', 'resourcePath in testo.testFiles'],
+      ],
+    );
+    const commands = new Map(json.contributes.commands.map((command) => [command.command, command]));
+    assert.equal(commands.get('testo.runFile')?.title, 'Run Testo Tests in File');
+    assert.equal(commands.get('testo.debugFile')?.title, 'Debug Testo Tests in File');
+    assert.ok(commands.get('testo.runFile')?.icon !== undefined, 'the entry carries the Testo icon');
+    const files = api.editorTestFiles().map((file) => path.basename(file)).sort();
+    assert.deepEqual(files, ['CalculatorTest.php', 'DataProviderTest.php', 'functions.php', 'math.php']);
+    assert.ok(!files.includes('testo.php'), 'a PHP file without tests gets no entry');
+  });
+
   it('puts a Testo view container with the Testo icon on the activity bar', async () => {
     const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
     assert.ok(extension);
@@ -204,6 +230,26 @@ describe('Testo in the Test Explorer', () => {
     await api.run(new vscode.TestRunRequest([abstractFile, ...subclasses], [child(abstractFile.children, 'AbstractBaseTest')]));
     assert.equal(reported.started.filter((label) => label === 'inherited').length, 2, 'both subclasses run');
     assert.equal(reported.outcomes.get('AbstractBaseTest'), undefined);
+  });
+
+  it('runs the tests of the file from the editor title through the Test Explorer runner', async function () {
+    this.timeout(180000);
+    const reported = recordRuns(api.controller);
+    const file = vscode.Uri.file(path.join(workspaceRoot(), 'tests', 'CalculatorTest.php'));
+    await vscode.commands.executeCommand('testo.runFile', file);
+    assert.deepEqual(reported.runs, { created: 1, ended: 1 });
+    assert.deepEqual(Object.fromEntries(reported.outcomes), { adds: 'passed', failsOnPurpose: 'failed', skipped: 'skipped' });
+  });
+
+  it('debugs the tests of the file from the editor title', async () => {
+    const reported = recordRuns(api.controller);
+    const file = vscode.Uri.file(path.join(workspaceRoot(), 'tests', 'CalculatorTest.php'));
+    await vscode.commands.executeCommand('testo.debugFile', file);
+    assert.deepEqual(reported.runs, { created: 1, ended: 1 });
+    assert.ok(
+      reported.output.some((text) => text.includes('PHP Debug extension (xdebug.php-debug)')),
+      'the debug run reached the Debug profile, which finds PHP Debug missing in the test VS Code',
+    );
   });
 
   it('runs everything but the tests hidden in the Test Explorer', async () => {

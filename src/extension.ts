@@ -9,6 +9,7 @@ import type { WrittenReport } from './testo/runManifest';
 import { registerCoverageProfile } from './vscode/coverage';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
+import { EditorRun } from './vscode/editorRun';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
@@ -37,6 +38,8 @@ export interface TestoExtensionApi {
   discoveryLog(): readonly string[];
   /** The written reports of the latest ended run. */
   latestReports(): readonly WrittenReport[];
+  /** The files whose editor title run menu offers Testo's Run and Debug. */
+  editorTestFiles(): readonly string[];
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
@@ -72,11 +75,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   const coverageProfile = registerCoverageProfile(controller, runner);
   const coveringTests = new CoveringTestsLens(parser);
   controller.refreshHandler = () => tree.discoverAll();
+  const editorRun = new EditorRun(tree, runner);
   tree.watch();
   context.subscriptions.push(
     controller,
     tree,
     configs,
+    editorRun,
     { dispose: () => { parser.delete(); } },
     reports,
     vscode.commands.registerCommand('testo.refresh', () => tree.discoverAll()),
@@ -113,6 +118,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     panelMessage: (message) => { panel.receive(message); },
     discoveryLog: () => log.lines(),
     latestReports: () => reports.latestReports(),
+    editorTestFiles: () => editorRun.testFiles(),
   };
 }
 

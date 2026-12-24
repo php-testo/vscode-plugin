@@ -27,6 +27,9 @@ export class TestTree implements vscode.Disposable {
   private readonly filesFromOutput = new Set<string>();
   /** Every PHP file in scope, so a test is found through parents, traits and providers in other files. */
   private index: WorkspaceIndex;
+  private readonly filesChanged = new vscode.EventEmitter<void>();
+  /** Fires when a file item may have been added or removed. */
+  readonly onDidChangeFiles = this.filesChanged.event;
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -69,6 +72,7 @@ export class TestTree implements vscode.Disposable {
     const file = this.item({ path }, vscode.workspace.asRelativePath(uri, false), uri);
     this.filesFromOutput.add(path);
     this.controller.items.add(file);
+    this.filesChanged.fire();
     return file;
   }
 
@@ -254,6 +258,7 @@ export class TestTree implements vscode.Disposable {
     file.children.replace(specs.map((spec) => this.specItem(spec)));
     this.controller.items.add(file);
     this.restoreCreated(path);
+    this.filesChanged.fire();
   }
 
   /** Puts back the items made from results under the parents the new reading still has. */
@@ -282,6 +287,7 @@ export class TestTree implements vscode.Disposable {
     this.created.delete(path);
     this.filesFromOutput.delete(path);
     this.controller.items.delete(testId({ path }));
+    this.filesChanged.fire();
   }
 
   private specItem(spec: ItemSpec): vscode.TestItem {
@@ -307,6 +313,7 @@ export class TestTree implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.filesChanged.dispose();
     for (const disposable of this.disposables) {
       disposable.dispose();
     }

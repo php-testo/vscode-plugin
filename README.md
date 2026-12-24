@@ -51,7 +51,8 @@ VS Code allows.
   every error: a config file that cannot be read statically, a file that cannot be read, a PHP parser that does not
   load. Edits as you type are logged at the Trace level.
 - **Run.** Run everything, a file, a class, a method, a function or one data set from the Testing view, from the run icons
-  in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder).
+  in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder). In a file with
+  Testo tests, the run button of the editor title offers **Run Testo Tests in File** and **Debug Testo Tests in File**.
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
 - **Hidden tests.** Tests hidden in the Testing view stay out of a run. Testo has no option to leave a test out, so
   such a run selects the listed tests that remain: a test the list does not show does not run then. Data sets of one
