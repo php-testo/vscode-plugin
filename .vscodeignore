@@ -6,8 +6,10 @@
 !dist/*.wasm
 !media/panel/panel.css
 !media/panel/icons/**
-!resources/**
+!resources/icon.png
+!resources/icons/**
 !package.json
 !README.md
+!CHANGELOG.md
 !LICENSE
 !THIRD-PARTY-NOTICES.md
