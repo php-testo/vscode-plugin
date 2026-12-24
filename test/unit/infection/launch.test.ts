@@ -143,7 +143,7 @@ describe('startMutationRun (spec S9, criteria 6, 26)', () => {
     });
     const launch = startMutationRun({
       ...test.spec,
-      command: (args) => container.command(args),
+      command: (args, startedAt) => container.command(args, startedAt),
       toInterpreter: (hostPath) => container.toInterpreter(hostPath),
       toHost: (interpreterPath) => container.toHost(interpreterPath),
       ...(container.staging === undefined ? {} : { staging: container.staging }),
@@ -157,6 +157,7 @@ describe('startMutationRun (spec S9, criteria 6, 26)', () => {
     }
     const args = test.spawned[0]?.args ?? [];
     expect(test.spawned[0]?.file).toBe('docker');
+    expect(args).toContain(`/app/.testo-staging/r1/p1/infection/5000/infection.pid`);
     expect(argument(args, '--coverage')).toBe('/app/.testo-staging/r1/p1/infection/5000/coverage');
     expect(argument(args, '--logger-text')).toBe('/app/.testo-staging/r1/p1/infection/5000/mutations.log');
     expect(argument(args, '--logger-html')).toBe('/app/.testo-staging/r1/p1/infection/5000/report.html');
