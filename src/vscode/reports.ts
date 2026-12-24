@@ -1,0 +1,206 @@
+import { readFile } from 'node:fs/promises';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { htmlNeedsNewerTesto, reportArguments } from '../testo/commandLine';
+import { installedTestoVersion } from '../testo/installedVersion';
+import {
+  AnnouncedReports,
+  NO_REPORT,
+  pickEntries,
+  reportSettings,
+  reportTabHtml,
+  reportTabKey,
+  RunReports,
+  type OpenIn,
+  type ReportSettings,
+} from '../testo/reports';
+import { RunFolders, type ProfileKind, type RunFolder, type WrittenReport } from '../testo/runFolders';
+import type { RunEvent } from '../testo/runReader';
+
+type ReportEvent = Extract<RunEvent, { kind: 'report' }>;
+
+/** Where errors of the report tab go besides the error message: the «Testo» output channel. */
+export interface ReportLog {
+  error(message: string): void;
+}
+
+/** The `testo.reports.*` settings of [scope], checked (criterion 20). */
+export function readReportSettings(scope: vscode.Uri | undefined): ReportSettings {
+  const configuration = vscode.workspace.getConfiguration('testo.reports', scope);
+  return reportSettings({
+    html: configuration.get<unknown>('html'),
+    junit: configuration.get<unknown>('junit'),
+    openIn: configuration.get<unknown>('openIn'),
+    autoOpen: configuration.get<unknown>('autoOpen'),
+    notify: configuration.get<unknown>('notify'),
+  });
+}
+
+/** The reports of every run: their folders, «Testo: Open Report», the report tabs and the browser (S5). */
+export class ReportService implements vscode.Disposable {
+  private readonly folders: RunFolders;
+  private readonly tabs = new Map<string, vscode.WebviewPanel>();
+  private latest: readonly WrittenReport[] = [];
+  private loads = 0;
+
+  constructor(
+    storage: vscode.Uri,
+    private readonly log: ReportLog,
+  ) {
+    this.folders = new RunFolders(storage.fsPath);
+  }
+
+  /** Starts the reports of a run over the workspace [folders] (criterion 5); undefined when its folder cannot be made. */
+  startRun(profile: ProfileKind, folders: readonly string[]): ReportRun | undefined {
+    let folder: RunFolder;
+    try {
+      folder = this.folders.start({ profile, folders });
+    } catch (error) {
+      this.log.error(`Cannot create the Testo run folder, so this run writes no report: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+    return new ReportRun(folder, new RunReports(readReportSettings(undefined)), (id, written) => this.ended(id, written));
+  }
+
+  /** The written reports of the latest ended run. */
+  latestReports(): readonly WrittenReport[] {
+    return this.latest;
+  }
+
+  /** «Testo: Open Report» (criterion 9). */
+  openLatest(): Promise<void> {
+    return this.openOneOf(this.latest);
+  }
+
+  /** Opens [report] in a tab or the browser (criteria 10–12). */
+  async open(report: WrittenReport, how: OpenIn, written: readonly WrittenReport[] = this.latest): Promise<void> {
+    if (how === 'browser') {
+      await vscode.env.openExternal(vscode.Uri.file(report.path));
+      return;
+    }
+    await this.showInTab(report, nameNumber(report, written));
+  }
+
+  dispose(): void {
+    for (const tab of this.tabs.values()) {
+      tab.dispose();
+    }
+  }
+
+  private ended(id: string, written: readonly WrittenReport[]): RunEndActions {
+    this.folders.end(id, written);
+    this.latest = written;
+    return { open: (report, how) => this.open(report, how, written), openOneOf: () => this.openOneOf(written) };
+  }
+
+  private async openOneOf(written: readonly WrittenReport[]): Promise<void> {
+    const entries = pickEntries(written);
+    const how = readReportSettings(undefined).openIn;
+    const [first] = entries;
+    if (first === undefined) {
+      void vscode.window.showInformationMessage(NO_REPORT);
+      return;
+    }
+    const picked = entries.length === 1 ? first : await vscode.window.showQuickPick(entries, { placeHolder: 'Open a Testo report' });
+    if (picked !== undefined) {
+      await this.open(picked.report, how, written);
+    }
+  }
+
+  private async showInTab(report: WrittenReport, number: number): Promise<void> {
+    let page: string;
+    try {
+      page = await readFile(report.path, 'utf8');
+    } catch (error) {
+      const message = `Cannot read the Testo report ${report.path}: ${error instanceof Error ? error.message : String(error)}`;
+      this.log.error(message);
+      void vscode.window.showErrorMessage(message);
+      return;
+    }
+    const folder = vscode.Uri.file(path.dirname(report.path));
+    const options = { enableScripts: true, localResourceRoots: [folder] };
+    const key = reportTabKey(report.folder, report.name, number);
+    let tab = this.tabs.get(key);
+    if (tab === undefined) {
+      tab = vscode.window.createWebviewPanel('testo.report', report.name, vscode.ViewColumn.Active, { ...options, retainContextWhenHidden: true });
+      const created = tab;
+      created.onDidDispose(() => this.tabs.delete(key));
+      this.tabs.set(key, created);
+    } else {
+      tab.webview.options = options;
+      tab.reveal();
+    }
+    const base = `${tab.webview.asWebviewUri(folder).toString()}/`;
+    // A changed document makes the webview load it again, also when the file is the same as last time (criterion 11).
+    tab.webview.html = `${reportTabHtml(page, base, tab.webview.cspSource)}<!-- load ${String(++this.loads)} -->`;
+  }
+}
+
+/** What the end of a run may do with its reports once the service recorded them. */
+interface RunEndActions {
+  open(report: WrittenReport, how: OpenIn): Promise<void>;
+  openOneOf(): Promise<void>;
+}
+
+/** The reports of one run: its folder, each process's flags and announced reports, and what its end does. */
+export class ReportRun {
+  private readonly announced: AnnouncedReports;
+
+  constructor(
+    private readonly folder: RunFolder,
+    private readonly decisions: RunReports,
+    private readonly ended: (id: string, written: readonly WrittenReport[]) => RunEndActions,
+  ) {
+    this.announced = new AnnouncedReports(folder.startedAt);
+  }
+
+  /**
+   * The report flags of process [index] in workspace folder [folder], and the version line when it is the run's first
+   * (criteria 1–4). [executable] is the Testo script, for its installed version.
+   */
+  argumentsFor(index: number, folder: vscode.Uri, runnerOptions: readonly string[], executable: string): { flags: string[]; notice?: string } {
+    const settings = readReportSettings(folder);
+    const version = settings.html ? installedTestoVersion(executable) : undefined;
+    const plan = { html: settings.html, junit: settings.junit, ...(version === undefined ? {} : { testoVersion: version }) };
+    const flags = reportArguments(runnerOptions, plan, this.folder.processFolder(index));
+    const notice = this.decisions.versionNotice(htmlNeedsNewerTesto(runnerOptions, plan));
+    return notice === undefined ? { flags } : { flags, notice };
+  }
+
+  /** Testo of process [index], started in [cwd] for workspace folder [folder], announced [report] (criterion 6). */
+  announce(index: number, cwd: string, folder: string, report: ReportEvent): void {
+    this.announced.announce(index, cwd, folder, report);
+  }
+
+  /** Process [index] has exited (criterion 7). */
+  exited(index: number): void {
+    this.announced.exited(index);
+  }
+
+  /**
+   * Ends the run: records its written reports, then opens and notifies as criteria 14 and 21 say. Returns the output
+   * lines of criterion 8, each with the workspace folder of its report.
+   */
+  end(cancelled: boolean): { folder: string; text: string }[] {
+    const written = this.announced.written();
+    const decided = this.decisions.end(cancelled, written);
+    const actions = this.ended(this.folder.id, written);
+    for (const { report, how } of decided.open) {
+      void actions.open(report, how);
+    }
+    if (decided.notify) {
+      void vscode.window.showInformationMessage('Testo report is ready.', 'Open Report').then((choice) => {
+        if (choice !== undefined) {
+          void actions.openOneOf();
+        }
+      });
+    }
+    return decided.lines.map((text) => ({ folder: written.find((report) => text.endsWith(report.path))?.folder ?? '', text }));
+  }
+}
+
+/** The number of [report]'s name among the distinct HTML reports of its run: 1, 2 … (criterion 15). */
+function nameNumber(report: WrittenReport, written: readonly WrittenReport[]): number {
+  const sameName = pickEntries(written).filter((entry) => entry.report.name === report.name && entry.report.folder === report.folder);
+  return Math.max(1, sameName.findIndex((entry) => entry.report.path === report.path) + 1);
+}

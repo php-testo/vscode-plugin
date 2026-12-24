@@ -92,6 +92,12 @@
         "title": "Collapse Selected or All",
         "category": "Testo",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "testo.openReport",
+        "title": "Open Report",
+        "category": "Testo",
+        "icon": "$(file-code)"
       }
     ],
     "menus": {
@@ -187,6 +193,45 @@
           "default": "{**/vendor/**,**/node_modules/**,**/.git/**}",
           "scope": "resource",
           "description": "Glob of the files never searched for Testo tests."
+        },
+        "testo.reports.html": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Write Testo's HTML report on every run (--log-html). Needs Testo 0.10.41 or later."
+        },
+        "testo.reports.junit": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Write Testo's JUnit report on every run (--log-junit)."
+        },
+        "testo.reports.openIn": {
+          "type": "string",
+          "enum": [
+            "tab",
+            "browser"
+          ],
+          "default": "tab",
+          "scope": "window",
+          "description": "Where a Testo HTML report opens."
+        },
+        "testo.reports.autoOpen": {
+          "type": "string",
+          "enum": [
+            "never",
+            "tab",
+            "browser"
+          ],
+          "default": "never",
+          "scope": "window",
+          "description": "Open the HTML report on its own when a run ends."
+        },
+        "testo.reports.notify": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show a notification when a run wrote an HTML report that did not open on its own."
         }
       }
     }

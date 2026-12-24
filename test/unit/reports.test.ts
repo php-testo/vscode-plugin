@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  AnnouncedReports,
   NO_REPORT,
   numberedNames,
   pickEntries,
@@ -156,5 +160,24 @@ describe('reportSettings (criterion 20)', () => {
       autoOpen: 'never',
       notify: true,
     });
+  });
+});
+
+describe('AnnouncedReports (criteria 6, 7)', () => {
+  it('takes a process’s announced reports as written once it exited, under the folder of that process', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'testo-announced-'));
+    try {
+      const written = path.join(dir, 'report.html');
+      writeFileSync(written, '<html></html>');
+      const reports = new AnnouncedReports(Date.now() - 1000);
+      reports.announce(0, dir, '/w', { kind: 'report', format: 'html', path: written, name: 'HTML report' });
+      reports.announce(0, dir, '/w', { kind: 'report', format: 'junit', path: path.join(dir, 'none.xml'), name: 'JUnit report' });
+
+      expect(reports.written()).toEqual([]);
+      reports.exited(0);
+      expect(reports.written()).toEqual([{ format: 'html', path: written, name: 'HTML report', folder: '/w' }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

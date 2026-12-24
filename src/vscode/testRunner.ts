@@ -7,6 +7,7 @@ import { normalizePath, type TestLocation } from '../testo/locationHint';
 import { failureLine, RunReader, stackFrames, type RunEvent } from '../testo/runReader';
 import { placeResult } from '../testo/resultPlacement';
 import { selectTests, withoutCovered } from '../testo/selection';
+import type { ReportRun, ReportService } from './reports';
 import { runPathsOf } from './runPaths';
 import { silentObserver, type RunObserver } from './runObserver';
 import { readSettings, type TestoSettings } from './settings';
@@ -21,21 +22,28 @@ export class TestRunner {
     private readonly controller: vscode.TestController,
     private readonly tree: TestTree,
     private readonly observer: RunObserver = silentObserver,
+    private readonly reports?: ReportService,
   ) {}
 
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const run = this.controller.createTestRun(request);
     const byFolder = this.targetsByFolder(request);
     const processes = { next: 0 };
+    const folders = [...byFolder.keys()].map((folder) => folder.uri.fsPath);
+    const reports = this.reports?.startRun('run', folders);
     try {
-      this.observer.runStarted([...byFolder.keys()].map((folder) => folder.uri.fsPath));
+      this.observer.runStarted(folders);
       for (const [folder, targets] of byFolder) {
         if (token.isCancellationRequested) {
           break;
         }
-        await this.runFolder({ run, folder, targets, processes }, token);
+        await this.runFolder({ run, folder, targets, processes, reports }, token);
       }
     } finally {
+      for (const line of reports?.end(token.isCancellationRequested) ?? []) {
+        run.appendOutput(`${line.text}\r\n`);
+        this.observer.notice(line.folder, line.text, false);
+      }
       run.end();
       this.observer.runEnded(token.isCancellationRequested);
     }
@@ -90,16 +98,23 @@ export class TestRunner {
       if (token.isCancellationRequested) {
         return;
       }
+      const index = job.processes.next++;
+      const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable);
+      if (report?.notice !== undefined) {
+        run.appendOutput(`${report.notice}\r\n`);
+        this.observer.notice(folder.uri.fsPath, report.notice, false);
+      }
       const spec = {
-        session: new RunSession(run, this.tree),
+        session: new RunSession(run, this.tree, (announced) => job.reports?.announce(index, cwd, folder.uri.fsPath, announced)),
         settings,
-        phpArguments: [executable, ...testoArguments],
+        phpArguments: [executable, ...testoArguments, ...(report?.flags ?? [])],
         cwd,
         folder: folder.uri.fsPath,
-        index: job.processes.next++,
+        index,
         observer: this.observer,
       };
       await runProcess(spec, token);
+      job.reports?.exited(index);
     }
   }
 }
@@ -110,6 +125,7 @@ interface FolderJob {
   readonly folder: vscode.WorkspaceFolder;
   readonly targets: TestLocation[] | undefined;
   readonly processes: { next: number };
+  readonly reports: ReportRun | undefined;
 }
 
 /** One Testo process to start: what it runs, where, and who hears about it. */
@@ -179,6 +195,7 @@ class RunSession {
   constructor(
     private readonly run: vscode.TestRun,
     private readonly tree: TestTree,
+    private readonly onReport: (report: Extract<RunEvent, { kind: 'report' }>) => void,
   ) {}
 
   /** A line of plain output, not tied to a test. */
@@ -209,6 +226,7 @@ class RunSession {
         this.warnTooOld(event.version);
         return;
       case 'report':
+        this.onReport(event);
         return;
     }
     const item = this.items.get(event.nodeId);

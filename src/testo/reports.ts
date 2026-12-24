@@ -1,5 +1,6 @@
 import { HTML_REPORT_TESTO } from './commandLine';
-import type { WrittenReport } from './runFolders';
+import { writtenReportPath, type WrittenReport } from './runFolders';
+import type { RunEvent } from './runReader';
 
 /** Where a report opens: a VS Code tab or the browser. */
 export type OpenIn = 'tab' | 'browser';
@@ -85,6 +86,41 @@ export class RunReports {
       return how === undefined ? [] : [{ report, how }];
     });
     return { lines, open, notify: this.settings.notify && open.length < html.length };
+  }
+}
+
+/**
+ * The reports Testo announced in each process of a run (criterion 6), taken as written or not once the process exited
+ * (criterion 7). [startedAt] is the run's start.
+ */
+export class AnnouncedReports {
+  private readonly announced = new Map<number, { cwd: string; folder: string; reports: Extract<RunEvent, { kind: 'report' }>[] }>();
+  private readonly found: WrittenReport[] = [];
+
+  constructor(private readonly startedAt: number) {}
+
+  /** Process [index], started in [cwd] for workspace folder [folder], announced [report]. */
+  announce(index: number, cwd: string, folder: string, report: Extract<RunEvent, { kind: 'report' }>): void {
+    const entry = this.announced.get(index) ?? { cwd, folder, reports: [] };
+    entry.reports.push(report);
+    this.announced.set(index, entry);
+  }
+
+  /** Process [index] has exited. */
+  exited(index: number): void {
+    const entry = this.announced.get(index);
+    this.announced.delete(index);
+    for (const report of entry?.reports ?? []) {
+      const at = entry === undefined ? undefined : writtenReportPath(report, entry.cwd, this.startedAt);
+      if (entry !== undefined && at !== undefined) {
+        this.found.push({ format: report.format, path: at, name: report.name, folder: entry.folder });
+      }
+    }
+  }
+
+  /** The reports of the exited processes that were written, in announcement order. */
+  written(): readonly WrittenReport[] {
+    return this.found;
   }
 }
 
