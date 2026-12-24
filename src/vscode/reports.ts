@@ -6,7 +6,6 @@ import { installedTestoVersion } from '../testo/installedVersion';
 import { LatestRun } from '../testo/latestRun';
 import {
   AnnouncedReports,
-  nameNumber,
   NO_REPORT,
   pickEntries,
   reportSettings,
@@ -47,6 +46,7 @@ export class ReportService implements vscode.Disposable {
   private readonly folders: RunFolders;
   private readonly tabs = new Map<string, vscode.WebviewPanel>();
   private latest: readonly WrittenReport[] = [];
+  private latestNumber: NameNumber = () => 1;
   private loads = 0;
   /** The latest started run: the one the panel shows. */
   private readonly current = new LatestRun<ReportRun>();
@@ -74,7 +74,7 @@ export class ReportService implements vscode.Disposable {
     const run: ReportRun = new ReportRun(
       folder,
       new RunReports(readReportSettings(undefined)),
-      (id, written) => this.ended(id, written),
+      (id, written, number) => this.ended(id, written, number),
       (buttons) => {
         if (this.current.is(run)) {
           this.buttons(buttons);
@@ -113,16 +113,16 @@ export class ReportService implements vscode.Disposable {
 
   /** «Testo: Open Report» (criterion 9). */
   openLatest(): Promise<void> {
-    return this.openOneOf(this.latest);
+    return this.openOneOf(this.latest, this.latestNumber);
   }
 
   /** Opens [report] in a tab or the browser (criteria 10–12). */
-  async open(report: WrittenReport, how: OpenIn, written: readonly WrittenReport[] = this.latest): Promise<void> {
+  async open(report: WrittenReport, how: OpenIn, number: NameNumber = this.latestNumber): Promise<void> {
     if (how === 'browser') {
       await vscode.env.openExternal(vscode.Uri.file(report.path));
       return;
     }
-    await this.showInTab(report, nameNumber(report, written));
+    await this.showInTab(report, number(report));
   }
 
   dispose(): void {
@@ -131,15 +131,16 @@ export class ReportService implements vscode.Disposable {
     }
   }
 
-  private ended(id: string, written: readonly WrittenReport[]): RunEndActions {
+  private ended(id: string, written: readonly WrittenReport[], number: NameNumber): RunEndActions {
     const failure = this.folders.end(id, written);
     if (failure !== undefined) {
       this.log.error(failure);
     }
     this.latest = written;
+    this.latestNumber = number;
     return {
-      open: (report, how) => this.logged(this.open(report, how, written)),
-      openOneOf: () => this.logged(this.openOneOf(written)),
+      open: (report, how) => this.logged(this.open(report, how, number)),
+      openOneOf: () => this.logged(this.openOneOf(written, number)),
     };
   }
 
@@ -150,7 +151,7 @@ export class ReportService implements vscode.Disposable {
     });
   }
 
-  private async openOneOf(written: readonly WrittenReport[]): Promise<void> {
+  private async openOneOf(written: readonly WrittenReport[], number: NameNumber): Promise<void> {
     const entries = pickEntries(written);
     const how = readReportSettings(undefined).openIn;
     const [first] = entries;
@@ -160,7 +161,7 @@ export class ReportService implements vscode.Disposable {
     }
     const picked = entries.length === 1 ? first : await vscode.window.showQuickPick(entries, { placeHolder: 'Open a Testo report' });
     if (picked !== undefined) {
-      await this.open(picked.report, how, written);
+      await this.open(picked.report, how, number);
     }
   }
 
@@ -193,6 +194,9 @@ export class ReportService implements vscode.Disposable {
   }
 }
 
+/** The name number of a written report of a run, as its button shows it (criteria 11, 15). */
+type NameNumber = (report: WrittenReport) => number;
+
 /** What the end of a run may do with its reports once the service recorded them. */
 interface RunEndActions {
   open(report: WrittenReport, how: OpenIn): Promise<void>;
@@ -206,7 +210,7 @@ export class ReportRun {
   constructor(
     private readonly folder: RunFolder,
     private readonly decisions: RunReports,
-    private readonly ended: (id: string, written: readonly WrittenReport[]) => RunEndActions,
+    private readonly ended: (id: string, written: readonly WrittenReport[], number: NameNumber) => RunEndActions,
     private readonly buttons: (buttons: readonly ReportButton[]) => void,
   ) {
     this.announced = new AnnouncedReports(folder.startedAt);
@@ -256,7 +260,7 @@ export class ReportRun {
     const written = this.announced.written();
     const decided = this.decisions.end(cancelled, written, this.announced.announcedPaths());
     this.showButtons();
-    const actions = this.ended(this.folder.id, written);
+    const actions = this.ended(this.folder.id, written, (report) => this.decisions.nameNumber(report));
     for (const { report, how } of decided.open) {
       void actions.open(report, how);
     }

@@ -4,7 +4,6 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AnnouncedReports,
-  nameNumber,
   NO_REPORT,
   numberedNames,
   pickEntries,
@@ -118,16 +117,29 @@ describe('numberedNames (criterion 15)', () => {
   });
 });
 
-describe('nameNumber (criteria 11, 15)', () => {
-  it('numbers a report name over the distinct HTML reports of the whole run, across workspace folders', () => {
-    const written = [HTML_W, JUNIT_W, HTML_W, HTML_V];
+describe('RunReports.nameNumber (criteria 11, 15)', () => {
+  it('numbers a report name over the distinct announced HTML reports of the whole run, across workspace folders', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'html', path: HTML_V.path, name: 'HTML report' });
+    run.end(false, [HTML_W, JUNIT_W, HTML_W, HTML_V]);
 
-    expect(nameNumber(HTML_W, written)).toBe(1);
-    expect(nameNumber(HTML_V, written)).toBe(2);
+    expect(run.nameNumber(HTML_W)).toBe(1);
+    expect(run.nameNumber(HTML_V)).toBe(2);
   });
 
-  it('counts a report missing from the list as the first', () => {
-    expect(nameNumber(HTML_V, [])).toBe(1);
+  it('gives the tab the number of the button when an earlier report of that name was not written', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: '/w/announced.html', name: 'HTML report' });
+    run.announce({ format: 'html', path: '/v/announced.html', name: 'HTML report' });
+    run.end(false, [HTML_V], new Map([[HTML_V.path, '/v/announced.html']]));
+
+    expect(run.buttons('Reveal').map((button) => button.label)).toEqual(['HTML report', 'HTML report 2']);
+    expect(run.nameNumber(HTML_V)).toBe(2);
+  });
+
+  it('counts a report that was not announced as the first', () => {
+    expect(new RunReports(SETTINGS).nameNumber(HTML_V)).toBe(1);
   });
 });
 
