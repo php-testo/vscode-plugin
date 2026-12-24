@@ -56,7 +56,7 @@ export class TestRunner {
   async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const startedAt = Date.now();
     const job = this.startJob(request, undefined);
-    job.coverage = new CoverageJob(job.run, this.coverageStore, this.observer, startedAt, (location) => this.tree.kindsOf(location));
+    job.coverage = new CoverageJob(job.run, this.coverageStore, this.observer, startedAt, this.tree);
     this.begin(job);
     try {
       await this.runFolders(job, token);
@@ -292,7 +292,7 @@ export class TestRunner {
                 }
               },
             }),
-        cwd,
+        cwd: coverage?.cwd ?? cwd,
         folder: folder.uri.fsPath,
         index,
         observer: this.observer,

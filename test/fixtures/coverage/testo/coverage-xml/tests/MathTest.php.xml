@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns="https://schema.phpunit.de/coverage/1.0">
+  <file name="MathTest.php" path="tests">
+    <totals>
+      <lines total="2" executed="2" percent="100.00"/>
+    </totals>
+    <coverage>
+      <line nr="17">
+        <covered by="Fixture\Tests\MathTest::sumsTwoNumbers"/>
+      </line>
+      <line nr="18">
+        <covered by="Fixture\Tests\MathTest::sumsTwoNumbers"/>
+      </line>
+    </coverage>
+  </file>
+</phpunit>

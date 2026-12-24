@@ -5,11 +5,13 @@ import { collectCoverage, type CoverageFiles, type CoverageProcess } from '../co
 import { fileSummary, statementsOf, type MergedFile } from '../coverage/merge';
 import { listPhpModules, probeVerdict } from '../coverage/moduleProbe';
 import { coverageSettings, type CoverageSettings } from '../coverage/settings';
+import { coveringTests, keyOfItem, linesOfTest } from '../coverage/perTest';
 import { CoverageByRun } from '../coverage/store';
 import type { StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import type { RunObserver } from './runObserver';
 import type { TestRunner } from './testRunner';
+import type { TestTree } from './testTree';
 
 /** The `testo.coverage.*` settings of [scope], checked (criterion 25). */
 export function readCoverageSettings(scope: vscode.Uri | undefined): CoverageSettings {
@@ -22,24 +24,36 @@ export function readCoverageSettings(scope: vscode.Uri | undefined): CoverageSet
   });
 }
 
-/** The merged files behind the coverage each run added, until VS Code disposes the run (criteria 15, 26). */
-export class CoverageStore {
-  private readonly byRun = new CoverageByRun<vscode.TestRun, vscode.FileCoverage, MergedFile>();
+/** A merged file as the store keeps it: the file, and the key of each of its covering test items. */
+interface StoredFile {
+  readonly file: MergedFile;
+  readonly keys: ReadonlyMap<vscode.TestItem, string>;
+}
 
-  /** Adds one `FileCoverage` per merged file to [run] (criterion 14). */
-  add(run: vscode.TestRun, merged: readonly MergedFile[]): void {
+/** The merged files behind the coverage each run added, until VS Code disposes the run (criteria 15–17, 26). */
+export class CoverageStore {
+  private readonly byRun = new CoverageByRun<vscode.TestRun, vscode.FileCoverage, StoredFile>();
+
+  /**
+   * Adds one `FileCoverage` per merged file to [run] (criterion 14), with the items of its covering tests among
+   * [items], the method and function items by key (criterion 16).
+   */
+  add(run: vscode.TestRun, merged: readonly MergedFile[], items: ReadonlyMap<string, vscode.TestItem>): void {
     if (merged.length === 0) {
       return;
     }
-    const added: [vscode.FileCoverage, MergedFile][] = [];
+    const added: [vscode.FileCoverage, StoredFile][] = [];
     for (const file of merged) {
       const summary = fileSummary(file);
+      const keyed = coveringTests(file, new Map([...items].map(([key, item]) => [key, [item, key] as const])));
       const coverage = new vscode.FileCoverage(
         vscode.Uri.file(file.path),
         new vscode.TestCoverageCount(summary.statements.covered, summary.statements.total),
         summary.branches === undefined ? undefined : new vscode.TestCoverageCount(summary.branches.covered, summary.branches.total),
+        undefined,
+        keyed.length === 0 ? undefined : keyed.map(([item]) => item),
       );
-      added.push([coverage, file]);
+      added.push([coverage, { file, keys: new Map(keyed) }]);
       run.addCoverage(coverage);
     }
     this.byRun.add(run, added);
@@ -50,11 +64,11 @@ export class CoverageStore {
 
   /** The statements of [coverage], one per merged line with its branches (criterion 15). */
   details(coverage: vscode.FileCoverage): vscode.FileCoverageDetail[] {
-    const file = this.byRun.fileOf(coverage);
-    if (file === undefined) {
+    const stored = this.byRun.fileOf(coverage);
+    if (stored === undefined) {
       return [];
     }
-    return statementsOf(file).map(
+    return statementsOf(stored.file).map(
       (statement) =>
         new vscode.StatementCoverage(
           statement.executed,
@@ -63,6 +77,35 @@ export class CoverageStore {
         ),
     );
   }
+
+  /** One executed statement per line of [coverage] that [test] covers (criterion 17). */
+  detailsForTest(coverage: vscode.FileCoverage, test: vscode.TestItem): vscode.FileCoverageDetail[] {
+    const stored = this.byRun.fileOf(coverage);
+    const key = stored?.keys.get(test);
+    if (stored === undefined || key === undefined) {
+      return [];
+    }
+    return linesOfTest(stored.file, key).map((line) => new vscode.StatementCoverage(true, new vscode.Position(line - 1, 0)));
+  }
+}
+
+/** The method and function items of [tree] in the workspace folders of [folders], by covering-test key (criterion 16). */
+function testItemsByKey(tree: TestTree, folders: ReadonlySet<string>): Map<string, vscode.TestItem> {
+  const items = new Map<string, vscode.TestItem>();
+  const visit = (item: vscode.TestItem): void => {
+    const location = tree.locationOf(item);
+    const key = location === undefined ? undefined : keyOfItem(location, tree.kindsOf(location) !== undefined);
+    if (key !== undefined) {
+      items.set(key, item);
+    }
+    tree.childrenOf(item).forEach(visit);
+  };
+  const inFolders = (root: vscode.TestItem): boolean => {
+    const folder = root.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(root.uri);
+    return folder !== undefined && folders.has(folder.uri.fsPath);
+  };
+  tree.roots().filter(inFolders).forEach(visit);
+  return items;
 }
 
 /** The file system as the end of a coverage run reads it. */
@@ -86,8 +129,7 @@ export class CoverageJob {
     private readonly store: CoverageStore,
     private readonly observer: RunObserver,
     private readonly startedAt: number,
-    /** The kinds of a method or function test at [location], for the bench rule. */
-    private readonly kindsOf: (location: TestLocation) => readonly string[] | undefined,
+    private readonly tree: TestTree,
   ) {}
 
   /**
@@ -132,10 +174,11 @@ export class CoverageJob {
       cwd,
       settings: readCoverageSettings(folder.uri),
       targets,
-      kindsOf: this.kindsOf,
+      kindsOf: (location) => this.tree.kindsOf(location),
       processFolder,
       testoVersion,
       environment: process.env,
+      platform: process.platform,
     });
     for (const note of start.notes) {
       this.run.appendOutput(`${note}\r\n`);
@@ -164,7 +207,7 @@ export class CoverageJob {
       this.run.appendOutput(`${warning}\r\n`);
       void vscode.window.showWarningMessage(warning);
     }
-    this.store.add(this.run, collected.files);
+    this.store.add(this.run, collected.files, testItemsByKey(this.tree, new Set(this.processes.map((each) => each.folder))));
   }
 }
 
@@ -177,5 +220,6 @@ export function registerCoverageProfile(controller: vscode.TestController, runne
     true,
   );
   profile.loadDetailedCoverage = (_run, coverage) => Promise.resolve(runner.coverageStore.details(coverage));
+  profile.loadDetailedCoverageForTest = (_run, coverage, test) => Promise.resolve(runner.coverageStore.detailsForTest(coverage, test));
   return profile;
 }
