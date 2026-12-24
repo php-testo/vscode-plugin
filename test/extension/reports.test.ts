@@ -54,6 +54,9 @@ describe('Testo reports', () => {
     assert.equal(path.resolve(processes[0]?.cwd ?? ''), path.resolve(folder?.uri.fsPath ?? '-'));
     assert.ok(processes[0]?.command.some((part) => part.includes('testo')));
     assert.ok(typeof processes[0]?.exitCode === 'number' && processes[0].exitCode !== 0);
+    // S10 criterion 24: a folder without testo.commandPrefix and testo.pathMappings records no container.
+    assert.ok(processes[0]);
+    assert.equal(Object.hasOwn(processes[0], 'container'), false);
     assert.deepEqual(record['counts'], { passed: 8, failed: 2, skipped: 1 });
     assert.equal(record['verdict'], 'failure');
     // S7 criterion 1: output.log holds the run's events from its start to its end.

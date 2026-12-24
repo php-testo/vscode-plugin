@@ -84,6 +84,7 @@ export class RunRecording implements RunObserver {
       cwd: launch?.cwd ?? folder,
       command: launch?.command ?? [],
       exitCode: null,
+      ...(launch?.container === undefined ? {} : { container: launch.container }),
     });
   }
 

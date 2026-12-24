@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { isContainerLaunch } from './runManifest';
 import type { ProcessLaunch, RunObserver } from './runObserver';
 import { normalizePath, testId, type TestLocation } from './locationHint';
 
@@ -35,7 +36,7 @@ export class RunRecorder implements RunObserver {
   }
 
   processStarted(process: number, folder: string, launch?: ProcessLaunch): void {
-    this.record('processStarted', { p: process, folder, ...(launch === undefined ? {} : { command: launch.command, cwd: launch.cwd }) });
+    this.record('processStarted', { p: process, folder, ...launch });
   }
 
   stdout(process: number, line: string): void {
@@ -108,7 +109,8 @@ function parseEvent(line: string): RecordedEvent | undefined {
         return undefined;
       }
       const launch = isStrings(command) && typeof cwd === 'string' ? { command, cwd } : {};
-      return { e: 'processStarted', t, p, folder, ...launch };
+      const container = isContainerLaunch(v['container']) ? { container: v['container'] } : {};
+      return { e: 'processStarted', t, p, folder, ...launch, ...container };
     }
     case 'stdout':
     case 'stderr':

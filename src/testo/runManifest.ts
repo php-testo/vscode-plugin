@@ -1,5 +1,6 @@
 import type { Verdict } from '../panel/model/runModel';
 import type { HistoryProfile, Retention } from './retention';
+import type { ContainerLaunch } from './runObserver';
 import type { RunScope } from './runScope';
 
 /** A report a run wrote, as `run.json` keeps it: [folder] is the workspace folder of the process that wrote it. */
@@ -30,6 +31,8 @@ export interface ManifestProcess {
   readonly cwd: string;
   readonly command: readonly string[];
   readonly exitCode: number | null;
+  /** Under a prefix or mappings (S10 criterion 24). */
+  readonly container?: ContainerLaunch;
 }
 
 /** What `run.json` gains when its run ends (criterion 3). */
@@ -163,7 +166,20 @@ function isProcess(value: unknown): boolean {
     typeof value['folder'] === 'string' &&
     typeof value['cwd'] === 'string' &&
     isStrings(value['command']) &&
-    (typeof value['exitCode'] === 'number' || value['exitCode'] === null)
+    (typeof value['exitCode'] === 'number' || value['exitCode'] === null) &&
+    optional(value['container'], isContainerLaunch)
+  );
+}
+
+/** Whether [value] is a {@link ContainerLaunch} as `run.json` and `output.log` keep it. */
+export function isContainerLaunch(value: unknown): value is ContainerLaunch {
+  return (
+    isObject(value) &&
+    isStrings(value['prefix']) &&
+    Array.isArray(value['mappings']) &&
+    value['mappings'].every((mapping) => isObject(mapping) && typeof mapping['host'] === 'string' && typeof mapping['container'] === 'string') &&
+    typeof value['echo'] === 'string' &&
+    typeof value['cwd'] === 'string'
   );
 }
 

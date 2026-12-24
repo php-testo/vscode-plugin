@@ -68,6 +68,32 @@ describe('runProcess', () => {
     expect(heard.events).toEqual(['started 0', 'exited 0: 0']);
   });
 
+  it('gives the listener the command, the host cwd and the container record of criterion 24', async () => {
+    const child = new FakeChild();
+    const launches: unknown[] = [];
+    const container = { prefix: ['docker', 'exec', 'c1'], mappings: [{ host: '/w', container: '/app' }], echo: 'docker exec c1', cwd: '/app' };
+    const spec = specFor(child, fresh(), {
+      command: { file: 'docker', args: ['exec', 'c1'], echo: 'docker exec c1', container },
+      listener: { ...specFor(child, fresh()).listener, processStarted: (_index, _folder, launch) => launches.push(launch) },
+    });
+    const end = runProcess(spec, new StopSource().token);
+    child.close(0);
+    await end;
+    expect(launches).toEqual([{ command: ['docker', 'exec', 'c1'], cwd: '/w', container }]);
+  });
+
+  it('gives no container record for a command without one', async () => {
+    const child = new FakeChild();
+    const launches: unknown[] = [];
+    const spec = specFor(child, fresh(), {
+      listener: { ...specFor(child, fresh()).listener, processStarted: (_index, _folder, launch) => launches.push(launch) },
+    });
+    const end = runProcess(spec, new StopSource().token);
+    child.close(0);
+    await end;
+    expect(launches).toEqual([{ command: ['docker', 'exec', 'c1'], cwd: '/w' }]);
+  });
+
   it('says it cannot start a command that spawn refuses', async () => {
     const heard = fresh();
     const spec = specFor(new FakeChild(), heard, {

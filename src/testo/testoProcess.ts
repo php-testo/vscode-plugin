@@ -73,7 +73,11 @@ export type ProcessEnd = 'closed' | 'failed' | 'abandoned';
 export function runProcess(spec: ProcessSpec, token: StopToken): Promise<ProcessEnd> {
   const { output: sink, command, listener, index } = spec;
   sink.output(`> ${command.echo}`);
-  listener.processStarted(index, spec.folder, { command: [command.file, ...command.args], cwd: spec.cwd });
+  listener.processStarted(index, spec.folder, {
+    command: [command.file, ...command.args],
+    cwd: spec.cwd,
+    ...(command.container === undefined ? {} : { container: command.container }),
+  });
   let exited = false;
   const exit = (code: number | null): void => {
     if (!exited) {

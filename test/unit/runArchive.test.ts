@@ -90,6 +90,22 @@ describe('readEventLog (S7 criteria 1, 16)', () => {
     ]);
   });
 
+  it('writes and reads back the container record of a process start (S10 criterion 24)', () => {
+    const { recording, lines } = recorder({ now: START });
+    const container = { prefix: ['docker', 'exec', '-w', '${containerCwd}', 'c1'], mappings: [{ host: 'd:/p', container: '/app' }], echo: 'docker exec -w /app c1 php x', cwd: '/app' };
+    recording.processStarted(0, 'd:/p', { command: ['docker', 'exec', '-w', '/app', 'c1', 'php', 'x'], cwd: 'd:/p', container });
+
+    const written = { e: 'processStarted', t: 0, p: 0, folder: 'd:/p', command: ['docker', 'exec', '-w', '/app', 'c1', 'php', 'x'], cwd: 'd:/p', container };
+    expect(JSON.parse(lines[0] ?? '')).toEqual(written);
+    expect(readEventLog(lines.join('\n'))).toEqual([written]);
+  });
+
+  it('reads a process start whose container record is malformed without it', () => {
+    const log = '{"e":"processStarted","t":0,"p":0,"folder":"/w","command":["php"],"cwd":"/w","container":{"prefix":"docker","mappings":[],"echo":"php","cwd":"/app"}}';
+
+    expect(readEventLog(log)).toEqual([{ e: 'processStarted', t: 0, p: 0, folder: '/w', command: ['php'], cwd: '/w' }]);
+  });
+
   it('skips a line that is not a recorded event', () => {
     const log = ['{"e":"stdout","t":1,"p":0,"line":"a"}', '{"e":"stdout","t":1', '{"e":"unknown","t":1}', '{"e":"stdout","t":"1","p":0,"line":"b"}', '', '{"e":"runEnded","t":2,"stopped":false}'].join('\n');
 

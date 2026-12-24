@@ -75,6 +75,18 @@ describe('RunRecording (S7 criteria 1, 3, 4, 6)', () => {
     });
   });
 
+  it('gives a process its container record (S10 criterion 24)', () => {
+    const { run } = recording();
+    const container = { prefix: ['docker', 'exec', 'c1'], mappings: [{ host: '/w/app', container: '/app' }], echo: 'docker exec c1 php /app/testo', cwd: '/app' };
+
+    run.runStarted(['/w/app']);
+    run.processStarted(0, '/w/app', { command: ['docker', 'exec', 'c1', 'php', '/app/testo'], cwd: '/w/app', container });
+    run.processExited(0, 0);
+    run.runEnded(false);
+
+    expect(run.summary().processes).toEqual([{ folder: 'app', cwd: '/w/app', command: ['docker', 'exec', 'c1', 'php', '/app/testo'], exitCode: 0, container }]);
+  });
+
   it('gives a stopped run with no failure the cancelled success verdict', () => {
     const { run } = recording();
 
