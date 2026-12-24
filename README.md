@@ -94,6 +94,11 @@ The extension is a preview: settings and views may still change between versions
   **Run Without Debugging** runs. `kind` (`run`, `debug`, `coverage`) picks the profile, `paths` lists files
   and folders (`${file}` is the open file); without `paths`, every test of the folder runs. Without a launch.json, the
   view offers all tests and the current file.
+- **Writing tests.** In the class body of a Testo test class, completion offers `test`, `data` and `bench`: a
+  `#[Test]` method, a data provider and a `#[Bench]` method, with tab stops. The `use` of the attribute is added
+  after the other imports, or after the namespace or the `declare` statements; when its short name is taken by another
+  class, the fully qualified name is written instead. **Source Action… › Generate Testo Test Method** adds an empty
+  `#[Test]` method after the member at the cursor, or after the last member.
 
 | Testo status | Test Explorer |
 |---|---|

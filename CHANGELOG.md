@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* in the class body of a Testo test class, complete `test`, `data` and `bench` into a test method, a data provider
+  and a bench method, adding the `use` their attribute needs
+* **Generate Testo Test Method**: a source action that adds a `#[Test]` method after the member at the cursor, as
+  PhpStorm's Generate does
+
 ## 0.1.0
 
 The first preview (alpha) release, published by `Testo` as `Testo.testo-vscode` on the Visual Studio Marketplace and
