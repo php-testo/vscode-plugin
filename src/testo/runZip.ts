@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { unzipSync, zipSync } from 'fflate';
+import { unzipSync, zipSync, type Unzipped } from 'fflate';
 import type { RunManifest } from './runManifest';
 import { readManifestFile, reason, recordOf, runStamp, writeAtomically } from './runFolderFiles';
 
@@ -42,15 +42,30 @@ export function exportRun(folder: string, target: string): ExportResult {
   }
 }
 
+/** How much one import may unpack: a larger zip is refused before it fills the extension host's memory. */
+export interface ImportLimits {
+  /** The sum of the entries' unpacked sizes. */
+  readonly bytes: number;
+  readonly entries: number;
+}
+
+export const IMPORT_LIMITS: ImportLimits = { bytes: 1024 * 1024 * 1024, entries: 100_000 };
+
+/** A staging folder this old was left by an import that did not finish; younger ones may be another window's. */
+const STALE_STAGING_MS = 3_600_000;
+
 /**
  * Imports the exported run [zip] into `<storage>/runs/` (criteria 21, 22): unpacks it into a staging folder outside
- * `runs/`, skipping entries that would land outside it, checks its `run.json`, then moves it to the id of its start time,
- * `-2`, `-3` on a clash, and locks it. Nothing is left behind when it is no run. [now] names the staging folder.
+ * `runs/`, skipping entries that would land outside it, checks its `run.json`, locks it there, then moves it to the id
+ * of its start time, `-2`, `-3` on a clash. Nothing is left behind when it is no run or exceeds [limits]. [now] names
+ * the staging folder.
  */
-export function importRun(storage: string, zip: string, now: () => number = Date.now): ImportResult {
-  const staging = path.join(storage, `import-${String(now())}`);
+export function importRun(storage: string, zip: string, now: () => number = Date.now, limits: ImportLimits = IMPORT_LIMITS): ImportResult {
+  const started = now();
+  const staging = path.join(storage, `import-${String(started)}`);
   try {
-    unpack(unzipSync(readFileSync(zip)), staging);
+    removeStaleStaging(storage, started);
+    unpack(unzipWithin(readFileSync(zip), limits), staging);
     const read = readManifestFile(recordOf(staging));
     if (read.kind !== 'manifest' || !read.complete) {
       rmSync(staging, { recursive: true, force: true });
@@ -60,12 +75,37 @@ export function importRun(storage: string, zip: string, now: () => number = Date
     mkdirSync(runs, { recursive: true });
     const id = freeId(runs, runStamp(read.manifest.startedAt));
     const target = path.join(runs, id);
+    writeAtomically(recordOf(staging), { ...read.manifest, ...reportsWithin(read.manifest.reports, target), retention: 'locked' });
     renameSync(staging, target);
-    writeAtomically(recordOf(target), { ...read.manifest, ...reportsWithin(read.manifest.reports, target), retention: 'locked' });
     return { kind: 'imported', id, path: target };
   } catch {
     rmSync(staging, { recursive: true, force: true });
     return { kind: 'none' };
+  }
+}
+
+/** Unzips [data], throwing once the entries' declared sizes or their count pass [limits]; fflate never inflates past the declared size. */
+function unzipWithin(data: Uint8Array, limits: ImportLimits): Unzipped {
+  let bytes = 0;
+  let entries = 0;
+  return unzipSync(data, {
+    filter: (file) => {
+      bytes += file.originalSize;
+      entries += 1;
+      if (bytes > limits.bytes || entries > limits.entries) {
+        throw new Error('the archive is larger than an import may unpack');
+      }
+      return true;
+    },
+  });
+}
+
+function removeStaleStaging(storage: string, now: number): void {
+  for (const name of existsSync(storage) ? readdirSync(storage) : []) {
+    const stamp = /^import-(\d+)$/.exec(name)?.[1];
+    if (stamp !== undefined && now - Number(stamp) >= STALE_STAGING_MS) {
+      rmSync(path.join(storage, name), { recursive: true, force: true });
+    }
   }
 }
 
