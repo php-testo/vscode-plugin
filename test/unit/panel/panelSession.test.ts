@@ -142,6 +142,13 @@ describe('PanelSession', () => {
     expect(states().at(-1)?.view).toEqual({ filter: 'passed', selected: '0:1', minLevel: 'info' });
   });
 
+  it('selects a node the host names and posts it at once (S7 criterion 26)', () => {
+    session.runStarted(['C:/p']);
+    session.select('0:1');
+
+    expect(states().at(-1)?.view.selected).toBe('0:1');
+  });
+
   it('opens the location hint and the test type of the node the webview names', () => {
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');

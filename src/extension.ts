@@ -4,6 +4,7 @@ import { errorLine } from './discovery/discoveryLog';
 import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
+import { nodeWithKey } from './testo/historyIndex';
 import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile } from './vscode/coverage';
@@ -12,6 +13,7 @@ import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { EditorRun, startRequest } from './vscode/editorRun';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
+import { HistoryLens } from './vscode/historyLens';
 import { PhpLocator } from './vscode/phpLocator';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
@@ -111,6 +113,13 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
   ]), (folder, scope) => runner.runScope(folder, scope));
+  const historyLens = new HistoryLens(history, tree, (keys, folders) => {
+    const nodes = panel.session.state().nodes;
+    const node = keys.map((key) => nodeWithKey(nodes, key, folders)).find((each) => each !== undefined);
+    if (node !== undefined) {
+      panel.session.select(node);
+    }
+  });
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
@@ -144,6 +153,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     history,
     ...history.register(),
+    historyLens,
+    ...historyLens.register(),
     runner.coverageStore.onDidAddPerTest(({ run, startedAt, files }) => {
       coveringTests.record(run, startedAt, files);
     }),

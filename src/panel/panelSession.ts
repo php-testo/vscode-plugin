@@ -143,6 +143,12 @@ export class PanelSession implements RunObserver {
     this.flush();
   }
 
+  /** Selects node [nodeId], as a click in the tree does (S7 criterion 26). */
+  select(nodeId: string): void {
+    this.view = { ...this.view, selected: nodeId };
+    this.flush();
+  }
+
   expandAll(): void {
     this.sink.post({ type: 'expand' });
   }

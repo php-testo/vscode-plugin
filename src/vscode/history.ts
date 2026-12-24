@@ -99,6 +99,16 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     return this.reports.history.list();
   }
 
+  /** The runs the view lists (criterion 11). */
+  listed(): readonly ListedRun[] {
+    return this.reports.history.list();
+  }
+
+  /** The id of the run the panel shows, live or replayed. */
+  shownId(): string | undefined {
+    return this.shown()?.id;
+  }
+
   dispose(): void {
     for (const each of this.subscriptions) {
       each.dispose();
