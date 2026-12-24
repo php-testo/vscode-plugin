@@ -19,6 +19,7 @@ import { SuiteConfigs } from './vscode/suiteConfigs';
 import type { RunScope } from './testo/runScope';
 import { TestRunner } from './vscode/testRunner';
 import { affectsMinLogLevel, readMinLogLevel } from './vscode/settings';
+import { TestoGate } from './vscode/testoGate';
 import { TestTree } from './vscode/testTree';
 
 /** What the extension hands to its tests: the controller and tree it built. */
@@ -45,7 +46,25 @@ export interface TestoExtensionApi {
   editorTestFiles(): readonly string[];
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
+/** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
+export interface TestoExports {
+  enabled(): boolean;
+  /** Settles once the workspace is a Testo project and Testo has started in it. */
+  readonly api: Promise<TestoExtensionApi>;
+}
+
+/**
+ * Starts Testo in a Testo project. In another workspace, which a PHP file or a composer.json also activates, it builds
+ * nothing and shows no Testo UI, and starts once a `testo.php` or Testo in Composer appears.
+ */
+export async function activate(context: vscode.ExtensionContext): Promise<TestoExports> {
+  const gate = new TestoGate();
+  context.subscriptions.push(gate);
+  await gate.start();
+  return { enabled: () => gate.isEnabled(), api: gate.whenTesto.then(() => startTesto(context)) };
+}
+
+async function startTesto(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
   const log = new DiscoveryChannel();
   context.subscriptions.push(log);
   const distDirectory = path.join(context.extensionPath, 'dist');

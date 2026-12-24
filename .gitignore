@@ -5,3 +5,6 @@ out/
 *.vsix
 /coverage/
 .idea/
+
+# Made and removed by test/extension/noTesto.plain.ts
+/test/fixtures/plain-php/testo.php

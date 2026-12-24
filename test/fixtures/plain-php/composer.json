@@ -1,0 +1,12 @@
+{
+    "name": "fixture/plain-php",
+    "description": "A PHP project without Testo, for the extension tests",
+    "require-dev": {
+        "phpunit/phpunit": "^11"
+    },
+    "autoload": {
+        "psr-4": {
+            "Plain\\": "src/"
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as vscode from 'vscode';
-import type { TestoExtensionApi } from '../../src/extension';
+import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 
 /** What a run of the Coverage profile added and wrote. */
 interface Recorded {
@@ -66,9 +66,9 @@ describe('Testo coverage', () => {
       await vscode.workspace.getConfiguration('testo').update('php', fromEnvironment, vscode.ConfigurationTarget.Global);
     }
     php = fromEnvironment !== undefined && fromEnvironment !== '' ? fromEnvironment : 'php';
-    const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
-    api = await extension.activate();
+    api = await (await extension.activate()).api;
     await api.discovered;
   });
 

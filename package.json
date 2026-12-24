@@ -38,8 +38,8 @@
     "docker"
   ],
   "activationEvents": [
-    "workspaceContains:**/vendor/bin/testo",
     "workspaceContains:**/testo.php",
+    "workspaceContains:**/composer.json",
     "onLanguage:php"
   ],
   "main": "./dist/extension.js",
@@ -82,31 +82,36 @@
       "testo": [
         {
           "id": "testo.actions",
-          "name": "Testo"
+          "name": "Testo",
+          "when": "testo.enabled"
         }
       ],
       "testo-panel": [
         {
           "id": "testo.panel",
           "name": "Testo",
-          "type": "webview"
+          "type": "webview",
+          "when": "testo.enabled"
         }
       ],
       "test": [
         {
           "id": "testo.history",
-          "name": "Testo History"
+          "name": "Testo History",
+          "when": "testo.enabled"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "testo.actions",
-        "contents": "Testo tests of this workspace are in the Test Explorer.\n[Show Test Explorer](command:workbench.view.testing.focus)\n[Run All Tests](command:testing.runAll)\n[Refresh Tests](command:testo.refresh)"
+        "contents": "Testo tests of this workspace are in the Test Explorer.\n[Show Test Explorer](command:workbench.view.testing.focus)\n[Run All Tests](command:testing.runAll)\n[Refresh Tests](command:testo.refresh)",
+        "when": "testo.enabled"
       },
       {
         "view": "testo.history",
-        "contents": "No archived Testo runs yet — run some tests first"
+        "contents": "No archived Testo runs yet — run some tests first",
+        "when": "testo.enabled"
       }
     ],
     "commands": [
@@ -199,56 +204,56 @@
       "view/title": [
         {
           "command": "testo.panel.expandAll",
-          "when": "view == testo.panel",
+          "when": "testo.enabled && view == testo.panel",
           "group": "navigation@1"
         },
         {
           "command": "testo.panel.collapseAll",
-          "when": "view == testo.panel",
+          "when": "testo.enabled && view == testo.panel",
           "group": "navigation@2"
         },
         {
           "command": "testo.history.repeat",
-          "when": "view == testo.panel && testo.panel.replay",
+          "when": "testo.enabled && view == testo.panel && testo.panel.replay",
           "group": "navigation@3"
         },
         {
           "command": "testo.history.keep",
-          "when": "view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run",
           "group": "retention@1"
         },
         {
           "command": "testo.history.discard",
-          "when": "view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run",
           "group": "retention@2"
         },
         {
           "command": "testo.history.lock",
-          "when": "view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run",
           "group": "retention@3"
         },
         {
           "command": "testo.history.clear",
-          "when": "view == testo.history",
+          "when": "testo.enabled && view == testo.history",
           "group": "navigation@1"
         }
       ],
       "editor/title/run": [
         {
           "command": "testo.runFile",
-          "when": "resourcePath in testo.testFiles",
+          "when": "testo.enabled && resourcePath in testo.testFiles",
           "group": "testo@1"
         },
         {
           "command": "testo.debugFile",
-          "when": "resourcePath in testo.testFiles",
+          "when": "testo.enabled && resourcePath in testo.testFiles",
           "group": "testo@2"
         }
       ],
       "explorer/context": [
         {
           "command": "testo.runPath",
-          "when": "explorerResourceIsFolder || resourceExtname == .php",
+          "when": "testo.enabled && (explorerResourceIsFolder || resourceExtname == .php)",
           "group": "testo@1"
         }
       ],
@@ -267,11 +272,19 @@
         },
         {
           "command": "testo.runFile",
-          "when": "resourcePath in testo.testFiles"
+          "when": "testo.enabled && resourcePath in testo.testFiles"
         },
         {
           "command": "testo.debugFile",
-          "when": "resourcePath in testo.testFiles"
+          "when": "testo.enabled && resourcePath in testo.testFiles"
+        },
+        {
+          "command": "testo.refresh",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.openReport",
+          "when": "testo.enabled"
         },
         {
           "command": "testo.history.replay",
@@ -297,37 +310,37 @@
       "view/item/context": [
         {
           "command": "testo.history.replay",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "inline@1"
         },
         {
           "command": "testo.history.repeat",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "inline@2"
         },
         {
           "command": "testo.history.replay",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "1_run@1"
         },
         {
           "command": "testo.history.repeat",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "1_run@2"
         },
         {
           "command": "testo.history.keep",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "2_retention@1"
         },
         {
           "command": "testo.history.discard",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "2_retention@2"
         },
         {
           "command": "testo.history.lock",
-          "when": "view == testo.history && viewItem =~ /^testoRun-/",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "2_retention@3"
         }
       ]

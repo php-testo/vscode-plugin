@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
-import type { TestoExtensionApi } from '../../src/extension';
+import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 
 /** The labels of [collection], sorted. */
 export function labels(collection: vscode.TestItemCollection): string[] {
@@ -53,9 +53,9 @@ export async function activateTesto(): Promise<TestoExtensionApi> {
   if (php !== undefined && php !== '') {
     await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
   }
-  const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
+  const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
   assert.ok(extension, 'the extension is installed');
-  const api = await extension.activate();
+  const api = await (await extension.activate()).api;
   await api.discovered;
   return api;
 }
