@@ -6,6 +6,7 @@ import {
   DEBUG_UNDER_PREFIX,
   debugRefusal,
   prefixStartError,
+  probeCommand,
   processCommand,
   readCommandPrefix,
   WRAPPER_SCRIPT,
@@ -174,5 +175,18 @@ describe('coverageRefusal (stopgap until S10.2 criteria 11, 12, 17)', () => {
 
   it('lets a Coverage run without prefixes start', () => {
     expect(coverageRefusal([[], []])).toBeUndefined();
+  });
+});
+
+describe('probeCommand (criterion 12)', () => {
+  it('runs <prefix> <testo.php> -m with ${containerCwd} replaced', () => {
+    expect(probeCommand(COMPOSE, 'php8.4', '/app')).toEqual({
+      file: 'docker',
+      leading: ['compose', 'exec', '-T', '-w', '/app', 'app', 'php8.4'],
+    });
+  });
+
+  it('runs testo.php itself without a prefix', () => {
+    expect(probeCommand([], 'php', '/app')).toEqual({ file: 'php', leading: [] });
   });
 });

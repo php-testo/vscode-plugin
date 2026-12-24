@@ -129,3 +129,12 @@ export const COVERAGE_UNDER_PREFIX = 'Coverage through testo.commandPrefix is no
 export function coverageRefusal(prefixes: readonly (readonly string[])[]): string | undefined {
   return prefixes.some((prefix) => prefix.length > 0) ? COVERAGE_UNDER_PREFIX : undefined;
 }
+
+/**
+ * The module probe of S6 criterion 27 (criterion 12): under a prefix, the prefix with `${containerCwd}` replaced runs
+ * `testo.php`; [leading] goes before `-m`.
+ */
+export function probeCommand(prefix: readonly string[], php: string, containerCwd: string): { file: string; leading: string[] } {
+  const [client, ...rest] = withContainerCwd(prefix, containerCwd);
+  return client === undefined ? { file: php, leading: [] } : { file: client, leading: [...rest, php] };
+}
