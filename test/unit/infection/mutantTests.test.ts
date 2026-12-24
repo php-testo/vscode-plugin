@@ -35,6 +35,16 @@ describe('CoveringTestIndex', () => {
     expect(index.covering('C:\\work\\app\\src\\math.php', { first: 13, count: 1 })).toEqual([{ fqcn: 'Fixture\\Tests\\MathTest', method: 'sumsTwoNumbers' }]);
   });
 
+  it('reads every line a mutant spans, each covering test once', () => {
+    // The IDEA plugin's coverage-xml baseline: line 57 is not covered, 58 and 59 are, by the same test.
+    const idea = new CoveringTestIndex('test/fixtures/coverage/idea/coverage-xml');
+    const file = 'D:/git/testo/testo/plugin/data/src/Internal/DataProviderInterceptor.php';
+    const test = { fqcn: 'Tests\\Data\\Unit\\Internal\\DataProviderInterceptorTest', method: 'collectsResultsFromAllProviders' };
+    expect(idea.covering(file, { first: 57, count: 1 })).toEqual([]);
+    expect(idea.covering(file, { first: 57, count: 2 })).toEqual([test]);
+    expect(idea.covering(file, { first: 58, count: 2 })).toEqual([test]);
+  });
+
   it('gives none for lines no test ran, a file outside the coverage, or a missing report', () => {
     expect(index.covering('/work/app/src/math.php', { first: 1, count: 2 })).toEqual([]);
     expect(index.covering('/work/app/src/other.php', { first: 13, count: 1 })).toEqual([]);
