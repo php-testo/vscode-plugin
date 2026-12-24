@@ -11,7 +11,7 @@ export interface FormHostMessage {
   readonly reveal?: FormSection;
 }
 
-/** A message from the form's webview: an edit or a button; the extension host holds the edits (criterion 22). */
+/** A message from the form's webview: an edit or a button, or `ready` to get the view; the host holds the edits (criterion 22). */
 export type FormWebviewMessage =
   | { readonly type: 'ready' | 'add' | 'duplicate' | 'remove' | 'save' | 'run' | 'reload' }
   | { readonly type: 'select'; readonly id: string }
