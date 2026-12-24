@@ -16,6 +16,11 @@ export interface CoverageProcessInput {
   readonly kindsOf: (location: TestLocation) => readonly string[] | undefined;
   /** The process's folder of the run, `<run folder>/p<N>`; undefined when the run has none. */
   readonly processFolder: string | undefined;
+  /**
+   * Under testo.commandPrefix: where the process writes its outputs, as the container names it: the process folder or
+   * its staging folder, mapped (S10 criterion 18). The reports are still read from [processFolder].
+   */
+  readonly containerFolder?: string;
   readonly testoVersion: string | undefined;
   /** The environment the child would inherit. */
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -57,6 +62,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
     settings,
     testoVersion: input.testoVersion,
     processFolder: processFolder ?? cwd,
+    ...(processFolder === undefined || input.containerFolder === undefined ? {} : { containerFolder: input.containerFolder }),
     benchTarget: benches.includes(true),
   });
   const environment = engineEnvironment(settings.engine, input.environment);

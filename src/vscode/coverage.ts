@@ -181,7 +181,8 @@ export class CoverageJob {
 
   /**
    * The start of a coverage process of [folder] in [cwd] that runs [targets] (criteria 2–5); [processFolder] is its
-   * folder of the run, undefined when the run has none, which leaves only a bare `--coverage`.
+   * folder of the run, undefined when the run has none, which leaves only a bare `--coverage`; [containerFolder] is
+   * where the process writes its outputs as the container names it, under a prefix (S10 criterion 18).
    */
   process(
     folder: vscode.WorkspaceFolder,
@@ -189,6 +190,7 @@ export class CoverageJob {
     targets: readonly TestLocation[],
     processFolder: string | undefined,
     testoVersion: string | undefined,
+    containerFolder: string | undefined,
   ): CoverageProcessHooks {
     const start = coverageProcess({
       folder: folder.uri.fsPath,
@@ -198,6 +200,7 @@ export class CoverageJob {
       kindsOf: (location) => this.tree.kindsOf(location),
       processFolder,
       testoVersion,
+      ...(containerFolder === undefined ? {} : { containerFolder }),
       environment: process.env,
       platform: process.platform,
     });

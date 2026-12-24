@@ -75,6 +75,18 @@ describe('coverageProcess', () => {
     expect(coverageProcess(input({ targets: [] })).exited(false)).toMatchObject({ ran: false, benchOnly: false });
   });
 
+  it('names the outputs as the container sees them under a prefix, and reads them back from the run folder (S10 criterion 18)', () => {
+    const started = coverageProcess(input({ containerFolder: '/app/.testo-staging/r1/p0' }));
+    expect(started.testoArguments.slice(0, 2)).toEqual([
+      '--coverage-cobertura=/app/.testo-staging/r1/p0/cobertura.xml',
+      '--coverage-xml=/app/.testo-staging/r1/p0/coverage-xml',
+    ]);
+    expect(started.exited(true).reports).toEqual([
+      { format: 'cobertura', path: path.join(P, 'cobertura.xml') },
+      { format: 'coverage-xml', path: path.join(P, 'coverage-xml', 'index.xml') },
+    ]);
+  });
+
   it('adds the PCOV switch before the script and keeps the inherited environment for PCOV and none', () => {
     const pcov = coverageProcess(input({ settings: { ...DEFAULTS, engine: 'pcov' } }));
     expect(pcov.phpArguments).toEqual(['-dpcov.enabled=1']);
