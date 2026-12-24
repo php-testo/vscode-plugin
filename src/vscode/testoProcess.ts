@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import * as readline from 'node:readline';
 import * as vscode from 'vscode';
 import type { ProcessCommand } from '../testo/containerCommand';
-import { CANCEL_TIMEOUT_MS, closeOrTimeout, killCommand, stillRunningMessage } from '../testo/containerStop';
+import { CANCEL_TIMEOUT_MS, closeOrTimeout, killCommand, stillRunningMessage, waitForPid } from '../testo/containerStop';
 import type { StopToken } from '../testo/debugRun';
 import type { PathMapper } from '../testo/pathMapping';
 import type { RunStaging } from '../testo/staging';
@@ -17,8 +17,13 @@ export interface ProcessSpec {
   readonly startError: (reason: string) => string;
   /** The child's whole environment; absent: the extension's own is inherited. */
   readonly environment?: Readonly<Record<string, string | undefined>>;
-  /** Under a prefix: stops PHP in the container and gives its pid, when the wrapper wrote one (S10 criterion 13). */
-  readonly stopInContainer?: () => string | undefined;
+  /**
+   * Under a prefix: stops PHP in the container and gives its pid, when the wrapper wrote one before [closed] settled
+   * (S10 criterion 13).
+   */
+  readonly stopInContainer?: (closed: Promise<void>) => Promise<string | undefined>;
+  /** Runs when a process the run abandoned after a cancel closes its output at last (S10 criteria 14, 19). */
+  readonly afterAbandoned?: () => void;
   readonly cwd: string;
   readonly folder: string;
   readonly index: number;
@@ -82,6 +87,8 @@ export function runProcess(spec: ProcessSpec, token: StopToken): Promise<Process
           session.output(`Testo exited with code ${String(code)}.`);
           // A process that failed to start still closes, with a negative errno as its code.
           exit(failed ? null : code);
+        } else {
+          spec.afterAbandoned?.();
         }
         resolveClosed();
       });
@@ -92,9 +99,9 @@ export function runProcess(spec: ProcessSpec, token: StopToken): Promise<Process
         child.kill();
         return;
       }
-      const pid = stopInContainer();
-      child.kill();
-      void closeOrTimeout(closed, CANCEL_TIMEOUT_MS).then((result) => {
+      void stopInContainer(closed).then(async (pid) => {
+        child.kill();
+        const result = await closeOrTimeout(closed, CANCEL_TIMEOUT_MS);
         if (result === 'timeout' && reading) {
           const message = stillRunningMessage(pid);
           session.output(message);
@@ -113,15 +120,19 @@ export function runProcess(spec: ProcessSpec, token: StopToken): Promise<Process
   });
 }
 
-/** Runs the kill command of S10 criterion 13 for process [index] when its wrapper wrote a pid; gives that pid. */
-export function stopInContainer(
+/**
+ * Runs the kill command of S10 criterion 13 for process [index] once its wrapper wrote a pid, waiting a little for it
+ * while [closed] has not settled; gives that pid.
+ */
+export async function stopInContainer(
   staging: RunStaging,
   prefix: readonly string[],
   mapper: PathMapper,
   cwd: string,
   index: number,
-): string | undefined {
-  const pid = staging.readPid(cwd, index);
+  closed: Promise<void>,
+): Promise<string | undefined> {
+  const pid = await waitForPid(() => staging.readPid(cwd, index), closed);
   if (pid !== undefined) {
     const kill = killCommand(prefix, mapper.toContainer(cwd), pid);
     try {
