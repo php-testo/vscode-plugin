@@ -25,7 +25,7 @@ const stop = (): Promise<undefined> => Promise.resolve(undefined);
 
 describe('the shown mutation run', () => {
   it('keeps Stop and puts B:300 first after a stop that could not be confirmed', () => {
-    const result = { run: run(['killed']), info: info({ stopped: true, unconfirmedReason: 'taskkill exited with 1' }), outcome: { kind: 'unconfirmed', reason: 'taskkill exited with 1' }, fate: 'keepUnconfirmed' } as const;
+    const result = { run: run(['killed']), info: info({ stopped: true, unconfirmedReason: 'taskkill exited with 1' }), outcome: { kind: 'unconfirmed', reason: 'taskkill exited with 1' }, fate: 'keep' } as const;
     const ended = endedRun('/runs/1', result, endNotice(result, 'All tests'), stop, () => 9_000);
     expect(ended.stop).toBe(stop);
     expect(viewMessage(ended, 9_000)).toBe('Could not confirm that Infection has stopped: taskkill exited with 1. Its temporary files are kept. Use Stop to try again.');

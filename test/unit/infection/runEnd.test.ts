@@ -36,7 +36,7 @@ describe('the end of a mutation run (spec S9, criteria 9, 11, 12)', () => {
   });
 
   it('warns that a stop could not be confirmed', () => {
-    const notice = endNotice({ run: run([]), info: info({ stopped: true, unconfirmedReason: 'taskkill exited with 1' }), outcome: { kind: 'unconfirmed', reason: 'taskkill exited with 1' }, fate: 'keepUnconfirmed' }, 'All tests');
+    const notice = endNotice({ run: run([]), info: info({ stopped: true, unconfirmedReason: 'taskkill exited with 1' }), outcome: { kind: 'unconfirmed', reason: 'taskkill exited with 1' }, fate: 'keep' }, 'All tests');
     expect(notice).toEqual({
       severity: 'warning',
       text: 'Could not confirm that Infection has stopped: taskkill exited with 1. Its temporary files are kept. Use Stop to try again.',
