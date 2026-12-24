@@ -1,5 +1,35 @@
 import type { Node } from 'web-tree-sitter';
 
+/** One class a `use` statement imports: its fully qualified name, with a leading backslash, and its alias as written. */
+export interface ClassImport {
+  readonly fqn: string;
+  readonly alias: string;
+}
+
+/** The classes of `use A\B as C;` and `use A\{B, C};`; a function or constant import gives none. */
+export function classImports(node: Node): ClassImport[] {
+  if (isFunctionOrConstant(node)) {
+    return [];
+  }
+  const group = node.childForFieldName('body');
+  const prefix = group === null ? '' : (node.namedChildren.find((child) => child.type === 'namespace_name')?.text ?? '');
+  const imports: ClassImport[] = [];
+  for (const clause of (group ?? node).namedChildren) {
+    const isClass = clause.type === 'namespace_use_clause' && !isFunctionOrConstant(clause);
+    const name = isClass ? clause.firstNamedChild?.text.replace(/^\\/, '') : undefined;
+    if (name !== undefined) {
+      const fqn = '\\' + (prefix === '' ? '' : prefix.replace(/^\\/, '') + '\\') + name;
+      imports.push({ fqn, alias: clause.childForFieldName('alias')?.text ?? fqn.slice(fqn.lastIndexOf('\\') + 1) });
+    }
+  }
+  return imports;
+}
+
+/** `use function …` and `use const …`: the grammar puts the keyword on the statement or, for one name, on its clause. */
+function isFunctionOrConstant(node: Node): boolean {
+  return node.children.some((child) => child.type === 'function' || child.type === 'const');
+}
+
 /** The namespace a declaration is in and the class imports it sees. */
 export class NameScope {
   private readonly imports = new Map<string, string>();
@@ -11,26 +41,9 @@ export class NameScope {
 
   /** Reads `use A\B as C;` and `use A\{B, C};`; function and constant imports are left out. */
   addImports(node: Node): void {
-    if (node.children.some((child) => child.type === 'function' || child.type === 'const')) {
-      return;
+    for (const { alias, fqn } of classImports(node)) {
+      this.imports.set(alias.toLowerCase(), fqn);
     }
-    const group = node.childForFieldName('body');
-    const prefix = group === null ? '' : (node.namedChildren.find((child) => child.type === 'namespace_name')?.text ?? '');
-    for (const clause of (group ?? node).namedChildren) {
-      if (clause.type === 'namespace_use_clause') {
-        this.addImport(clause, prefix);
-      }
-    }
-  }
-
-  private addImport(clause: Node, prefix: string): void {
-    const name = clause.firstNamedChild?.text.replace(/^\\/, '');
-    if (name === undefined) {
-      return;
-    }
-    const fqn = '\\' + (prefix === '' ? '' : prefix.replace(/^\\/, '') + '\\') + name;
-    const alias = clause.childForFieldName('alias')?.text ?? fqn.slice(fqn.lastIndexOf('\\') + 1);
-    this.imports.set(alias.toLowerCase(), fqn);
   }
 
   /** The fully qualified class a name node refers to. */
