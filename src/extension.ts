@@ -37,6 +37,7 @@ import type { RunScope } from './testo/runScope';
 import { RunsInProgress } from './testo/runsInProgress';
 import { TestRunner } from './vscode/testRunner';
 import { affectsMinLogLevel, readMinLogLevel, readProfilesSetting, type ProfileValues } from './vscode/settings';
+import { TestFileDecorations } from './vscode/testFileDecorations';
 import { TestoGate } from './vscode/testoGate';
 import { TestTree } from './vscode/testTree';
 
@@ -80,6 +81,8 @@ export interface TestoExtensionApi {
   readonly onDidStartRun: vscode.Event<void>;
   /** The «Testo Run Configurations» form. */
   readonly configForm: ConfigForm;
+  /** The «T» badge of Testo test files in the Explorer. */
+  readonly testFiles: TestFileDecorations;
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -128,6 +131,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   });
   const controller = vscode.tests.createTestController('testo', 'Testo');
   const configs = new SuiteConfigs(parser, log);
+  const testFiles = new TestFileDecorations(parser, configs);
   const tree = new TestTree(controller, parser, log, configs);
   const clock = new ReplayClock();
   const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action), clock.now, (): ProfileValues | undefined => runner.shownProfile);
@@ -198,6 +202,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     controller,
     tree,
     configs,
+    testFiles,
+    vscode.window.registerFileDecorationProvider(testFiles),
     editorRun,
     { dispose: () => { parser.delete(); } },
     reports,
@@ -275,6 +281,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     namedProfiles,
     onDidStartRun: reports.onDidStartRun,
     configForm,
+    testFiles,
   };
 }
 

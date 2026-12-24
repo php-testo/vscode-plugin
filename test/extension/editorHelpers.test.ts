@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { TestoExtensionApi } from '../../src/extension';
 import { activateTesto } from './testItems';
 
 function fixture(file: string): vscode.Uri {
@@ -153,6 +154,82 @@ describe('Testo editor helpers (spec S8)', () => {
       again.selection = new vscode.Selection(10, 8, 10, 8);
       assert.equal(await vscode.commands.executeCommand('testo.newTestForClass', again.document.uri, { methods: [], path: 'tests/Gen/my-test.php' }), undefined);
       assert.equal(fs.existsSync(fixture('tests/Gen/my-test.php').fsPath), false);
+    });
+  });
+
+  describe('test-file badge (criteria 14, 15)', () => {
+    let api: TestoExtensionApi;
+    const created: vscode.Uri[] = [];
+    const plain = '<?php\nfinal class Helper\n{\n    public function help(): void {}\n}\n';
+    const testo = '<?php\nfinal class Helper\n{\n    #[\\Testo\\Test]\n    public function helps(): void {}\n}\n';
+    // Through VS Code's file service, whose watcher events arrive at once; a write from outside comes when the OS says.
+    const write = async (file: string, text: string): Promise<vscode.Uri> => {
+      const uri = fixture(file);
+      await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(text));
+      if (!created.some((each) => each.fsPath === uri.fsPath)) {
+        created.push(uri);
+      }
+      return uri;
+    };
+    const badge = (uri: vscode.Uri): string | undefined => api.testFiles.provideFileDecoration(uri)?.badge;
+    /** Resolves when the badge of [uri] is announced as changed. */
+    const announced = (uri: vscode.Uri): Promise<void> =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          subscription.dispose();
+          reject(new Error(`no change announced for ${uri.fsPath}`));
+        }, 10000);
+        const subscription = api.testFiles.onDidChangeFileDecorations((changed) => {
+          const uris = changed === undefined ? [uri] : Array.isArray(changed) ? changed : [changed];
+          if (uris.some((each) => each.fsPath === uri.fsPath)) {
+            clearTimeout(timer);
+            subscription.dispose();
+            resolve();
+          }
+        });
+      });
+
+    before(async () => {
+      api = await activateTesto();
+    });
+
+    after(async () => {
+      await vscode.workspace.getConfiguration('testo').update('decorations.testFiles', undefined, vscode.ConfigurationTarget.Global);
+      for (const uri of created) {
+        fs.rmSync(uri.fsPath, { force: true });
+      }
+      fs.rmSync(fixture('bin').fsPath, { recursive: true, force: true });
+    });
+
+    it('badges a test file and an empty NewTest.php, not a source file or a file outside every suite', async () => {
+      const decoration = api.testFiles.provideFileDecoration(fixture('tests/MathTest.php'));
+      assert.deepEqual([decoration?.badge, decoration?.tooltip, decoration?.color, decoration?.propagate], ['T', 'Testo test file', undefined, undefined]);
+      assert.equal(badge(await write('tests/NewTest.php', '')), 'T');
+      assert.equal(badge(await write('tests/Helper.php', plain)), undefined);
+      assert.equal(badge(await write('bin/ToolTest.php', '')), undefined);
+    });
+
+    it('announces a file that becomes or stops being a Testo file', async () => {
+      const uri = await write('tests/Helper.php', plain);
+      assert.equal(badge(uri), undefined);
+      const became = announced(uri);
+      await write('tests/Helper.php', testo);
+      await became;
+      assert.equal(badge(uri), 'T');
+      const stopped = announced(uri);
+      await write('tests/Helper.php', plain);
+      await stopped;
+      assert.equal(badge(uri), undefined);
+    });
+
+    it('drops every badge when testo.decorations.testFiles turns false (criterion 19: a non-boolean counts as true)', async () => {
+      const uri = fixture('tests/MathTest.php');
+      const off = announced(uri);
+      await vscode.workspace.getConfiguration('testo').update('decorations.testFiles', false, vscode.ConfigurationTarget.Global);
+      await off;
+      assert.equal(badge(uri), undefined);
+      await vscode.workspace.getConfiguration('testo').update('decorations.testFiles', 'yes', vscode.ConfigurationTarget.Global);
+      assert.equal(badge(uri), 'T');
     });
   });
 });
