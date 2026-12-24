@@ -1,4 +1,6 @@
+import * as path from 'node:path';
 import type { ProcessLaunch, RunObserver } from '../vscode/runObserver';
+import { normalizePath, testId, type TestLocation } from './locationHint';
 
 /** One line of a run's `output.log`: an event of the run, [t] milliseconds after its start, [p] its process (S7 criterion 1). */
 export type RecordedEvent =
@@ -132,4 +134,25 @@ function parseEvent(line: string): RecordedEvent | undefined {
 
 function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((each) => typeof each === 'string');
+}
+
+/** The label of a run (criterion 2): «All tests» without [included] labels, else the first, with « and N more». */
+export function runLabel(included: readonly string[] | undefined): string {
+  const [first, ...more] = included ?? [];
+  if (first === undefined) {
+    return 'All tests';
+  }
+  return more.length === 0 ? first : `${first} and ${String(more.length)} more`;
+}
+
+/**
+ * The key of a test in an archive (criterion 4): the name of its workspace folder, `/`, and its test id without data set
+ * coordinates, its path relative to the folder at [folderPath]; equal on every machine that has the folder.
+ */
+export function locationKey(folderName: string, folderPath: string, location: TestLocation): string {
+  const relative = path.posix.relative(normalizePath(folderPath), normalizePath(location.path));
+  const test: TestLocation = { path: relative };
+  const named = location.symbol === undefined ? test : { ...test, symbol: location.symbol };
+  const member = location.member === undefined ? named : { ...named, member: location.member };
+  return `${folderName}/${testId(location.kind === undefined ? member : { ...member, kind: location.kind })}`;
 }

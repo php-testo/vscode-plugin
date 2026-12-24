@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readEventLog, RunRecorder } from '../../src/testo/runArchive';
+import { locationKey, readEventLog, RunRecorder, runLabel } from '../../src/testo/runArchive';
 
 const START = 1_700_000_000_000;
 
@@ -97,5 +97,34 @@ describe('readEventLog (S7 criteria 1, 16)', () => {
       { e: 'stdout', t: 1, p: 0, line: 'a' },
       { e: 'runEnded', t: 2, stopped: false },
     ]);
+  });
+});
+
+describe('runLabel (S7 criterion 2)', () => {
+  it('is «All tests» for a run without include', () => {
+    expect(runLabel(undefined)).toBe('All tests');
+  });
+
+  it("is the first requested item's label, with « and N more» for N further items", () => {
+    expect(runLabel(['UserTest'])).toBe('UserTest');
+    expect(runLabel(['UserTest', 'testLogin', 'OrderTest'])).toBe('UserTest and 2 more');
+  });
+});
+
+describe('locationKey (S7 criterion 4)', () => {
+  it('is the folder name, «/», and the test id with its path relative to the folder', () => {
+    expect(locationKey('api', 'D:\\work\\api', { path: 'd:/work/api/tests/UserTest.php', symbol: '\\Tests\\UserTest', member: 'testLogin' })).toBe(
+      'api/tests/UserTest.php::\\Tests\\UserTest::testLogin',
+    );
+  });
+
+  it('leaves out the data set coordinates and keeps the test type', () => {
+    expect(locationKey('w', '/w', { path: '/w/t.php', symbol: '\\T', member: 'm', coordinates: '0:1', kind: 'inline' })).toBe('w/t.php::\\T::m@inline');
+  });
+
+  it('gives two folders with the same relative path different keys', () => {
+    const location = (root: string) => ({ path: `${root}/tests/A.php`, symbol: '\\A' });
+
+    expect(locationKey('one', '/x/one', location('/x/one'))).not.toBe(locationKey('two', '/y/two', location('/y/two')));
   });
 });
