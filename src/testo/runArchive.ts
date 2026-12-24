@@ -156,3 +156,17 @@ export function locationKey(folderName: string, folderPath: string, location: Te
   const member = location.member === undefined ? named : { ...named, member: location.member };
   return `${folderName}/${testId(location.kind === undefined ? member : { ...member, kind: location.kind })}`;
 }
+
+/** The most lines `tests.txt` holds (criterion 4). */
+const MAX_TESTS_LINES = 50_000;
+
+/** The text of `tests.txt`: each distinct location key once, in order, at most 50 000; undefined when there are none. */
+export function testsFileText(keys: readonly string[]): string | undefined {
+  const distinct = [...new Set(keys)].slice(0, MAX_TESTS_LINES);
+  return distinct.length === 0 ? undefined : `${distinct.join('\n')}\n`;
+}
+
+/** The runs `testo.history.keep` keeps besides locked ones: [raw] when it is a whole number from 1, else 10 (criterion 27). */
+export function historyKeep(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? raw : 10;
+}
