@@ -15,6 +15,7 @@ import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
 import { HistoryLens } from './vscode/historyLens';
 import { PhpLocator } from './vscode/phpLocator';
+import { registerLaunchProvider, type LaunchHost } from './vscode/launchProvider';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
@@ -46,6 +47,8 @@ export interface TestoExtensionApi {
   latestReports(): readonly WrittenReport[];
   /** The files whose editor title run menu offers Testo's Run and Debug. */
   editorTestFiles(): readonly string[];
+  /** What the `testo` launch configurations of Run and Debug run with. */
+  readonly launch: LaunchHost;
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -64,6 +67,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   context.subscriptions.push(gate);
   await gate.start();
   const api = gate.whenTesto.then(() => startTesto(context));
+  context.subscriptions.push(
+    ...registerLaunchProvider(() => (gate.isEnabled() ? api.then(async (started) => { await started.discovered; return started.launch; }) : undefined)),
+  );
   // Nothing but the tests awaits [api]: without this handler a failed start would be an unhandled rejection.
   api.catch(() => undefined);
   return { enabled: () => gate.isEnabled(), api };
@@ -99,7 +105,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     panel.session.reports(buttons);
   });
   const runner = new TestRunner(controller, tree, panel.session, reports, undefined, new PhpLocator(log));
-  controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
+  const runProfile = controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   const debugProfile = controller.createRunProfile(
     'Debug',
     vscode.TestRunProfileKind.Debug,
@@ -172,6 +178,11 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     discoveryLog: () => log.lines(),
     latestReports: () => reports.latestReports(),
     editorTestFiles: () => editorRun.testFiles(),
+    launch: {
+      tree,
+      profileFor: (kind) => ({ run: runProfile, debug: debugProfile, coverage: coverageProfile })[kind],
+      profiles: () => [],
+    },
   };
 }
 
