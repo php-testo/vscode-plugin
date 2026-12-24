@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.3 |
-| Date | 2026-12-23 |
+| Version | 0.4 |
+| Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15) |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.4 (criterion 9) approved by the lead, 2026-12-24 (#507) |
 | Item | #496 (parent #490); map `docs/feature-map.md` rows E1, E2, E3, E7, E8, F8, slice S8 |
 
 Prefixes:
@@ -72,7 +72,7 @@ Writing Testo tests in VS Code gets the IDEA plugin's helpers: the `testo` files
 6. When the user runs «Testo: New Test…» on a folder and enters a PHP class name, the extension shall append `Test` if the name lacks it, create `<name>.php` from the «Testo Test» template with the namespace of the PSR-4 rule below, and open it; if the file exists it shall show «<file> already exists.» (the extension's own text) and create nothing.
 7. **PSR-4 rule:** the composer.json at the workspace folder root; `autoload-dev` first, then `autoload`; the mapping whose folder is the longest prefix of the target folder (the first folder of a list); the namespace is its prefix plus the remaining path; with no mapping, no namespace.
 8. When the user runs «Testo: New Test for Class» from the editor (the class at the cursor) or the Explorer (a file's class, picked when several) on a class that is not a Testo class, the extension shall offer its public methods to choose, propose the path of Q2 in an input box, then create the test with the template's `use` rule and one `#[Test] public function test<Method>(): void {}` per chosen method; on a Testo class it shall show «<class> is already a Testo test class.» (the extension's own text; IDEA hides the action, `PS:tests/TestoTestCreateInfo.kt:17`).
-9. While the cursor is in a Testo class, the extension shall offer the code action «Generate Testo Test Method» of kind `source.testo.generateTestMethod` (a `Source` kind, as IDEA's Generate menu, so no lightbulb on every line; `index.d.ts:2510`), which inserts with a `SnippetTextEdit` `#[Test]` `public function test${1:Name}(): void` `{` `}` as a snippet at IDEA's anchor of the current-state bullet, indented as the class members; in any other class it shall not be offered.
+9. While the cursor is in a Testo class, the extension shall offer the code action «Generate Testo Test Method» of kind `source.testo.generateTestMethod` (a `Source` kind, as IDEA's Generate menu, so no lightbulb on every line; `index.d.ts:2510`), which inserts with a `SnippetTextEdit` `#[Test]` `public function test${1:Name}(): void` `{` `}` as a snippet, with the `use` rule of criterion 5 (a deliberate improvement over IDEA's bare `#[Test]`, which in a namespaced file resolves to the namespace), at IDEA's anchor of the current-state bullet, indented as the class members; in any other class it shall not be offered.
 
 ### `#[Group]` diagnostics (E3)
 
