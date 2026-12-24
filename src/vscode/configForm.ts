@@ -4,6 +4,7 @@ import { SETTING_KEYS } from '../form/model/fields';
 import { FormModel } from '../form/model/formModel';
 import { parseFormMessage, type FormHostMessage, type FormWebviewMessage } from '../form/protocol';
 import { newNonce, panelHtml } from '../panel/html';
+import { serial } from '../serial';
 import type { NamedProfiles } from './profiles';
 import type { TestTree } from './testTree';
 
@@ -23,7 +24,8 @@ export class ConfigForm implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private model: FormModel | undefined;
   private saving = false;
-  private queue: Promise<void> = Promise.resolve();
+  /** The form's messages and the close question, one at a time, so no two saves overlap. */
+  private readonly queue = serial();
   private groupsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -71,7 +73,7 @@ export class ConfigForm implements vscode.Disposable {
    * Run starts does not hold the queue; the promise settles once it ends.
    */
   async receive(value: unknown): Promise<void> {
-    const handled = this.queue.then(async (): Promise<{ readonly running?: Promise<void> }> => {
+    const handled = await this.queue(async (): Promise<{ readonly running?: Promise<void> }> => {
       const message = parseFormMessage(value);
       if (message === undefined || this.model === undefined) {
         return {};
@@ -80,11 +82,7 @@ export class ConfigForm implements vscode.Disposable {
       this.post();
       return running === undefined ? {} : { running };
     });
-    this.queue = handled.then(
-      () => undefined,
-      () => undefined,
-    );
-    await (await handled).running;
+    await handled.running;
   }
 
   private createPanel(): vscode.WebviewPanel {
@@ -107,7 +105,7 @@ export class ConfigForm implements vscode.Disposable {
     });
     panel.onDidDispose(() => {
       this.panel = undefined;
-      void this.closed();
+      void this.queue(() => this.closed());
     });
     return panel;
   }
