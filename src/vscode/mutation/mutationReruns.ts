@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { ActiveReruns } from '../../testo/infection/activeReruns';
 import type { Mutant } from '../../testo/infection/model';
 import { mutantsUnder, processOfMutationDir, rerunNotice } from '../../testo/infection/rerun';
 import type { MutantRerun } from '../../testo/infection/rerunLaunch';
@@ -8,13 +9,15 @@ import type { MutationStarter } from './mutationStarter';
 
 /** Rerun, Rerun Escaped and Rerun Mutation Testing of the Mutations view (spec S9, criteria 18, 19). */
 export class MutationReruns {
-  /** The rerun going on for each kept run, by its folder: one at a time. */
-  private readonly active = new Map<string, MutantRerun>();
+  /** The rerun of each kept run, by its folder: one at a time, kept while an unconfirmed stop holds its process. */
+  private readonly active = new ActiveReruns<MutantRerun>();
 
   constructor(
     private readonly view: MutationsView,
     private readonly starter: MutationStarter,
-  ) {}
+  ) {
+    view.rerunState = (dir) => this.active.state(dir);
+  }
 
   register(): vscode.Disposable[] {
     return [
@@ -28,11 +31,9 @@ export class MutationReruns {
     ];
   }
 
-  /** Stops the rerun of the kept run in [dir]; false when none goes on. */
+  /** Stops the rerun of the kept run in [dir], or tries again after an unconfirmed stop; false when there is none. */
   stop(dir: string): boolean {
-    const rerun = this.active.get(dir);
-    void rerun?.stop();
-    return rerun !== undefined;
+    return this.active.stop(dir);
   }
 
   /** The mutants of the chosen rows, and of the rows under them as the view shows them. */
@@ -59,9 +60,12 @@ export class MutationReruns {
       return;
     }
     const { rerun, title, lingering } = started;
-    this.active.set(shown.dir, rerun);
-    this.view.setRerunning(new Set(finished.map((mutant) => mutant.nodeId)));
-    void vscode.commands.executeCommand('setContext', 'testo.mutations.rerunning', true);
+    this.active.start(shown.dir, rerun, new Set(finished.map((mutant) => mutant.nodeId)));
+    this.view.refresh();
+    void rerun.released.then(() => {
+      this.active.released(shown.dir, rerun);
+      this.view.refresh();
+    });
     void vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Rerunning ${String(finished.length)} mutants: ${title}`, cancellable: true },
       (progress, token) => {
@@ -79,13 +83,12 @@ export class MutationReruns {
     );
     try {
       const result = await rerun.finished;
-      const notice = rerunNotice({ ...result, ...(lingering === undefined ? {} : { lingering }) });
+      const notice = rerunNotice({ ...result, title, ...(lingering === undefined ? {} : { lingering }) });
       const show = notice.severity === 'error' ? vscode.window.showErrorMessage : notice.severity === 'warning' ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
       void show(notice.text);
     } finally {
-      this.active.delete(shown.dir);
-      this.view.setRerunning(new Set());
-      void vscode.commands.executeCommand('setContext', 'testo.mutations.rerunning', this.active.size > 0);
+      this.active.end(shown.dir, rerun);
+      this.view.refresh();
     }
   }
 

@@ -5,7 +5,7 @@ import { newRerunDir, Recorder, TEXT_LOG, type MutationArchive, type MutationRun
 import { infectionArguments, pathFilterOf } from './arguments';
 import type { MutationStaging, StopMutationInContainer } from './container';
 import { assembleCoverage, coveredSourceFiles, type ProcessReports } from './coverageCopy';
-import { COVERAGE_COPY } from './launch';
+import { COVERAGE_COPY, withoutUnconfirmed } from './launch';
 import { applyTextLog, endedBeforeFirstMutant, failedText, restartMutant, type Mutant, type MutantStatus, type MutationRun } from './model';
 import { startInfection, unconfirmedText, type KillTree, type SpawnTool, type ToolOutcome } from './process';
 import { rerunUnits, sourceOf, type RerunUnit } from './rerun';
@@ -49,6 +49,8 @@ export interface RerunResult {
   readonly stopped: boolean;
   /** Why the rerun failed; the units after the failed one did not run. */
   readonly failure?: string;
+  /** Why its stop went unconfirmed: the Infection process may still run, and `holdsProcess` says until when (criterion 9). */
+  readonly unconfirmed?: string;
   readonly info: MutationRunInfo;
 }
 
@@ -57,6 +59,8 @@ export interface MutantRerun {
   stop(): Promise<void>;
   /** Whether a stop went unconfirmed and its Infection process has not closed since (criterion 9). */
   readonly holdsProcess: boolean;
+  /** Settles once the rerun has finished and no Infection process of it is left: the process is free again. */
+  readonly released: Promise<void>;
 }
 
 interface Running {
@@ -75,9 +79,39 @@ export function rerunMutants(spec: RerunSpec): MutantRerun {
   spec.onChange?.();
   const state = { stopRequested: false };
   let running: Running | undefined;
+  const now = spec.now ?? Date.now;
+  const rescored = new Set<string>();
+  let info: MutationRunInfo | undefined;
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writeSummary = (): void => {
+    if (info === undefined) {
+      return;
+    }
+    try {
+      spec.archive.writeSummary(spec.dir, spec.run, info, rescored);
+    } catch (error) {
+      // The result still counts (`KI:TestoMutationService.kt:339-340`); the summary tells it again after the next run.
+      spec.run.appendLog(`Could not update the summary of ${spec.dir}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  // The process of an unconfirmed stop closed: the summary no longer warns the next start, as launch.ts does.
+  const onProcessGone = (): void => {
+    if (info === undefined) {
+      return;
+    }
+    if (info.unconfirmedReason !== undefined) {
+      info = withoutUnconfirmed(info);
+      writeSummary();
+    }
+    release();
+  };
 
   const finished = (async (): Promise<RerunResult> => {
     let failure: string | undefined;
+    let unconfirmed: string | undefined;
     try {
       const sources = coveredSourcesOf(spec.reports);
       const wholeFiles = spec.filter !== undefined || spec.settings?.scope !== 'git-lines';
@@ -85,9 +119,14 @@ export function rerunMutants(spec: RerunSpec): MutantRerun {
         if (state.stopRequested) {
           break;
         }
-        failure = await rerunUnit(spec, unit, sources, (each) => {
+        const end = await rerunUnit(spec, unit, sources, (each) => {
           running = each;
-        });
+        }, onProcessGone);
+        failure = end.failure;
+        unconfirmed = end.unconfirmed;
+        if (unconfirmed !== undefined) {
+          break;
+        }
         if (failure !== undefined) {
           spec.run.appendLog(failure);
           break;
@@ -102,10 +141,26 @@ export function rerunMutants(spec: RerunSpec): MutantRerun {
       restore(mutant, before.get(mutant));
     }
     const rerun = targets.filter((mutant) => !missing.includes(mutant));
-    const info: MutationRunInfo = { ...spec.info, rerunStopped: state.stopRequested };
-    spec.archive.writeSummary(spec.dir, spec.run, info, new Set(rerun.map((mutant) => mutant.file)));
+    rerun.forEach((mutant) => rescored.add(mutant.file));
+    const ended: MutationRunInfo = {
+      ...spec.info,
+      rerunStopped: state.stopRequested,
+      ...(unconfirmed === undefined || running?.holdsProcess !== true ? {} : { unconfirmedReason: unconfirmed, unconfirmedAt: now() }),
+    };
+    info = ended;
+    writeSummary();
+    if (running?.holdsProcess !== true) {
+      release();
+    }
     spec.onChange?.();
-    return { rerun, missing: missing.length, stopped: state.stopRequested, ...(failure === undefined ? {} : { failure }), info };
+    return {
+      rerun,
+      missing: missing.length,
+      stopped: state.stopRequested,
+      ...(failure === undefined ? {} : { failure }),
+      ...(unconfirmed === undefined ? {} : { unconfirmed }),
+      info: ended,
+    };
   })();
 
   return {
@@ -117,6 +172,7 @@ export function rerunMutants(spec: RerunSpec): MutantRerun {
     get holdsProcess() {
       return running?.holdsProcess ?? false;
     },
+    released,
   };
 }
 
@@ -142,15 +198,27 @@ function restore(mutant: Mutant, was: { readonly status: MutantStatus | undefine
   mutant.finished = true;
 }
 
-/** Reruns one unit in its own folder; undefined when Infection answered, else why not, the folder discarded. */
-async function rerunUnit(spec: RerunSpec, unit: RerunUnit, sources: readonly string[], onStart: (running: Running) => void): Promise<string | undefined> {
+/** How one unit ended: [failure] when Infection did not answer (its folder discarded), [unconfirmed] for a stop not confirmed. */
+interface UnitEnd {
+  readonly failure?: string;
+  readonly unconfirmed?: string;
+}
+
+/** Reruns one unit in its own folder; [onGone] hears that its process closed, after its inputs were released. */
+async function rerunUnit(
+  spec: RerunSpec,
+  unit: RerunUnit,
+  sources: readonly string[],
+  onStart: (running: Running) => void,
+  onGone: () => void,
+): Promise<UnitEnd> {
   const now = spec.now ?? Date.now;
   const toInterpreter = spec.toInterpreter ?? ((hostPath: string) => hostPath);
   const startedAt = now();
   const dir = newRerunDir(spec.dir, startedAt);
   const lease = spec.archive.protectRunInputs(spec.runFolder, dir);
   if ('refused' in lease) {
-    return lease.refused;
+    return { failure: lease.refused };
   }
   const unitTargets = unit.kind === 'one' ? [unit.mutant] : unit.file.mutants;
   const output = spec.staging?.outputDir(dir, startedAt) ?? dir;
@@ -168,6 +236,7 @@ async function rerunUnit(spec: RerunSpec, unit: RerunUnit, sources: readonly str
       spec.run.appendLog(problem);
     }
     lease.release();
+    onGone();
   };
   let outcome: ToolOutcome;
   try {
@@ -207,7 +276,7 @@ async function rerunUnit(spec: RerunSpec, unit: RerunUnit, sources: readonly str
     recorder.close();
     onReleased();
     spec.archive.discard(dir);
-    return error instanceof Error ? error.message : String(error);
+    return { failure: error instanceof Error ? error.message : String(error) };
   }
   recorder.close();
   try {
@@ -217,9 +286,12 @@ async function rerunUnit(spec: RerunSpec, unit: RerunUnit, sources: readonly str
   }
   const stopped = outcome.kind === 'stopped' || outcome.kind === 'unconfirmed';
   const exitCode = outcome.kind === 'exited' || outcome.kind === 'stopped' ? outcome.exitCode : null;
+  if (outcome.kind === 'unconfirmed') {
+    return { unconfirmed: outcome.reason };
+  }
   if (stopped || !endedBeforeFirstMutant(exitCode, unitTargets.filter((mutant) => mutant.finished).length)) {
-    return undefined;
+    return {};
   }
   spec.archive.discard(dir);
-  return outcome.kind === 'notStarted' ? outcome.reason : failedText(exitCode);
+  return { failure: outcome.kind === 'notStarted' ? outcome.reason : failedText(exitCode) };
 }

@@ -1,5 +1,5 @@
 import type { Node, Parser } from 'web-tree-sitter';
-import { mutantEdit } from './apply';
+import { lineStartOf, mutantEdit } from './apply';
 import type { Mutant } from './model';
 
 /** The one annotation Infection reads: it covers every mutator of the node it precedes. */
@@ -45,19 +45,6 @@ export function ignoreInsertion(text: string, mutant: Mutant, parser: Parser): I
   } finally {
     tree?.delete();
   }
-}
-
-/** The offset the 1-based [line] starts at; undefined past the end. */
-function lineStartOf(text: string, line: number): number | undefined {
-  let start = 0;
-  for (let each = 1; each < line; each++) {
-    const next = text.indexOf('\n', start);
-    if (next < 0) {
-      return undefined;
-    }
-    start = next + 1;
-  }
-  return start;
 }
 
 /** The node holding [leaf] whose parent owns lines and that opens its line: what the comment goes above. */

@@ -155,13 +155,15 @@ export class MutationCommands {
     }
   }
 
-  /** Shows the live run in [dir] and focuses the view (criterion 5); nothing once it ended. */
+  /** Shows the run busy in [dir], live or a kept run being rerun, and focuses the view (criterion 5). */
   async showFollowed(dir: string): Promise<void> {
     const live = this.followed.get(dir);
     if (live !== undefined) {
       this.view.show(live);
-      await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
+    } else if (this.view.shown?.dir !== dir && !this.showArchived(dir)) {
+      return;
     }
+    await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
   }
 
   /** «Filter by Mutator» (criterion 14): the checked mutators are shown. */

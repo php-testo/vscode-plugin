@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { normalizePath } from '../../testo/locationHint';
 import { changedFiles } from '../../testo/infection/changed';
-import { mutantContext } from '../../testo/infection/apply';
+import { mutantContexts, type MutantContext } from '../../testo/infection/apply';
 import { mutantDiff } from '../../testo/infection/diff';
 import type { Mutant } from '../../testo/infection/model';
 import { mutantLine } from '../../testo/infection/mutantLine';
@@ -11,6 +11,7 @@ import { isUnder, readRunFile, runFilePath } from '../../testo/infection/runFile
 import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
 import { mutationChildren, mutationRoots, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
 import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText';
+import type { RerunState } from '../../testo/infection/activeReruns';
 import type { MutationDocuments } from './mutationDocuments';
 
 export const MUTATIONS_VIEW_ID = 'testo.mutations';
@@ -30,9 +31,10 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   private escapedOnly = false;
   private hiddenMutators = new Set<string>();
   private changed = new Set<string>();
-  /** The node ids of the mutants a rerun is running (criterion 18). */
-  private rerunning: ReadonlySet<string> = new Set();
   private readonly contents = new Map<string, Buffer | undefined>();
+  /** The context value of each mutant row by node id, worked out once per refresh (#508 review, blocking 2). */
+  private contexts: ReadonlyMap<string, MutantContext> | undefined;
+  private applied: ReadonlySet<string> | undefined;
   private view: vscode.TreeView<MutationViewRow> | undefined;
   private changedTimer: NodeJS.Timeout | undefined;
   private readonly subscriptions: { dispose(): void }[] = [this.changedTree];
@@ -91,17 +93,14 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       hiddenMutators: this.hiddenMutators,
       changed: this.changed,
       applied: this.appliedMutants(),
-      rerunning: this.rerunning,
+      rerunning: this.rerunState(this.shownRun?.dir).marks,
       running: isRunning(this.shownRun),
       lineOf: (mutant) => mutantLine(mutant, this.content(mutant.file)),
     };
   }
 
-  /** Marks the mutants of [nodeIds] as being rerun, none when empty (criterion 18). */
-  setRerunning(nodeIds: ReadonlySet<string>): void {
-    this.rerunning = nodeIds;
-    this.refresh();
-  }
+  /** The rerun of the kept run in a folder: Stop in place of Rerun, and the mutants it runs (criterion 18). */
+  rerunState: (dir: string | undefined) => RerunState = () => ({ rerunning: false, marks: new Set() });
 
   /** Shows [run] in place of the run shown (criterion 15). */
   show(run: ShownMutationRun): void {
@@ -119,6 +118,8 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
 
   /** The shown run changed: redraws it. */
   refresh(): void {
+    this.contexts = undefined;
+    this.applied = undefined;
     this.changedTree.fire(undefined);
     if (this.view !== undefined) {
       this.view.message = this.message() ?? '';
@@ -191,7 +192,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     } else if (row.kind === 'group') {
       item.contextValue = 'testoMutationGroup';
     } else {
-      item.contextValue = mutantContext(this.currentText(row.mutant.file), row.mutant);
+      item.contextValue = this.mutantContexts().get(row.mutant.nodeId) ?? 'testoMutant';
       item.tooltip = this.tooltip(row.mutant);
       item.command = { command: 'testo.mutations.showDiff', title: 'Show Diff', arguments: [row] };
     }
@@ -263,7 +264,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     return mutantTooltip(mutant, {
       fileName: this.fileName(mutant.file),
       ...(line === undefined ? {} : { line }),
-      applied: false,
+      applied: this.appliedMutants().has(mutant.nodeId),
       changed: this.changed.has(mutant.file),
       tests: this.testsOf(mutant),
     });
@@ -312,8 +313,14 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
 
   /** The node ids of the shown run's mutants written into their files (criterion 13, «applied»). */
   private appliedMutants(): ReadonlySet<string> {
-    const mutants = this.shownRun?.run.mutants ?? [];
-    return new Set(mutants.filter((mutant) => mutantContext(this.currentText(mutant.file), mutant) === 'testoMutant.revert').map((mutant) => mutant.nodeId));
+    this.applied ??= new Set([...this.mutantContexts()].filter(([, context]) => context === 'testoMutant.revert').map(([nodeId]) => nodeId));
+    return this.applied;
+  }
+
+  /** The context value of each mutant of the shown run, each file read once until the next refresh. */
+  private mutantContexts(): ReadonlyMap<string, MutantContext> {
+    this.contexts ??= mutantContexts(this.shownRun?.run.mutants ?? [], (file) => this.currentText(file));
+    return this.contexts;
   }
 
   /** The bytes of a mutated file as saved, read once per shown run and change check. */
@@ -349,6 +356,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     const shown = this.shownRun;
     void vscode.commands.executeCommand('setContext', 'testo.mutations.shown', shown !== undefined);
     void vscode.commands.executeCommand('setContext', 'testo.mutations.running', shown?.stop !== undefined);
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.rerunning', this.rerunState(shown?.dir).rerunning);
     void vscode.commands.executeCommand('setContext', 'testo.mutations.grouping', this.grouping);
     void vscode.commands.executeCommand('setContext', 'testo.mutations.escapedOnly', this.escapedOnly);
     void vscode.commands.executeCommand('setContext', 'testo.mutations.pinned', shown !== undefined && this.pinned().has(shown.dir));

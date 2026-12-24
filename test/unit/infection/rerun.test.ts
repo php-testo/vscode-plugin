@@ -70,6 +70,22 @@ describe('rerunNotice (S9 criterion 18; B:193-195, B:184, B:302; KI:TestoMutatio
     });
   });
 
+  // #508 review of S9.4, blocking 1: B:300 as a warning, not «Stopped», while the process may still run.
+  it('warns that the stop is not confirmed, with Use Stop to try again', () => {
+    expect(rerunNotice({ rerun: [], missing: 2, stopped: true, unconfirmed: 'Infection did not exit within 5 s after it was told to stop' })).toEqual({
+      severity: 'warning',
+      text: 'Could not confirm that Infection has stopped: Infection did not exit within 5 s after it was told to stop. Its temporary files are kept. Use Stop to try again.',
+    });
+  });
+
+  // #508 review of S9.4, point 12: the run it belongs to, as `notify(run, …)` titles it (`KI:TestoMutationService.kt:480`).
+  it('names the mutation run first when given its title', () => {
+    expect(rerunNotice({ rerun: [killed], missing: 0, stopped: false, title: 'All tests' })).toEqual({
+      severity: 'info',
+      text: 'Mutation testing: All tests. Rerun: 1 killed, 0 escaped of 1',
+    });
+  });
+
   it('says Stopped instead after a stop', () => {
     expect(rerunNotice({ rerun: [], missing: 2, stopped: true })).toEqual({ severity: 'info', text: 'Stopped' });
   });
