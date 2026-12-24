@@ -340,6 +340,20 @@ describe('RunFolders: the history (S7 criteria 8, 9, 11)', { timeout: 30_000 }, 
     expect(runIds()).toEqual([]);
   });
 
+  it('Delete Unlocked leaves a locked run alone, also when the panel shows it or it is in progress', () => {
+    const shown = finishedRun();
+    folders.setRetention(shown, 'locked');
+    const running = folders.start(start());
+    folders.setRetention(running.id, 'locked');
+
+    folders.clear('unlocked', new Set([shown]));
+    folders.end(running.id, { ...ENDING, reports: [] }, 5);
+
+    expect(readRecord(shown)).toMatchObject({ retention: 'locked' });
+    expect(readRecord(running.id)).toMatchObject({ retention: 'locked' });
+    expect(listed().sort()).toEqual([shown, running.id].sort());
+  });
+
   it("leaves a workspace folder's kept coverage run on disk and in the history", () => {
     const coverage = finishedRun('coverage', [{ folder: '/w' }]);
     finishedRun();
