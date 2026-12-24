@@ -7,6 +7,9 @@ export type PhpSource =
   | 'php.debug.executablePath'
   | 'PATH';
 
+/** How long a run waits for DEVSENSE PHP Tools to activate and name its PHP before it goes on to the settings. */
+export const DEVSENSE_TIMEOUT_MS = 3000;
+
 /** What may name the PHP binary of one workspace folder, each value as read, not yet checked. */
 export interface PhpLookup {
   /** Whether `testo.commandPrefix` runs PHP elsewhere, such as in a container, where no binary of the host applies. */
@@ -43,7 +46,7 @@ export async function choosePhp(lookup: PhpLookup): Promise<ChosenPhp> {
   if (lookup.devsense !== undefined) {
     // `phpBin()` is not a documented API of DEVSENSE PHP Tools: any failure falls through to the settings.
     try {
-      const php = pathOf(await lookup.devsense());
+      const php = pathOf(await withinLimit(lookup.devsense()));
       if (php !== undefined) {
         return { php, source: 'DEVSENSE PHP Tools' };
       }
@@ -70,6 +73,18 @@ export async function choosePhp(lookup: PhpLookup): Promise<ChosenPhp> {
 export function describePhp(folder: string, chosen: ChosenPhp): string {
   const from = chosen.source === 'PATH' ? 'the PATH' : chosen.source;
   return `PHP for ${folder}: ${chosen.php} (from ${from})`;
+}
+
+function withinLimit(answer: Promise<unknown>): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`no answer in ${String(DEVSENSE_TIMEOUT_MS / 1000)} s`));
+    }, DEVSENSE_TIMEOUT_MS);
+  });
+  return Promise.race([answer, limit]).finally(() => {
+    clearTimeout(timer);
+  });
 }
 
 function pathOf(value: unknown): string | undefined {

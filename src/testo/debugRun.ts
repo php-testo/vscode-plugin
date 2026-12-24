@@ -101,7 +101,7 @@ export interface DebugRunHost {
   readonly port: number;
   /** The run has the lock and begins: views may show it now. A run refused as busy never begins. */
   begin(): void;
-  /** The `testo.php` of each folder of the run. */
+  /** The PHP binary of each folder of the run. */
   readonly interpreters: readonly string[];
   /** Whether `xdebug.php-debug` is installed and enabled. */
   phpDebugInstalled(): boolean;
