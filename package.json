@@ -409,6 +409,11 @@
         "category": "Testo"
       },
       {
+        "command": "testo.mutations.ignore",
+        "title": "Ignore This Statement",
+        "category": "Testo"
+      },
+      {
         "command": "testo.mutations.rerun",
         "title": "Rerun Mutants",
         "category": "Testo",
@@ -789,6 +794,10 @@
           "when": "false"
         },
         {
+          "command": "testo.mutations.ignore",
+          "when": "false"
+        },
+        {
           "command": "testo.mutations.rerunEscaped",
           "when": "testo.enabled && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning"
         },
@@ -896,6 +905,11 @@
           "command": "testo.mutations.revert",
           "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.revert",
           "group": "4_edit@1"
+        },
+        {
+          "command": "testo.mutations.ignore",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply",
+          "group": "4_edit@2"
         },
         {
           "command": "testo.mutations.editSource",

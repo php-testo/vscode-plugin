@@ -56,7 +56,7 @@ describe('the Mutations view (S9.2)', () => {
 
   it('registers its commands', async () => {
     const commands = new Set(await vscode.commands.getCommands(true));
-    for (const id of ['selectRun', 'stop', 'pin', 'unpin', 'showOnlyEscaped', 'showAll', 'groupByFile', 'groupByMutator', 'groupByStatus', 'filterByMutator', 'showDiff', 'showOutput', 'editSource', 'options', 'rerun', 'rerunEscaped', 'rerunMutationTesting', 'apply', 'revert']) {
+    for (const id of ['selectRun', 'stop', 'pin', 'unpin', 'showOnlyEscaped', 'showAll', 'groupByFile', 'groupByMutator', 'groupByStatus', 'filterByMutator', 'showDiff', 'showOutput', 'editSource', 'options', 'rerun', 'rerunEscaped', 'rerunMutationTesting', 'apply', 'revert', 'ignore']) {
       assert.ok(commands.has(`testo.mutations.${id}`), id);
     }
     // The run actions of S9.3 (criterion 2).

@@ -199,7 +199,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const mutationStarter = new MutationStarter(mutationArchive, mutationCommands, phpLocator);
   const mutationReruns = new MutationReruns(mutations, mutationStarter);
   mutationCommands.stopRerun = (dir) => mutationReruns.stop(dir);
-  const mutationEdits = new MutationEdits(mutations, (mutant) => mutations.localPath(mutant.file));
+  const mutationEdits = new MutationEdits(mutations, (mutant) => mutations.localPath(mutant.file), parser);
   mutationStarter.namedProfiles = () => namedProfiles.list;
   runner.mutationRunEnded = (runFolder, values) => void mutationStarter.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
