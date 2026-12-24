@@ -97,6 +97,17 @@ describe('export and import (S7 criteria 20–22, KT:TestoRunArchiveTest.kt:24,4
     expect(imported).toMatchObject({ kind: 'imported', id: '20261224T034705250Z' });
   });
 
+  it('keeps every field of run.json but the retention, such as the container launch of a process (#511)', () => {
+    const container = { prefix: ['docker', 'compose', 'exec', 'php'], mappings: [{ host: '/w', container: '/app' }], echo: 'php vendor/bin/testo', cwd: '/app' };
+    const record = { ...(JSON.parse(completeRecord()) as Record<string, unknown>), processes: [{ folder: 'w', cwd: '/w', command: ['php'], exitCode: 0, container }] };
+
+    const imported = importRun(storage, zipOf({ 'run.json': JSON.stringify(record) }), () => START);
+
+    expect(imported.kind).toBe('imported');
+    const id = imported.kind === 'imported' ? imported.id : '';
+    expect(JSON.parse(readFileSync(path.join(storage, 'runs', id, 'run.json'), 'utf8'))).toEqual({ ...record, retention: 'locked' });
+  });
+
   it('skips entries that would land outside the staging folder', () => {
     const zip = zipOf({ '../escaped.txt': 'nope', '../../escaped.txt': 'nope', 'run.json': completeRecord() });
 

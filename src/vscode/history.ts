@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 import { historyRow, panelRunContext, type RunColour } from '../testo/historyRows';
 import { repeatNotice, repeatProfile, repeatRequest } from '../testo/repeatRequest';
@@ -6,6 +7,7 @@ import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../tes
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
 import type { RunObserver } from '../testo/runObserver';
 import type { RunScope } from '../testo/runScope';
+import { exportFailedMessage, exportFileName, exportRun, exportedMessage, NO_RUN } from '../testo/runZip';
 import type { ReportService } from './reports';
 import type { TestTree } from './testTree';
 
@@ -68,6 +70,11 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       command('testo.history.discard', (row) => { this.setRetention(row, 'discard'); }),
       command('testo.history.lock', (row) => { this.setRetention(row, 'locked'); }),
       command('testo.history.clear', () => this.clear()),
+      vscode.commands.registerCommand('testo.history.export', (row?: ListedRun, target?: unknown) =>
+        this.exportTo(row, target instanceof vscode.Uri ? target : undefined),
+      ),
+      vscode.commands.registerCommand('testo.history.import', (source?: unknown) => this.importFrom(source instanceof vscode.Uri ? source : undefined)),
+      command('testo.history.reveal', (row) => this.reveal(row)),
     ];
   }
 
@@ -206,13 +213,69 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     this.refresh();
   }
 
+  /** Criterion 20: a complete run only; [target] skips the save dialog. */
+  private async exportTo(row: ListedRun | undefined, target: vscode.Uri | undefined): Promise<void> {
+    const run = this.target(row);
+    const manifest = run === undefined ? undefined : this.reports.history.manifestOf(run.id);
+    if (run === undefined || manifest?.endedAt === undefined) {
+      return;
+    }
+    const near = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir());
+    const zip =
+      target ??
+      (await vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.joinPath(near, exportFileName(manifest.label, manifest.startedAt)),
+        filters: { 'Testo run': ['zip'] },
+        title: 'Export Testo Run',
+      }));
+    if (zip === undefined) {
+      return;
+    }
+    const result = exportRun(run.path, zip.fsPath);
+    if (result.kind === 'exported') {
+      void vscode.window.showInformationMessage(exportedMessage(zip.fsPath));
+    } else {
+      void vscode.window.showErrorMessage(exportFailedMessage(result.reason));
+    }
+  }
+
+  /** Criteria 21, 22: the imported run is replayed, or refused by the replay while a run is in progress. */
+  private async importFrom(source: vscode.Uri | undefined): Promise<void> {
+    const zip =
+      source ??
+      (await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Testo run': ['zip'] }, title: 'Import Testo Run' }))?.[0];
+    if (zip === undefined) {
+      return;
+    }
+    const imported = this.reports.history.importZip(zip.fsPath);
+    if (imported.kind !== 'imported') {
+      void vscode.window.showErrorMessage(imported.kind === 'newer' ? REPLAY_NEWER : NO_RUN);
+      return;
+    }
+    this.refresh();
+    const manifest = this.reports.history.manifestOf(imported.id);
+    if (manifest !== undefined) {
+      await this.replay({ id: imported.id, path: imported.path, manifest });
+    }
+  }
+
+  /** Criterion 23. */
+  private async reveal(row: ListedRun | undefined): Promise<void> {
+    const run = this.target(row);
+    if (run !== undefined) {
+      await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(run.path));
+    }
+  }
+
   /** Redraws the view and the panel title's checked retention (criteria 11, 19). */
   private refresh(): void {
     this.changed.fire(undefined);
     const shown = this.shown();
-    const context = panelRunContext(shown, shown === undefined ? undefined : this.reports.history.manifestOf(shown.id)?.retention);
+    const manifest = shown === undefined ? undefined : this.reports.history.manifestOf(shown.id);
+    const context = panelRunContext(shown, manifest?.retention);
     void vscode.commands.executeCommand('setContext', 'testo.panel.run', context.run);
     void vscode.commands.executeCommand('setContext', 'testo.panel.replay', context.replay);
     void vscode.commands.executeCommand('setContext', 'testo.panel.retention', context.retention);
+    void vscode.commands.executeCommand('setContext', 'testo.panel.complete', manifest?.endedAt !== undefined);
   }
 }

@@ -1,5 +1,6 @@
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
@@ -17,7 +18,7 @@ function row(folder: string): { id: string; path: string; manifest: unknown } {
   return { id: path.basename(folder), path: folder, manifest: JSON.parse(fs.readFileSync(path.join(folder, 'run.json'), 'utf8')) as unknown };
 }
 
-describe('Testo history (S7.2)', () => {
+describe('Testo history (S7.2, S7.3)', () => {
   let api: TestoExtensionApi;
 
   before(async () => {
@@ -34,7 +35,7 @@ describe('Testo history (S7.2)', () => {
   // Criterion 19: the commands of the view, its rows and the panel title.
   it('registers the history commands', async () => {
     const commands = new Set(await vscode.commands.getCommands(true));
-    for (const id of ['replay', 'repeat', 'keep', 'discard', 'lock', 'clear']) {
+    for (const id of ['replay', 'repeat', 'keep', 'discard', 'lock', 'clear', 'export', 'import', 'reveal']) {
       assert.ok(commands.has(`testo.history.${id}`), id);
     }
   });
@@ -76,5 +77,41 @@ describe('Testo history (S7.2)', () => {
 
     await vscode.commands.executeCommand('testo.history.replay', row(latestRunFolder(api)));
     assert.deepEqual({ ...live, time: undefined }, { ...api.panelState(), time: undefined });
+  });
+
+  // Criteria 20, 21: an exported run comes back as a locked copy next to the original.
+  it('exports a run and imports it back', async function () {
+    this.timeout(180000);
+    await api.run(new vscode.TestRunRequest());
+    const folder = latestRunFolder(api);
+    const zip = vscode.Uri.file(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testo-export-')), 'run.zip'));
+
+    await vscode.commands.executeCommand('testo.history.export', row(folder), zip);
+    assert.ok(fs.existsSync(zip.fsPath), 'the zip is written');
+
+    await vscode.commands.executeCommand('testo.history.import', zip);
+    const copy = `${folder}-2`;
+    assert.equal((row(copy).manifest as { retention: string }).retention, 'locked');
+    assert.equal(fs.readFileSync(path.join(copy, 'output.log'), 'utf8'), fs.readFileSync(path.join(folder, 'output.log'), 'utf8'));
+  });
+
+  // Criterion 23: Reveal hands the run folder to revealFileInOS.
+  it('reveals a run folder in the file explorer', async () => {
+    const folder = latestRunFolder(api);
+    const calls: unknown[][] = [];
+    const original = vscode.commands.executeCommand;
+    const commands = vscode.commands as { executeCommand: typeof original };
+    commands.executeCommand = (<T>(command: string, ...rest: unknown[]): Thenable<T> => {
+      calls.push([command, ...rest]);
+      return command === 'revealFileInOS' ? Promise.resolve(undefined as T) : original<T>(command, ...rest);
+    }) as typeof original;
+    try {
+      await vscode.commands.executeCommand('testo.history.reveal', row(folder));
+    } finally {
+      commands.executeCommand = original;
+    }
+    const reveal = calls.find(([command]) => command === 'revealFileInOS');
+    assert.ok(reveal !== undefined, 'revealFileInOS was called');
+    assert.equal((reveal[1] as vscode.Uri).fsPath, vscode.Uri.file(folder).fsPath);
   });
 });
