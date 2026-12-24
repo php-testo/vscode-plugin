@@ -76,6 +76,11 @@ describe('coverageProcess', () => {
     expect(benches.exited(true).benchOnly).toBe(true);
   });
 
+  it('leaves out --type=!bench when the process gets --type bench from a profile (S11 criterion 9)', () => {
+    expect(coverageProcess(input({ targets: [TEST], profileTypes: ['bench'] })).testoArguments).not.toContain('--type=!bench');
+    expect(coverageProcess(input({ targets: [TEST], profileTypes: ['!bench'] })).testoArguments).toContain('--type=!bench');
+  });
+
   it('counts a process with no target as not bench-only', () => {
     expect(coverageProcess(input({ targets: [] })).exited(false)).toMatchObject({ ran: false, benchOnly: false });
   });

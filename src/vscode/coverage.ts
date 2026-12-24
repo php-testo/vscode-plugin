@@ -5,6 +5,7 @@ import { collectCoverage, type ContainerSide, type CoverageFiles, type CoverageP
 import { fileSummary, statementsOf, type MergedFile } from '../coverage/merge';
 import { listPhpModules, probeVerdict } from '../coverage/moduleProbe';
 import { coverageSettings, type CoverageSettings } from '../coverage/settings';
+import { settingReader, type ProfileValues } from './settings';
 import { keyOfItem, linesOfTest, testsByLine } from '../coverage/perTest';
 import { CoverageByRun } from '../coverage/store';
 import type { StopToken } from '../testo/debugRun';
@@ -14,14 +15,14 @@ import type { RunObserver } from '../testo/runObserver';
 import type { TestRunner } from './testRunner';
 import type { TestTree } from './testTree';
 
-/** The `testo.coverage.*` settings of [scope], checked (criterion 25). */
-export function readCoverageSettings(scope: vscode.Uri | undefined): CoverageSettings {
-  const configuration = vscode.workspace.getConfiguration('testo.coverage', scope);
+/** The `testo.coverage.*` settings of [scope], checked (criterion 25); a named profile's [values] over them (S11 criterion 7). */
+export function readCoverageSettings(scope: vscode.Uri | undefined, values?: ProfileValues): CoverageSettings {
+  const get = settingReader(scope, values);
   return coverageSettings({
-    formats: configuration.get<unknown>('formats'),
-    level: configuration.get<unknown>('level'),
-    engine: configuration.get<unknown>('engine'),
-    options: configuration.get<unknown>('options'),
+    formats: get('coverage.formats'),
+    level: get('coverage.level'),
+    engine: get('coverage.engine'),
+    options: get('coverage.options'),
   });
 }
 
@@ -148,6 +149,8 @@ export class CoverageJob {
     private readonly observer: RunObserver,
     private readonly startedAt: number,
     private readonly tree: TestTree,
+    /** A named profile's run-time keys (spec S11, criterion 7). */
+    private readonly values?: ProfileValues,
   ) {}
 
   /**
@@ -162,7 +165,7 @@ export class CoverageJob {
     cwd: string,
     token: StopToken,
   ): Promise<boolean> {
-    const { engine } = readCoverageSettings(folder.uri);
+    const { engine } = readCoverageSettings(folder.uri, this.values);
     if (engine === 'none') {
       return true;
     }
@@ -197,18 +200,21 @@ export class CoverageJob {
     testoVersion: string | undefined,
     containerFolder: string | undefined,
     container: ContainerSide | undefined,
+    /** The inherited environment with `testo.env`, and the profile's `--type` values (spec S11, criteria 3, 9). */
+    from: { readonly environment: Readonly<Record<string, string | undefined>>; readonly profileTypes: readonly string[] },
   ): CoverageProcessHooks {
     const start = coverageProcess({
       folder: folder.uri.fsPath,
       cwd,
-      settings: readCoverageSettings(folder.uri),
+      settings: readCoverageSettings(folder.uri, this.values),
+      profileTypes: from.profileTypes,
       targets,
       kindsOf: (location) => this.tree.kindsOf(location),
       processFolder,
       testoVersion,
       ...(containerFolder === undefined ? {} : { containerFolder }),
       ...(container === undefined ? {} : { container }),
-      environment: process.env,
+      environment: from.environment,
       platform: process.platform,
     });
     for (const note of start.notes) {

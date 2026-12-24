@@ -516,6 +516,24 @@
           "scope": "resource",
           "markdownDescription": "Options passed after `run`. `--teamcity` is always added, since the results are read from it."
         },
+        "testo.phpOptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "PHP's own options, passed before the extension's `-d` options and the Testo script, such as `-dmemory_limit=1G`."
+        },
+        "testo.env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "scope": "resource",
+          "markdownDescription": "Environment variables for every Testo process, over the inherited ones. The variables the extension sets for Debug and Coverage win over them."
+        },
         "testo.commandPrefix": {
           "type": "array",
           "items": {
@@ -711,6 +729,75 @@
           "default": [],
           "scope": "resource",
           "description": "Infection options added last, one argument per item."
+        },
+        "testo.profiles": {
+          "type": "array",
+          "default": [],
+          "scope": "window",
+          "markdownDescription": "Named Testo run configurations. Each one appears in every kind it lists, under its name in the Test Explorer run menus, and runs with its filter and with its `settings` over the folder settings.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The label of the run profile. It must not be Run, Debug, Coverage or Mutation."
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "run",
+                    "debug",
+                    "coverage",
+                    "mutation"
+                  ]
+                },
+                "default": [
+                  "run",
+                  "debug",
+                  "coverage",
+                  "mutation"
+                ],
+                "description": "The kinds of run the profile offers."
+              },
+              "types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Passed as --type <t> each; !t leaves a type out."
+              },
+              "suites": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Passed as --suite <s> each."
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Passed as --group <g> each."
+              },
+              "excludeGroups": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Passed as --group !<g> each."
+              },
+              "settings": {
+                "type": "object",
+                "description": "Run-time settings without the testo. prefix, such as \"php\", \"env\", \"phpOptions\", \"runnerOptions\", \"coverage.engine\". They win over the folder settings; env merges by variable name."
+              }
+            }
+          }
         }
       }
     }
