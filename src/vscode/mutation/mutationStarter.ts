@@ -2,7 +2,10 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { infectionContainer } from '../../testo/infection/container';
-import { startMutationRun } from '../../testo/infection/launch';
+import { startMutationRun, type MutationLaunchSpec } from '../../testo/infection/launch';
+import type { Mutant, MutationRun } from '../../testo/infection/model';
+import { processOfMutationDir } from '../../testo/infection/rerun';
+import { rerunMutants, type MutantRerun } from '../../testo/infection/rerunLaunch';
 import { containerRefusal, manifestRefusal } from '../../testo/infection/mutationProfile';
 import { LiveMutationRuns, mutationStart } from '../../testo/infection/mutationStart';
 import { readInfectionSettings } from '../../testo/infection/settings';
@@ -38,7 +41,7 @@ export class MutationStarter {
   async start(runFolder: string, afterProfileRun: boolean, given?: ProfileValues): Promise<string | undefined> {
     const read = readManifestFile(recordOf(runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
-    const values = given ?? recordedProfile(manifest?.profileName, this.namedProfiles())?.settings;
+    const values = given ?? this.recordedValues(manifest);
     const refusal = afterProfileRun || manifest === undefined ? undefined : manifestRefusal(manifest);
     if (refusal !== undefined) {
       void vscode.window.showErrorMessage(refusal);
@@ -65,6 +68,44 @@ export class MutationStarter {
     return undefined;
   }
 
+  /** «Rerun Mutation Testing» (criterion 19): a new mutation run of process [index] of [runFolder] with the settings of now. */
+  async restart(runFolder: string, index: number): Promise<void> {
+    const read = readManifestFile(recordOf(runFolder));
+    const manifest = read.kind === 'manifest' ? read.manifest : undefined;
+    const reserved = this.live.reserve(runFolder, index);
+    try {
+      await this.startProcess(runFolder, manifest, index, false, this.recordedValues(manifest), !reserved);
+    } finally {
+      if (reserved) {
+        this.live.unreserve(runFolder, index);
+      }
+    }
+  }
+
+  /** Reruns [targets] of the kept mutation run in [dir] whose live model is [run] (criterion 18); undefined after a notice. */
+  async rerun(dir: string, run: MutationRun, targets: readonly Mutant[], onChange: () => void): Promise<StartedRerun | undefined> {
+    const at = processOfMutationDir(dir);
+    const info = this.archive.load(dir)?.info;
+    if (at === undefined || info === undefined) {
+      return undefined;
+    }
+    const read = readManifestFile(recordOf(at.runFolder));
+    const manifest = read.kind === 'manifest' ? read.manifest : undefined;
+    const ready = await this.prepare(at.runFolder, manifest, at.processIndex, false, this.recordedValues(manifest), false);
+    if (ready === undefined) {
+      return undefined;
+    }
+    return {
+      rerun: rerunMutants({ ...ready.launch, runFolder: at.runFolder, dir, run, info, targets, onChange }),
+      title: info.title,
+      ...(info.unconfirmedReason === undefined ? {} : { lingering: info.unconfirmedReason }),
+    };
+  }
+
+  private recordedValues(manifest: RunManifest | undefined): ProfileValues | undefined {
+    return recordedProfile(manifest?.profileName, this.namedProfiles())?.settings;
+  }
+
   private async startProcess(
     runFolder: string,
     manifest: RunManifest | undefined,
@@ -73,6 +114,28 @@ export class MutationStarter {
     values: ProfileValues | undefined,
     busy: boolean,
   ): Promise<void> {
+    const ready = await this.prepare(runFolder, manifest, index, afterProfileRun, values, busy);
+    if (ready === undefined) {
+      return;
+    }
+    const launch = startMutationRun({ ...ready.launch, runFolder, processIndex: index, title: ready.manifest.label });
+    if (launch.kind === 'refused') {
+      void vscode.window.showErrorMessage(launch.message);
+      return;
+    }
+    this.live.add(runFolder, index, launch, launch.finished);
+    void this.commands.follow(launch, ready.manifest.label, ready.toHost);
+  }
+
+  /** What Infection needs to run for process [index] of [runFolder]; undefined after telling the user why it does not. */
+  private async prepare(
+    runFolder: string,
+    manifest: RunManifest | undefined,
+    index: number,
+    afterProfileRun: boolean,
+    values: ProfileValues | undefined,
+    busy: boolean,
+  ): Promise<PreparedProcess | undefined> {
     const folder = vscode.workspace.workspaceFolders?.find((each) => each.name === manifest?.processes?.[index]?.folder);
     const settings = folder === undefined ? undefined : readSettings(folder.uri, values);
     const paths = folder === undefined || settings === undefined ? undefined : runPathsOf(folder, settings);
@@ -87,25 +150,25 @@ export class MutationStarter {
     });
     switch (decision.kind) {
       case 'silent':
-        return;
+        return undefined;
       case 'showLive': {
         const live = this.live.get(runFolder, index);
         if (live !== undefined) {
           await this.commands.showFollowed(live.dir);
         }
-        return;
+        return undefined;
       }
       case 'notice':
         void (decision.severity === 'error' ? vscode.window.showErrorMessage(decision.text) : vscode.window.showInformationMessage(decision.text));
-        return;
+        return undefined;
     }
     if (folder === undefined || settings === undefined || manifest === undefined) {
-      return;
+      return undefined;
     }
     const refusal = containerRefusal(manifest.processes?.[index], settings.commandPrefix);
     if (refusal !== undefined) {
       void vscode.window.showErrorMessage(refusal);
-      return;
+      return undefined;
     }
     const prefix = settings.commandPrefix;
     const container = infectionContainer({
@@ -120,26 +183,35 @@ export class MutationStarter {
       variables: settings.env,
     });
     const setting = settingReader(folder.uri, values);
-    const launch = startMutationRun({
-      archive: this.archive,
-      runFolder,
-      processIndex: index,
-      title: manifest.label,
-      reports: decision.reports,
-      command: (args, startedAt) => container.command(args, startedAt),
-      cwd: decision.cwd,
-      ...(prefix.length > 0 || Object.keys(settings.env).length === 0 ? {} : { environment: baseEnvironment(process.env, settings.env, WINDOWS_HOST) }),
-      settings: readInfectionSettings((key) => setting(`infection.${key}`)),
-      toInterpreter: (hostPath) => container.toInterpreter(hostPath),
+    return {
+      manifest,
       toHost: (interpreterPath) => container.toHost(interpreterPath),
-      ...(container.staging === undefined ? {} : { staging: container.staging }),
-      ...(container.stop === undefined ? {} : { stop: container.stop }),
-    });
-    if (launch.kind === 'refused') {
-      void vscode.window.showErrorMessage(launch.message);
-      return;
-    }
-    this.live.add(runFolder, index, launch, launch.finished);
-    void this.commands.follow(launch, manifest.label, (interpreterPath) => container.toHost(interpreterPath));
+      launch: {
+        archive: this.archive,
+        reports: decision.reports,
+        command: (args, startedAt) => container.command(args, startedAt),
+        cwd: decision.cwd,
+        ...(prefix.length > 0 || Object.keys(settings.env).length === 0 ? {} : { environment: baseEnvironment(process.env, settings.env, WINDOWS_HOST) }),
+        settings: readInfectionSettings((key) => setting(`infection.${key}`)),
+        toInterpreter: (hostPath) => container.toInterpreter(hostPath),
+        toHost: (interpreterPath) => container.toHost(interpreterPath),
+        ...(container.staging === undefined ? {} : { staging: container.staging }),
+        ...(container.stop === undefined ? {} : { stop: container.stop }),
+      },
+    };
   }
+}
+
+/** A process ready for Infection: what a mutation run and a rerun of it share. */
+interface PreparedProcess {
+  readonly manifest: RunManifest;
+  readonly toHost: (interpreterPath: string) => string | undefined;
+  readonly launch: Omit<MutationLaunchSpec, 'runFolder' | 'processIndex' | 'title'>;
+}
+
+/** A rerun [MutationStarter.rerun] started, with its run's title and why an earlier Infection process may still run. */
+export interface StartedRerun {
+  readonly rerun: MutantRerun;
+  readonly title: string;
+  readonly lingering?: string;
 }

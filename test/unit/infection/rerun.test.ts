@@ -1,6 +1,9 @@
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { MutatedFile, Mutant } from '../../../src/testo/infection/model';
-import { rerunNotice, rerunUnits, sourceOf, type RerunUnit } from '../../../src/testo/infection/rerun';
+import { mutantsUnder, processOfMutationDir, rerunNotice, rerunUnits, sourceOf, type RerunUnit } from '../../../src/testo/infection/rerun';
+
+type Row = { readonly kind: 'file'; readonly file: MutatedFile } | { readonly kind: 'mutant'; readonly mutant: Mutant };
 
 function file(nodeId: string, filePath: string): MutatedFile {
   return { nodeId, name: filePath.split('/').pop() ?? filePath, path: filePath, mutants: [] };
@@ -78,5 +81,27 @@ describe('rerunNotice (S9 criterion 18; B:193-195, B:184, B:302; KI:TestoMutatio
         'Rerunning mutants failed: Infection exited with code 1 before mutating anything. They keep their earlier statuses.\n' +
         'An earlier Infection process of this run may still be running (taskkill timed out): check the processes in that interpreter.',
     });
+  });
+});
+
+describe('processOfMutationDir (S9 criteria 18, 19)', () => {
+  it('finds the Testo run folder and process of <run>/p<N>/infection/<ms>', () => {
+    expect(processOfMutationDir(path.join('/runs', 'r1', 'p2', 'infection', '1700'))).toEqual({ runFolder: path.join('/runs', 'r1'), processIndex: 2 });
+  });
+
+  it('takes no other folder', () => {
+    expect(processOfMutationDir(path.join('/runs', 'r1', 'p2', 'other', '1700'))).toBeUndefined();
+    expect(processOfMutationDir(path.join('/runs', 'r1', 'px', 'infection', '1700'))).toBeUndefined();
+  });
+});
+
+describe('mutantsUnder (S9 criterion 18)', () => {
+  const one = file('g1', '/app/src/G.php');
+  const [m1, m2] = [mutant(one, 'm1'), mutant(one, 'm2')];
+  const fileRow: Row = { kind: 'file', file: one };
+  const children = (row: Row): Row[] => (row.kind === 'file' ? row.file.mutants.map((each) => ({ kind: 'mutant', mutant: each })) : []);
+
+  it('takes the mutants of the chosen rows and of the rows under them, each once, in order', () => {
+    expect(mutantsUnder([{ kind: 'mutant', mutant: m2 }, fileRow], children)).toEqual([m2, m1]);
   });
 });

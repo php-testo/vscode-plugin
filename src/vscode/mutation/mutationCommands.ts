@@ -37,6 +37,9 @@ export class MutationCommands {
   /** Hears that a followed mutation run ended, its report written or not. */
   runEnded: (() => void) | undefined;
 
+  /** Stops the rerun of the kept run in [dir] (criterion 18). */
+  stopRerun: (dir: string) => unknown = () => undefined;
+
   /** Opens the run configuration form at [target]; [fallback] gives criterion 11's folder (spec S11, criterion 23). */
   openOptions: ((target: FormTarget) => void) | undefined;
   optionsFallback: () => string = () => '';
@@ -60,7 +63,7 @@ export class MutationCommands {
       vscode.commands.registerCommand('testo.openMutationReport', (row?: ListedRun) => this.openReport(this.testoRunIdOf(row))),
       command('testo.mutations.pin', () => { view.setPinned(true); }),
       command('testo.mutations.unpin', () => { view.setPinned(false); }),
-      command('testo.mutations.stop', () => view.shown?.stop?.()),
+      command('testo.mutations.stop', () => { const shown = view.shown; return shown?.stop?.() ?? (shown === undefined ? undefined : this.stopRerun(shown.dir)); }),
       command('testo.mutations.showDiff', (row) => { const each = mutant(row); return each === undefined ? undefined : view.showDiff(each); }),
       command('testo.mutations.showOutput', (row) => view.showOutput(mutant(row))),
       command('testo.mutations.options', () => { this.openOptions?.(this.optionsTarget()); }),
