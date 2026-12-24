@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.4 |
-| Date | 2026-12-23 |
+| Version | 0.5 (#510: criterion 19 names the menu of a report the run did not write) |
+| Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#494, note rev 13); v0.4 adds the notification the lead asked for in that note |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#494, note rev 13); v0.4 adds the notification the lead asked for in that note; v0.5 approved by the lead, under the person's delegation, 2026-12-24 (#510, note rev 5) |
 | Item | #494 (parent #490); map `docs/feature-map.md` rows H1–H4, slice S5, §1.6, §1.7 |
 
 Prefixes:
@@ -31,6 +31,8 @@ Every run writes Testo's HTML and JUnit reports, and the user opens the HTML rep
 **In scope:** the `--log-html` and `--log-junit` arguments for every profile; the run folders, shared with S6, and their pruning; a version gate for `--log-html`; reading `testoReport`; the output line, the command «Testo: Open Report», the report tab, the browser; auto-open; a notification after a run; the report button in the panel's summary row (S4).
 
 **Out of scope:** coverage reports (S6); the run archive (S7); path mappings for containers (S10); the mutation report (S9); auto-open choices per report name, as IDEA keys them (`K:tests/console/TestoReportAutoOpen.kt:17`): one setting covers every HTML report; buttons for JUnit reports (IDEA has none either, `K:tests/console/TestoReportStore.kt:22,30-32`).
+
+**Differs from IDEA on purpose:** once a run has ended without writing a report, that report's «Open in VS Code» and «Open in Browser» are disabled (criterion 19); IDEA keeps them enabled, so a click arms a run that is over (`K:tests/console/TestoReportAction.kt:548-568`, no `update`).
 
 ## Assumptions
 
@@ -80,7 +82,7 @@ Report settings are read from the process's workspace folder.
 16. While the run is in progress, a button shall be green with «The report will open when the run finishes — click to cancel» when it is armed, or when `autoOpen` is not `never` and not muted; else grey with «Waiting for the test run to finish» (`B:52-53`).
 17. When the run ends, a button shall turn blue with «Open the report» if its report is written, else stay grey with «Testo announced this report but did not write it in this run» (`B:50-51`).
 18. When the user clicks a blue button, the extension shall open the report the way `testo.reports.openIn` names; a grey button during the run, it shall arm it that way; a green button, it shall disarm it and mute auto-open for this run.
-19. When the user opens a button's menu, the panel shall offer «Open in VS Code» and «Open in Browser», which open a written report or else arm that way, and, only once the report is written, VS Code's own «Reveal in File Explorer» command (its label per platform) and «Copy Path».
+19. When the user opens a button's menu, the panel shall offer «Open in VS Code» and «Open in Browser», which open a written report, or arm that way while the run is in progress, and are shown disabled once the run has ended without writing the report (unlike IDEA, see Scope); and, only once the report is written, VS Code's own «Reveal in File Explorer» command (its label per platform) and «Copy Path».
 
 ### Settings and notification
 
@@ -128,7 +130,7 @@ Decided by the lead under the person's delegation on 2026-12-23 (#494, note rev 
 | Q4 | Unit (`test/unit/installedVersion.test.ts`): `vendor/bin/testo` finds `vendor/composer/installed.json`; a `dev-` version; no file. |
 | 10, 11, 20 | Unit (`test/unit/reports.test.ts`): the tab HTML (CSP, `<base>`, the added script), the tab key across two runs, settings with invalid values. |
 | 10–13 | Stand check in S5.1 on `V:test/fixtures/workspace`, with the flag's single file and with a bare `--log-html` (directory layout, Testo 0.10.45+): in the tab the report's tabs, links, filters and theme switch work, also after switching to another tab and back; the next run's report loads into the same tab; «Open in Browser» opens the system browser; a deleted report shows the error. |
-| 15–19 | Unit on the panel model: one button per path, label numbering, the state after each click and at the end of the run; webview snapshot tests (as in S4) of grey, blue and green buttons and the menu with and without a written report. |
+| 15–19 | Unit on the panel model: one button per path, label numbering, the state after each click and at the end of the run; webview snapshot tests (as in S4) of grey, blue and green buttons and the menu with a written report, during the run before one is written (open entries enabled, a click arms), and after a run that did not write it (open entries disabled, no Reveal or Copy Path). |
 
 ## Task slices (build order)
 
