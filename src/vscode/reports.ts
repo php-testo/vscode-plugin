@@ -19,8 +19,9 @@ import {
   type ReportMenuAction,
   type ReportSettings,
 } from '../testo/reports';
-import { historyKeep } from '../testo/runArchive';
-import { RunFolders, type RunFolder, type RunStart, type WrittenReport } from '../testo/runFolders';
+import { historyKeep } from '../testo/retention';
+import { RunFolders, type RunFolder, type RunStart } from '../testo/runFolders';
+import type { WrittenReport } from '../testo/runManifest';
 import type { RunEvent } from '../testo/runReader';
 import { RunRecording, type RunSummary } from '../testo/runRecording';
 

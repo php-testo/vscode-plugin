@@ -4,16 +4,6 @@ import { copyReports } from './reportCopies';
 import { runsToDelete, type ArchivedRun } from './retention';
 import { endedManifest, readManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
 
-/** A report a run wrote, as `run.json` keeps it: [folder] is the workspace folder of the process that wrote it. */
-export interface WrittenReport {
-  readonly format: string;
-  readonly path: string;
-  readonly name: string;
-  readonly folder: string;
-  /** Where the run folder keeps a copy of a report written outside it, relative to the run folder (S7 criterion 5). */
-  readonly copy?: string;
-}
-
 /** What a run's `run.json` says when it starts, besides what [RunFolders] adds (S7 criterion 2). */
 export type RunStart = Omit<RunManifest, 'format' | 'retention' | 'startedAt' | keyof RunEnding>;
 

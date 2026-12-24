@@ -5,7 +5,7 @@ import { errorLine } from './discovery/discoveryLog';
 import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
-import type { WrittenReport } from './testo/runFolders';
+import type { WrittenReport } from './testo/runManifest';
 import { registerCoverageProfile } from './vscode/coverage';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';

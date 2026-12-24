@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import type { ProcessLaunch, RunObserver } from '../vscode/runObserver';
+import type { ProcessLaunch, RunObserver } from './runObserver';
 import { normalizePath, testId, type TestLocation } from './locationHint';
 
 /** One line of a run's `output.log`: an event of the run, [t] milliseconds after its start, [p] its process (S7 criterion 1). */
@@ -164,9 +164,4 @@ const MAX_TESTS_LINES = 50_000;
 export function testsFileText(keys: readonly string[]): string | undefined {
   const distinct = [...new Set(keys)].slice(0, MAX_TESTS_LINES);
   return distinct.length === 0 ? undefined : `${distinct.join('\n')}\n`;
-}
-
-/** The runs `testo.history.keep` keeps besides locked ones: [raw] when it is a whole number from 1, else 10 (criterion 27). */
-export function historyKeep(raw: unknown): number {
-  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? raw : 10;
 }

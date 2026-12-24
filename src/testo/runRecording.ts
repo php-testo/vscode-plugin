@@ -1,7 +1,7 @@
 import { closeSync, openSync, writeFileSync, writeSync } from 'node:fs';
 import * as path from 'node:path';
 import { RunModel } from '../panel/model/runModel';
-import type { ProcessLaunch, RunObserver } from '../vscode/runObserver';
+import type { ProcessLaunch, RunObserver } from './runObserver';
 import { RunRecorder, testsFileText } from './runArchive';
 import type { ManifestProcess, RunEnding } from './runManifest';
 

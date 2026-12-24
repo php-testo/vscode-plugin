@@ -1,4 +1,4 @@
-import type { RunObserver } from '../vscode/runObserver';
+import type { RunObserver } from '../testo/runObserver';
 import { DEFAULT_LOG_LEVEL, type LogLevel } from './model/logLevel';
 import { RunModel, type PanelState } from './model/runModel';
 import type { ReportButton } from '../testo/reportButton';

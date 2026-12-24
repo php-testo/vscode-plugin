@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
 import { DebugRunLock } from '../../src/testo/debugRun';
-import type { RunObserver } from '../../src/vscode/runObserver';
+import type { RunObserver } from '../../src/testo/runObserver';
 import { TestRunner } from '../../src/vscode/testRunner';
 
 /** What the extension reported on a run, by test item label. */

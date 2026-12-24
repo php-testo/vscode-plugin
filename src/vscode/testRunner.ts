@@ -23,7 +23,7 @@ import { CoverageJob, CoverageStore } from './coverage';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
 import { runProcess, stopInContainer, type ProcessSpec } from './testoProcess';
-import { fanOut, silentObserver, type RunObserver } from './runObserver';
+import { fanOut, silentObserver, type RunObserver } from '../testo/runObserver';
 import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
 import { readDebugPort, readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';

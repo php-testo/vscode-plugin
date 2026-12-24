@@ -1,7 +1,7 @@
 import { parseServiceMessage, type ServiceMessage } from '../../teamcity/serviceMessage';
 import type { ReportButton } from '../../testo/reportButton';
 import { NODE_MESSAGES } from '../../testo/runReader';
-import type { RunObserver } from '../../vscode/runObserver';
+import type { RunObserver } from '../../testo/runObserver';
 import { DiscardedOutput, OutputLog, type ChannelHints, type OutputChunk } from './outputLog';
 import { ROOT, RunTree, type PanelNode } from './runTree';
 import { TESTO_STATUSES, toStatus, type TestoStatus } from './status';
