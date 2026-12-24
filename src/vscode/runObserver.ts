@@ -25,6 +25,57 @@ export interface ProcessLaunch {
   readonly cwd: string;
 }
 
+/** One observer that gives each event to every one of [observers], in their order. */
+export function fanOut(...observers: readonly RunObserver[]): RunObserver {
+  const each = (call: (observer: RunObserver) => void): void => {
+    for (const observer of observers) {
+      call(observer);
+    }
+  };
+  return {
+    runStarted: (folders) => {
+      each((observer) => {
+        observer.runStarted(folders);
+      });
+    },
+    processStarted: (process, folder, launch) => {
+      each((observer) => {
+        observer.processStarted(process, folder, launch);
+      });
+    },
+    stdout: (process, line) => {
+      each((observer) => {
+        observer.stdout(process, line);
+      });
+    },
+    stderr: (process, line) => {
+      each((observer) => {
+        observer.stderr(process, line);
+      });
+    },
+    processFailed: (process, message) => {
+      each((observer) => {
+        observer.processFailed(process, message);
+      });
+    },
+    processExited: (process, code) => {
+      each((observer) => {
+        observer.processExited(process, code);
+      });
+    },
+    notice: (folder, text, isError) => {
+      each((observer) => {
+        observer.notice(folder, text, isError);
+      });
+    },
+    runEnded: (stopped) => {
+      each((observer) => {
+        observer.runEnded(stopped);
+      });
+    },
+  };
+}
+
 /** The observer of a runner that has none. */
 export const silentObserver: RunObserver = {
   runStarted: () => undefined,
