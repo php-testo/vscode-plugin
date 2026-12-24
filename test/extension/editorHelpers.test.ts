@@ -27,8 +27,8 @@ describe('Testo editor helpers (spec S8)', () => {
   });
 
   it('opens a file named testo as PHP and leaves testo.bat a batch file (criterion 1)', async () => {
-    assert.equal((await vscode.workspace.openTextDocument(fixture('testo'))).languageId, 'php');
-    assert.equal((await vscode.workspace.openTextDocument(fixture('testo.bat'))).languageId, 'bat');
+    assert.equal((await vscode.workspace.openTextDocument(fixture('scripts/testo'))).languageId, 'php');
+    assert.equal((await vscode.workspace.openTextDocument(fixture('scripts/testo.bat'))).languageId, 'bat');
   });
 
   describe('#[Group] diagnostics (criteria 10-13)', () => {

@@ -1,0 +1,2 @@
+Testo console script, opened as PHP without a shebang (spec S8, criterion 1).
+Not in the project root: testo/bridge-infection would run it there instead of vendor/bin/testo.
