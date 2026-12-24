@@ -68,6 +68,14 @@ describe('readPathMappings', () => {
     ]);
   });
 
+  it('spells a host above the workspace folder as the folder is spelt, on a Windows host', () => {
+    const read = readPathMappings([{ host: 'D:/Git', container: '/w' }, { host: 'D:/Other', container: '/o' }], 'd:\\git\\proj', true);
+    expect(read.mappings).toEqual([
+      { host: 'd:/git', container: '/w' },
+      { host: 'd:/Other', container: '/o' },
+    ]);
+  });
+
   it('keeps the host as written on a case-sensitive host', () => {
     expect(readPathMappings([{ host: '/Home/me/p', container: '/app' }], '/home/me/p', false).mappings).toEqual([
       { host: '/Home/me/p', container: '/app' },

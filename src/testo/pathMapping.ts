@@ -17,8 +17,8 @@ export interface PathMappingSettings {
 
 /**
  * Reads `testo.pathMappings`; a relative `host` is taken from [workspaceFolder] (criterion 1). On a case-insensitive
- * host a `host` under the workspace folder takes the folder's own spelling for that part, so mapped results match the
- * discovered items, whose ids compare with case; the part below the folder stays as written.
+ * host a `host` under or above the workspace folder takes the folder's own spelling for the part they share, so mapped
+ * results match the discovered items, whose ids compare with case; the part below the folder stays as written.
  */
 export function readPathMappings(value: unknown, workspaceFolder: string, caseInsensitiveHost = false): PathMappingSettings {
   if (!Array.isArray(value)) {
@@ -53,9 +53,18 @@ function entryProblem(entry: unknown): string | undefined {
   return container.trim().startsWith('/') ? undefined : 'its container does not start with /';
 }
 
-/** [host] with the part that is [root] spelt as [root] is, when it lies under [root] without regard to case. */
+/**
+ * [host] with the part it shares with [root] spelt as [root] is, when one lies under the other without regard to case:
+ * a host under the folder keeps the rest as written, a host above it takes the folder's spelling whole.
+ */
 function spelledAs(root: string, host: string, ignoreCase: boolean): string {
-  return ignoreCase && restUnder(host, root, true) !== undefined ? root + host.slice(root.length) : host;
+  if (!ignoreCase) {
+    return host;
+  }
+  if (restUnder(host, root, true) !== undefined) {
+    return root + host.slice(root.length);
+  }
+  return restUnder(root, host, true) !== undefined ? root.slice(0, host.length) : host;
 }
 
 function trimSlash(value: string): string {
