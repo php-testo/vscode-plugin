@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyKeep, locationKey, readEventLog, RunRecorder, runLabel, testsFileText } from '../../src/testo/runArchive';
+import { locationKey, readEventLog, RunRecorder, runLabel, testsFileText } from '../../src/testo/runArchive';
 
 const START = 1_700_000_000_000;
 
@@ -142,18 +142,5 @@ describe('testsFileText (S7 criterion 4)', () => {
     const keys = Array.from({ length: 50_001 }, (_, index) => `w/t.php::\\T::m${String(index)}`);
 
     expect(testsFileText(keys)?.split('\n').filter((line) => line !== '')).toHaveLength(50_000);
-  });
-});
-
-describe('historyKeep (S7 criterion 27)', () => {
-  it('takes a whole number from 1 up', () => {
-    expect(historyKeep(1)).toBe(1);
-    expect(historyKeep(50)).toBe(50);
-  });
-
-  it('uses 10 for anything else', () => {
-    for (const value of [0, -3, 2.5, '5', null, undefined, Number.NaN]) {
-      expect(historyKeep(value)).toBe(10);
-    }
   });
 });

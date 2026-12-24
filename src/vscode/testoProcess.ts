@@ -6,7 +6,7 @@ import { CANCEL_TIMEOUT_MS, closeOrTimeout, killCommand, stillRunningMessage, wa
 import type { StopToken } from '../testo/debugRun';
 import type { PathMapper } from '../testo/pathMapping';
 import type { RunStaging } from '../testo/staging';
-import type { RunObserver } from './runObserver';
+import type { RunObserver } from '../testo/runObserver';
 import type { RunSession } from './runSession';
 
 /** One Testo process to start: what it runs, where, and who hears about it. */

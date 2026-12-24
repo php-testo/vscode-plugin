@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runsToDelete, type ArchivedRun } from '../../src/testo/retention';
+import { historyKeep, runsToDelete, type ArchivedRun } from '../../src/testo/retention';
 
 const HOUR = 3_600_000;
 const NOW = 1_700_000_000_000;
@@ -56,5 +56,18 @@ describe('runsToDelete (S7 criteria 7, 10)', () => {
 
   it('treats a mutation run like a coverage run', () => {
     expect(deleted([run(1), run(2, { profile: 'mutation', reportFolders: ['/w'] })], 1)).toEqual([]);
+  });
+});
+
+describe('historyKeep (S7 criterion 27)', () => {
+  it('takes a whole number from 1 up', () => {
+    expect(historyKeep(1)).toBe(1);
+    expect(historyKeep(50)).toBe(50);
+  });
+
+  it('uses 10 for anything else', () => {
+    for (const value of [0, -3, 2.5, '5', null, undefined, Number.NaN]) {
+      expect(historyKeep(value)).toBe(10);
+    }
   });
 });

@@ -14,7 +14,7 @@ import {
   RunReports,
   type ReportSettings,
 } from '../../src/testo/reports';
-import type { WrittenReport } from '../../src/testo/runFolders';
+import type { WrittenReport } from '../../src/testo/runManifest';
 
 const SETTINGS: ReportSettings = { html: true, junit: true, openIn: 'tab', autoOpen: 'never', notify: true };
 const HTML_W: WrittenReport = { format: 'html', path: '/s/runs/r/p0/report.html', name: 'HTML report', folder: '/w' };

@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import * as path from 'node:path';
-import type { WrittenReport } from './runFolders';
+import type { WrittenReport } from './runManifest';
 
 /** The reports of a run, each copied report with its `copy`; [failure] is why the first that could not be copied was not. */
 export interface CopiedReports {

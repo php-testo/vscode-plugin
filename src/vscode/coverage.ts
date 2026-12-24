@@ -10,7 +10,7 @@ import { CoverageByRun } from '../coverage/store';
 import type { StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import type { ReportedTests } from './coveringTestsLens';
-import type { RunObserver } from './runObserver';
+import type { RunObserver } from '../testo/runObserver';
 import type { TestRunner } from './testRunner';
 import type { TestTree } from './testTree';
 

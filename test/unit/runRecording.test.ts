@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEventLog } from '../../src/testo/runArchive';
 import { RunRecording, type LogFile } from '../../src/testo/runRecording';
-import { fanOut, silentObserver, type RunObserver } from '../../src/vscode/runObserver';
+import { fanOut, silentObserver, type RunObserver } from '../../src/testo/runObserver';
 
 const START = 1_700_000_000_000;
 /** Real Testo 0.10.63 output: one passed, one failed, one skipped test, a passed function and two passed data sets. */

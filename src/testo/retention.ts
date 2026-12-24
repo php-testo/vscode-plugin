@@ -61,3 +61,8 @@ function keptReportRuns(newestFirst: readonly ArchivedRun[]): string[] {
   }
   return [...kept.values()];
 }
+
+/** The runs `testo.history.keep` keeps besides locked ones: [raw] when it is a whole number from 1, else 10 (criterion 27). */
+export function historyKeep(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? raw : 10;
+}

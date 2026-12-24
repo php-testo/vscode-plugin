@@ -1,6 +1,15 @@
 import type { Verdict } from '../panel/model/runModel';
 import type { HistoryProfile, Retention } from './retention';
-import type { WrittenReport } from './runFolders';
+
+/** A report a run wrote, as `run.json` keeps it: [folder] is the workspace folder of the process that wrote it. */
+export interface WrittenReport {
+  readonly format: string;
+  readonly path: string;
+  readonly name: string;
+  readonly folder: string;
+  /** Where the run folder keeps a copy of a report written outside it, relative to the run folder (S7 criterion 5). */
+  readonly copy?: string;
+}
 
 /** The `run.json` format this extension writes and reads (criteria 2, 16). */
 export const MANIFEST_FORMAT = 1;

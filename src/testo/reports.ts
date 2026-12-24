@@ -1,5 +1,6 @@
 import { HTML_REPORT_TESTO } from './commandLine';
-import { writtenReportPath, type WrittenReport } from './runFolders';
+import { writtenReportPath } from './runFolders';
+import type { WrittenReport } from './runManifest';
 import type { OpenIn, ReportButton, ReportLook, ReportMenuAction, ReportMenuItem } from './reportButton';
 import type { RunEvent } from './runReader';
 
