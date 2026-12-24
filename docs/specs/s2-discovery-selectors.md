@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.2 |
-| Date | 2026-12-23 |
+| Version | 0.3 (#510: criterion 20 and the lifecycle preamble follow PHP's getPrototype(), as Testo does) |
+| Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead `vscode-plugin-lid`, under the person's delegation in #483, on 2026-12-23: «S2 v0.2 … approved as written» (#487) |
+| Approved by | the lead `vscode-plugin-lid`, under the person's delegation in #483, on 2026-12-23: «S2 v0.2 … approved as written» (#487); v0.3 approved by the lead `vscode-plugin-lid-2`, under the person's delegation, 2026-12-24 (#510, note rev 5) |
 | Item | #487 (parent #483); map `docs/feature-map.md` rows F1–F3, E4, slice S2 |
 
 Prefixes:
@@ -53,7 +53,7 @@ Every test that Testo runs appears in the Test Explorer before the first run, at
 
 ### Discovery, one file (Q1 answered «Testo's rules»)
 
-Criteria 1–12 and 19–21 apply only to files under a suite location (assumption 6), and never list a method that carries, directly or through the method it overrides, an attribute extending `LifecycleAttribute` (`#[BeforeTest]`, `#[AfterClass]` …): Testo's default lifecycle plugin removes those from the tests (`T:plugin/lifecycle/src/Internal/LifecycleInterceptor.php:58-77`). A child made from an attribute carries its kind in its id (`…::m:p:d@test`, `…::m:i:0@inline`, `…::m:i:0@bench`), because Testo sends the same tail for all three and tells them apart only by `testType` (`T:core/Output/Teamcity/Teamcity/Formatter.php:524-535`).
+Criteria 1–12 and 19–21 apply only to files under a suite location (assumption 6), and never list a method that carries, directly or through its prototype (criterion 20), an attribute extending `LifecycleAttribute` (`#[BeforeTest]`, `#[AfterClass]` …): Testo's default lifecycle plugin removes those from the tests (`T:plugin/lifecycle/src/Internal/LifecycleInterceptor.php:58-77`). A child made from an attribute carries its kind in its id (`…::m:p:d@test`, `…::m:i:0@inline`, `…::m:i:0@bench`), because Testo sends the same tail for all three and tells them apart only by `testType` (`T:core/Output/Teamcity/Teamcity/Formatter.php:524-535`).
 
 1. When a non-abstract class carries `#[\Testo\Test]`, the extension shall list as tests its public methods, its parents' and its traits' included, that declare a `void` or `never` return type (`T:plugin/test/src/Internal/TestoAttributesLocatorInterceptor.php:38-61`).
 2. When a method of a non-abstract class or a free function carries `#[\Testo\Test]`, the extension shall list it as a test (`T:plugin/test/src/Internal/TestoAttributesLocatorInterceptor.php:63-65,73-83`).
@@ -91,7 +91,7 @@ Criteria 1–12 and 19–21 apply only to files under a suite location (assumpti
 ### Workspace index
 
 19. When a class's ancestor in the workspace, at any depth, or a trait it uses carries class-level `#[Test]`, the extension shall apply criterion 1 to the class (`T:core/Common/Reflection.php:98-122`; `K:mixin.kt:53,70-74`).
-20. When a method overrides a parent method, or implements an interface method, that carries `#[Test]`, the extension shall list it as a test without its own attribute (`T:core/Common/Reflection.php:64-66`, called from `T:plugin/test/src/Internal/TestoAttributesLocatorInterceptor.php:63`).
+20. When a method's prototype carries `#[Test]`, the extension shall list the method as a test without its own attribute. The prototype is what PHP's `ReflectionMethod::getPrototype()` returns, which Testo follows (`T:core/Common/Reflection.php:64-66`, called from `T:plugin/test/src/Internal/TestoAttributesLocatorInterceptor.php:63`; the lifecycle check does the same, `T:plugin/lifecycle/src/Internal/LifecycleInterceptor.php:67-71`): the interface method the method implements, directly or through an ancestor, else the topmost declaration of that name among its non-private ancestors; the overrides in between are skipped, and a method whose parent's declaration is private has none. Example, checked on PHP 8.4.23: with `A::t()`, `B extends A` declaring `#[Test] t()` and `C extends B` declaring `t()`, `B::t` is a test and `C::t` is not (its prototype is `A::t`); a `K::i()` whose abstract parent implements `I` with `#[Test] i()` is a test, and so is `t` in a `D extends A implements I` that only inherits `A::t()` when `I` has `#[Test] t()` (criterion 21 lists it under `D`).
 21. When a concrete Testo class extends a workspace class or uses a trait whose methods are tests in that concrete class under criteria 1–5, the extension shall list each such test under the concrete class with the id `<concrete file>::<Concrete>::<method>` and the uri and range of the declaring file (assumption 2).
 22. When the user runs an inherited item, the extension shall take `--path` from its id, not from its uri.
 23. When an abstract class has concrete Testo subclasses in the workspace, the extension shall list it with the methods that are tests in at least one of them; when the user runs it or one of those tests, the extension shall run each test only in the subclasses where it is a test, one `--filter \Sub::method` and one `--path <subclass file>` each, never the abstract file's path, since Testo scans only the `--path` files (`T:plugin/filter/src/Internal/SuiteFilterInterceptor.php:48-55`; Q3; `K:launch/TestoRunContexts.kt:374-384`).
@@ -145,7 +145,7 @@ All five were decided as recommended by the lead on 2026-12-23 (#487); the crite
 | 1–12 | extend `test/unit/discovery.test.ts`: the item tree (ids, ranges, tags) of each fixture file against a checked-in expected tree; where Q1 changes an IDEA result, a comment names the rule. |
 | 13–16 | `test/unit/runReader.test.ts` and a tree test: the 5 cases of `BL:tree-nodes.txt`, a Rector fixture node, a suite parent, a single-inline method result on the method item, `m:0:0` results of type `test`, `inline` and `bench` on three different items, a re-read keeping created items. |
 | 17, 18, 22, 23 | `test/unit/commandLine.test.ts`: the extension's own expected argv per item, checked in; the method, class, file, directory and `<no run>` contexts of `BL:run-contexts.txt` that have a matching item are mapped and must agree on path, groups and config (IDEA's class context has no filter and its method filter is the bare name, `BL:run-contexts.txt:27-61`; the extension's filters are its own expected values); two data sets of one method (two processes); a method with one of its data sets (one filter); a file item with a filtered item (two processes); a class with a `#[Bench]` method (no `--type`) and its `@bench` child (`--type bench`); an inherited item; an abstract item (one `--path` and `--filter` per subclass where it is a test). |
-| 19–21, 24–28 | `test/unit/workspaceIndex.test.ts`: ancestors, traits, an interface prototype, abstract outcomes, inherited groups, a duplicate class, an edit, a file delete, a directory rename in VS Code, a directory deleted on disk (the `**/*` watcher event), a new directory. |
+| 19–21, 24–28 | `test/unit/workspaceIndex.test.ts`: ancestors, traits, an interface prototype, the prototype cases of criterion 20 (`C::t` not a test, a private parent method, `D extends A implements I`), a lifecycle attribute on a prototype, abstract outcomes, inherited groups, a duplicate class, an edit, a file delete, a directory rename in VS Code, a directory deleted on disk (the `**/*` watcher event), a new directory. |
 | 29–31 | `test/unit/codeLens.test.ts`: lens present and absent per case, a `SuiteConfig` in a required `suites.php` (lens with the main config's `--config`), a `SuiteConfig` in a file the config does not reach (no lens), its argv. |
 
 **Exit checks** in the Extension Development Host with a real `vendor/bin/testo` and a loadable `testo.php` variant (each suite with a `location`; a Rector suite with `RectorTestingPlugin`), each output recorded as a fixture: S2.1 a data-set item runs only its data set; S2.2 assumption 3 (an inline child, a Rector fixture); S2.3 assumption 2 (an inherited test); S2.4 a group lens.
