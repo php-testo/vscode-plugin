@@ -187,6 +187,16 @@ export function applyTextLog(run: MutationRun, entries: ReadonlyMap<string, Text
   }
 }
 
+/** The name of mutation run [title] in its notices and progress (`B:182`, `B:190`). */
+export function mutationTitle(title: string): string {
+  return `Mutation testing: ${title}`;
+}
+
+/** The finished mutants of all Infection announced, or of all seen when it announced fewer (`B:191`). */
+export function progressText(run: MutationRun): string {
+  return `${String(run.finishedCount())} of ${String(Math.max(run.expected, run.mutants.length))} mutants`;
+}
+
 /** The notification text of an ended mutation run (`B:183-184`); a dash stands for no score. */
 export function finishedText(run: MutationRun, stopped: boolean): string {
   if (stopped) {

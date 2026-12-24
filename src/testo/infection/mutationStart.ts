@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import type { RunManifest } from '../runManifest';
 import type { ProcessReports } from './coverageCopy';
+import { mutationTitle } from './model';
 import { findInfection, infectionCandidates, missingHint, notFoundMessage, readiness } from './readiness';
 
 /** A start of mutation testing on process [processIndex] of the Testo run in [runFolder]. */
@@ -37,7 +38,7 @@ export function mutationStart(request: StartRequest): StartDecision {
     if (request.afterProfileRun && manifest?.cancelled === true) {
       return { kind: 'silent' };
     }
-    return { kind: 'notice', severity: 'info', text: `Mutation testing: ${manifest?.label ?? ''}. ${missingHint(ready.missing)}.` };
+    return { kind: 'notice', severity: 'info', text: `${mutationTitle(manifest?.label ?? '')}. ${missingHint(ready.missing)}.` };
   }
   // readiness() is ready only for a process the manifest holds. An imported run may name any directory: Infection
   // starts only where Testo runs here.
@@ -45,7 +46,7 @@ export function mutationStart(request: StartRequest): StartDecision {
   const cwd = request.cwd;
   if (cwd === undefined || !sameDirectory(recorded, cwd)) {
     const here = cwd === undefined ? 'its workspace folder is not open' : `Testo runs in ${cwd} here`;
-    return { kind: 'notice', severity: 'error', text: `Mutation testing: ${manifest?.label ?? ''}. The run was made in ${recorded}, and ${here}. Run the tests here first.` };
+    return { kind: 'notice', severity: 'error', text: `${mutationTitle(manifest?.label ?? '')}. The run was made in ${recorded}, and ${here}. Run the tests here first.` };
   }
   const infection = findInfection(request.testoExecutable, cwd, request.isFile);
   if (infection === undefined) {

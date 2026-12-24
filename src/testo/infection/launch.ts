@@ -14,7 +14,7 @@ import { infectionArguments } from './arguments';
 import type { MutationStaging, StopMutationInContainer } from './container';
 import { assembleCoverage, coveredSourceFiles, type ProcessReports } from './coverageCopy';
 import { applyTextLog, endedBeforeFirstMutant, MutationRun } from './model';
-import { startInfection, type KillTree, type SpawnTool, type ToolOutcome } from './process';
+import { startInfection, unconfirmedText, type KillTree, type SpawnTool, type ToolOutcome } from './process';
 import type { InfectionSettings } from './settings';
 import { MutationStream } from './stream';
 import { parseTextLog } from './textLog';
@@ -93,6 +93,8 @@ export type MutationLaunch =
       readonly lingering?: string;
       readonly finished: Promise<MutationRunResult>;
       stop(): Promise<ToolOutcome>;
+      /** Whether a stop went unconfirmed and Infection has not closed since (criterion 9). */
+      readonly holdsProcess: boolean;
     }
   | { readonly kind: 'refused'; readonly message: string };
 
@@ -229,6 +231,9 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
   }
 
   const finished = infection.ended.then((outcome): MutationRunResult => {
+    if (outcome.kind === 'unconfirmed') {
+      run.appendLog(unconfirmedText(outcome.reason));
+    }
     recorder.close();
     try {
       applyTextLog(run, parseTextLog(readFileSync(path.join(dir, TEXT_LOG), 'utf8')));
@@ -266,6 +271,9 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     ...(lingering === undefined ? {} : { lingering }),
     finished,
     stop: () => infection.stop(),
+    get holdsProcess() {
+      return infection.holdsProcess;
+    },
   };
 }
 

@@ -274,6 +274,10 @@ describe('startMutationRun: an unconfirmed stop (spec S9, criterion 9)', () => {
     const result = await launch.finished;
 
     expect(result.outcome.kind).toBe('unconfirmed');
+    expect(launch.holdsProcess).toBe(true);
+    expect(result.run.log()).toContain(
+      'Could not confirm that Infection has stopped: Infection did not exit within 0.02 s after it was told to stop. Its temporary files are kept. Use Stop to try again.\n',
+    );
     expect(readSummary(launch.dir)?.unconfirmedReason).toBe('Infection did not exit within 0.02 s after it was told to stop');
     expect(existsSync(path.join(launch.dir, 'coverage'))).toBe(true);
     expect(archive.busy(test.runFolder)).toBe(true);
@@ -291,6 +295,7 @@ describe('startMutationRun: an unconfirmed stop (spec S9, criterion 9)', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(readSummary(launch.dir)?.unconfirmedReason).toBeUndefined();
     expect(existsSync(path.join(launch.dir, 'coverage'))).toBe(false);
+    expect(launch.holdsProcess).toBe(false);
   });
 
   it('refuses a start on a Testo run already deleted', () => {

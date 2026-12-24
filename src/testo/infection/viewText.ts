@@ -1,5 +1,5 @@
 import { formatElapsed } from '../../panel/model/timings';
-import type { Mutant, MutationRun } from './model';
+import { progressText, type Mutant, type MutationRun } from './model';
 import { STATUS_LABELS } from './view';
 
 const SEPARATOR = '  ·  ';
@@ -14,7 +14,7 @@ export function summaryText(run: MutationRun, elapsedMs: number | undefined): st
   const total = String(Math.max(run.expected, run.mutants.length));
   const elapsed = elapsedMs === undefined ? [] : [`${String(Math.floor(elapsedMs / 1000))}s`];
   if (score.msi === undefined) {
-    return [`${done} of ${total} mutants`, ...elapsed].join(SEPARATOR);
+    return [progressText(run), ...elapsed].join(SEPARATOR);
   }
   const covered = String(score.coveredMsi ?? 0);
   return [`MSI ${String(score.msi)}%`, `covered ${covered}%`, `${String(score.escaped)} escaped`, `${done} of ${total}`, ...elapsed].join(SEPARATOR);

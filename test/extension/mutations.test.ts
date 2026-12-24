@@ -126,7 +126,7 @@ describe('the Mutations view (S9.2)', () => {
     let stops = 0;
     let end: (result: MutationRunResult) => void = () => undefined;
     const finished = new Promise<MutationRunResult>((resolve) => { end = resolve; });
-    void api.mutations.follow({ kind: 'started', dir: path.join(os.tmpdir(), 'testo-live-run'), run, finished, stop: () => { stops++; return Promise.resolve({ kind: 'stopped', exitCode: null }); } }, 'All tests');
+    void api.mutations.follow({ kind: 'started', dir: path.join(os.tmpdir(), 'testo-live-run'), run, finished, stop: () => { stops++; return Promise.resolve({ kind: 'stopped', exitCode: null }); }, holdsProcess: false }, 'All tests');
 
     const file = api.mutations.rows()[0];
     assert.ok(file !== undefined);

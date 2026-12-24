@@ -6,6 +6,7 @@ import type { MutationArchive } from '../../testo/infection/archive';
 import { latestReport, mutationCatalog, runEntries } from '../../testo/infection/catalog';
 import { HTML_REPORT, type MutationLaunch } from '../../testo/infection/launch';
 import { mutationOptionsTarget } from '../../testo/infection/optionsTarget';
+import { mutationTitle, progressText } from '../../testo/infection/model';
 import { endNotice } from '../../testo/infection/runEnd';
 import { endedRun, hiddenMutators, mutatorsOf, shownFromArchive, type ShownMutationRun } from '../../testo/infection/shownRun';
 import type { MutationViewRow } from '../../testo/infection/view';
@@ -97,7 +98,23 @@ export class MutationCommands {
     };
     this.view.show(live);
     this.followed.set(launch.dir, live);
+    let reportProgress: (message: string) => void = () => undefined;
+    // «Mutation testing: <title>» with «<d> of <t> mutants» while Infection runs; cancelling it is Stop (criteria 9, 10).
+    void vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: mutationTitle(title), cancellable: true },
+      (progress, token) => {
+        reportProgress = (message) => {
+          progress.report({ message });
+        };
+        reportProgress(progressText(launch.run));
+        token.onCancellationRequested(() => {
+          void launch.stop();
+        });
+        return launch.finished.then(() => undefined, () => undefined);
+      },
+    );
     const timer = setInterval(() => {
+      reportProgress(progressText(launch.run));
       const known = localPaths.size;
       for (const file of launch.run.files) {
         const host = toHost(file.path);
