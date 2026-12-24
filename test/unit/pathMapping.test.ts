@@ -45,6 +45,35 @@ describe('readPathMappings', () => {
     ]);
   });
 
+  it('keeps the leading // of a UNC host', () => {
+    expect(readPathMappings([{ host: '.', container: '/app' }], '\\\\server\\share\\ws').mappings).toEqual([
+      { host: '//server/share/ws', container: '/app' },
+    ]);
+    expect(readPathMappings([{ host: '\\\\nas\\proj', container: '/app' }], 'd:/w').mappings).toEqual([{ host: '//nas/proj', container: '/app' }]);
+  });
+
+  it('spells a host under the workspace folder as the folder is spelt, on a Windows host', () => {
+    // Test ids compare with case: a mapped result must match the discovered items, which take the folder's spelling.
+    const read = readPathMappings(
+      [
+        { host: 'D:/Git/Proj', container: '/app' },
+        { host: 'D:\\GIT\\proj\\Api', container: '/api' },
+      ],
+      'd:\\git\\proj',
+      true,
+    );
+    expect(read.mappings).toEqual([
+      { host: 'd:/git/proj', container: '/app' },
+      { host: 'd:/git/proj/Api', container: '/api' },
+    ]);
+  });
+
+  it('keeps the host as written on a case-sensitive host', () => {
+    expect(readPathMappings([{ host: '/Home/me/p', container: '/app' }], '/home/me/p', false).mappings).toEqual([
+      { host: '/Home/me/p', container: '/app' },
+    ]);
+  });
+
   it('reads anything but an array as no mappings', () => {
     expect(readPathMappings(undefined, '/w')).toEqual({ mappings: [], problems: [] });
     expect(readPathMappings({ host: '.', container: '/app' }, '/w')).toEqual({ mappings: [], problems: [] });

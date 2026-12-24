@@ -1,4 +1,4 @@
-import * as path from 'node:path';
+import { resolvePath } from '../coverage/paths';
 import { normalizePath } from './locationHint';
 
 /** One entry of `testo.pathMappings`: a host folder and the folder the container sees it as. */
@@ -15,8 +15,12 @@ export interface PathMappingSettings {
   readonly problems: readonly string[];
 }
 
-/** Reads `testo.pathMappings`; a relative `host` is taken from [workspaceFolder] (criterion 1). */
-export function readPathMappings(value: unknown, workspaceFolder: string): PathMappingSettings {
+/**
+ * Reads `testo.pathMappings`; a relative `host` is taken from [workspaceFolder] (criterion 1). On a case-insensitive
+ * host a `host` under the workspace folder takes the folder's own spelling for that part, so mapped results match the
+ * discovered items, whose ids compare with case; the part below the folder stays as written.
+ */
+export function readPathMappings(value: unknown, workspaceFolder: string, caseInsensitiveHost = false): PathMappingSettings {
   if (!Array.isArray(value)) {
     return { mappings: [], problems: [] };
   }
@@ -30,7 +34,7 @@ export function readPathMappings(value: unknown, workspaceFolder: string): PathM
       return;
     }
     const { host, container } = entry as { host: string; container: string };
-    mappings.push({ host: absoluteHost(root, host.trim()), container: trimSlash(container.trim()) || '/' });
+    mappings.push({ host: spelledAs(root, trimSlash(resolvePath(root, host.trim())), caseInsensitiveHost), container: trimSlash(container.trim()) || '/' });
   });
   return { mappings, problems };
 }
@@ -49,10 +53,9 @@ function entryProblem(entry: unknown): string | undefined {
   return container.trim().startsWith('/') ? undefined : 'its container does not start with /';
 }
 
-function absoluteHost(root: string, host: string): string {
-  const normalized = normalizePath(host);
-  const absolute = normalized.startsWith('/') || /^[a-z]:\//.test(normalized) ? normalized : path.posix.join(root, normalized);
-  return trimSlash(path.posix.normalize(absolute));
+/** [host] with the part that is [root] spelt as [root] is, when it lies under [root] without regard to case. */
+function spelledAs(root: string, host: string, ignoreCase: boolean): string {
+  return ignoreCase && restUnder(host, root, true) !== undefined ? root + host.slice(root.length) : host;
 }
 
 function trimSlash(value: string): string {
