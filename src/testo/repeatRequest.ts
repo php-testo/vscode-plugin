@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import { normalizePath } from './locationHint';
 import type { HistoryProfile } from './retention';
 import type { RunRequest } from './runManifest';
+import type { RunScope } from './runScope';
 
 /** What Repeat Run shows when none of the recorded tests exists any more (S7 criterion 17). */
 export const NONE_LEFT = "None of this run's tests exist any more.";
@@ -19,6 +20,7 @@ export interface NamedFolder {
 export type RepeatRequest<T> =
   | { readonly kind: 'all'; readonly exclude: readonly T[]; readonly missing: readonly string[] }
   | { readonly kind: 'some'; readonly include: readonly T[]; readonly exclude: readonly T[]; readonly missing: readonly string[] }
+  | { readonly kind: 'scope'; readonly folder: NamedFolder; readonly scope: RunScope; readonly missing: readonly string[] }
   | { readonly kind: 'none'; readonly missing: readonly string[] };
 
 /**
@@ -44,6 +46,10 @@ export function repeatRequest<T>(request: RunRequest, folders: readonly NamedFol
   if (request === 'all') {
     return { kind: 'all', exclude: [], missing: [] };
   }
+  if ('scope' in request) {
+    const folder = folderNamed(request.folder, folders);
+    return folder === undefined ? { kind: 'none', missing: [request.folder] } : { kind: 'scope', folder, scope: mapConfig(request.scope, (config) => path.posix.join(normalizePath(folder.path), config)), missing: [] };
+  }
   const exclude = resolve(request.exclude).found;
   if (request.include.length === 0) {
     return { kind: 'all', exclude, missing: [] };
@@ -66,6 +72,32 @@ function testIdOf(key: string, folders: readonly NamedFolder[]): string | undefi
     return undefined;
   }
   const name = key.slice(0, slash);
-  const folder = folders.find((each) => each.name === name) ?? (folders.length === 1 ? folders[0] : undefined);
+  const folder = folderNamed(name, folders);
   return folder === undefined ? undefined : path.posix.join(normalizePath(folder.path), key.slice(slash + 1));
+}
+
+/** The folder named [name], else the only folder. */
+function folderNamed(name: string, folders: readonly NamedFolder[]): NamedFolder | undefined {
+  return folders.find((each) => each.name === name) ?? (folders.length === 1 ? folders[0] : undefined);
+}
+
+function mapConfig(scope: RunScope, map: (config: string) => string): RunScope {
+  return scope.kind === 'group' ? scope : { ...scope, config: map(scope.config) };
+}
+
+/** The request `run.json` records for [scope] run in [folder]: its config file relative to the folder (S7 0.6, criterion 2). */
+export function scopeRequest(scope: RunScope, folder: NamedFolder): RunRequest {
+  return { scope: mapConfig(scope, (config) => path.posix.relative(normalizePath(folder.path), normalizePath(config))), folder: folder.name };
+}
+
+/** The label of a run of [scope] (S7 0.6, criterion 2): «Group a, b», «Suite <name>», or the config file's name. */
+export function scopeLabel(scope: RunScope): string {
+  switch (scope.kind) {
+    case 'group':
+      return `Group ${scope.groups.join(', ')}`;
+    case 'suite':
+      return `Suite ${scope.suite}`;
+    case 'config':
+      return path.posix.basename(normalizePath(scope.config));
+  }
 }

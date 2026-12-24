@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatProfile, repeatRequest } from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatProfile, repeatRequest, scopeLabel, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -64,5 +64,31 @@ describe('repeatProfile (S7 criterion 17)', () => {
   it('takes the recorded profile when it is registered, else Run', () => {
     expect(repeatProfile('coverage', new Set(['run', 'debug', 'coverage']))).toBe('coverage');
     expect(repeatProfile('mutation', new Set(['run', 'debug', 'coverage']))).toBe('run');
+  });
+});
+
+describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
+  it('records the scope with its config file relative to the folder, and labels it', () => {
+    expect(scopeRequest({ kind: 'suite', config: 'D:\\work\\api\\testo.php', suite: 'Unit' }, API)).toEqual({
+      scope: { kind: 'suite', config: 'testo.php', suite: 'Unit' },
+      folder: 'api',
+    });
+    expect(scopeRequest({ kind: 'group', groups: ['db', 'slow'] }, API)).toEqual({ scope: { kind: 'group', groups: ['db', 'slow'] }, folder: 'api' });
+    expect(scopeLabel({ kind: 'group', groups: ['db', 'slow'] })).toBe('Group db, slow');
+    expect(scopeLabel({ kind: 'suite', config: 'testo.php', suite: 'Unit' })).toBe('Suite Unit');
+    expect(scopeLabel({ kind: 'config', config: 'd:/work/api/conf/testo.php' })).toBe('testo.php');
+  });
+
+  it('repeats the same scope in the folder of its name, else the only folder', () => {
+    const recorded = { scope: { kind: 'config', config: 'conf/testo.php' }, folder: 'api' } as const;
+
+    expect(repeatRequest(recorded, [WEB, API], items())).toEqual({
+      kind: 'scope',
+      folder: API,
+      scope: { kind: 'config', config: 'd:/work/api/conf/testo.php' },
+      missing: [],
+    });
+    expect(repeatRequest(recorded, [WEB], items())).toMatchObject({ kind: 'scope', folder: WEB, scope: { config: '/srv/web/conf/testo.php' } });
+    expect(repeatRequest(recorded, [WEB, { name: 'x', path: '/x' }], items())).toEqual({ kind: 'none', missing: ['api'] });
   });
 });

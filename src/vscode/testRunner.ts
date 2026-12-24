@@ -5,6 +5,7 @@ import { buildInvocations } from '../testo/commandLine';
 import { containerCwdWarning, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { HistoryProfile } from '../testo/retention';
+import { scopeLabel, scopeRequest } from '../testo/repeatRequest';
 import { locationKey, runLabel } from '../testo/runArchive';
 import type { RunRequest } from '../testo/runManifest';
 import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '../testo/debugLaunch';
@@ -158,8 +159,7 @@ export class TestRunner {
     job.reports = this.reports?.startRun({
       profile: profileOf(job),
       folders,
-      label: runLabel(job.request.include?.map((item) => item.label)),
-      request: this.requestKeys(job.request),
+      ...this.recordedRequest(job),
       versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()]) },
     });
     if (job.reports !== undefined) {
@@ -170,6 +170,15 @@ export class TestRunner {
       job.listeners.push(job.reports.recording);
     }
     job.observer.runStarted(folders);
+  }
+
+  /** The label and request `run.json` records: a CodeLens run records its scope (S7 0.6, criteria 2, 17). */
+  private recordedRequest(job: RunJob): { label: string; request: RunRequest } {
+    const [folder] = job.byFolder.keys();
+    if (job.scope !== undefined && folder !== undefined) {
+      return { label: scopeLabel(job.scope), request: scopeRequest(job.scope, { name: folder.name, path: folder.uri.fsPath }) };
+    }
+    return { label: runLabel(job.request.include?.map((item) => item.label)), request: this.requestKeys(job.request) };
   }
 
   /** The location keys of the items [request] includes and excludes (S7 criteria 2, 4). */

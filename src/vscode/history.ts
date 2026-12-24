@@ -5,6 +5,7 @@ import type { HistoryProfile, Retention } from '../testo/retention';
 import type { ClearMode, ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
 import type { RunObserver } from '../testo/runObserver';
+import type { RunScope } from '../testo/runScope';
 import type { ReportService } from './reports';
 import type { TestTree } from './testTree';
 
@@ -43,6 +44,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     private readonly clock: ReplayClock,
     private readonly tree: TestTree,
     private readonly profiles: ReadonlyMap<HistoryProfile, ProfileRunner>,
+    /** Runs a CodeLens scope again (S7 0.6, criterion 17). */
+    private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope) => Promise<void>,
   ) {
     this.subscriptions = [
       this.changed,
@@ -145,6 +148,13 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     }
     if (rebuilt.kind === 'none') {
       void vscode.window.showInformationMessage(NONE_LEFT);
+      return;
+    }
+    if (rebuilt.kind === 'scope') {
+      const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(rebuilt.folder.path));
+      if (folder !== undefined) {
+        await this.runScope(folder, rebuilt.scope);
+      }
       return;
     }
     const profile = repeatProfile(manifest.manifest.profile, new Set(this.profiles.keys()));

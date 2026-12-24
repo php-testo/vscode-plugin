@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.5 (profile id and the mutation guard for S9) |
-| Date | 2026-12-23 |
+| Version | 0.6 (a CodeLens run records its scope, and Repeat Run runs that scope again) |
+| Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15) |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506) |
 | Item | #496 (parent #490); map `docs/feature-map.md` rows Y1–Y6, slice S7, decision Q6 |
 
 Prefixes:
@@ -58,7 +58,7 @@ Every run is kept on disk. The user finds past runs in a history view, replays o
 ### Recording
 
 1. When a run of any profile starts, the extension shall create one recorder for that run only, which appends one JSON line per event of that run to `<run folder>/output.log`: run start, process start (with command line and working directory), stdout line, stderr line, process failure, process exit, notice and run end, each with its fields, its process index where it has one, and the milliseconds since the run start (Q2).
-2. When a run starts, the extension shall add to the `run.json` of `S5:` criterion 5: format version, the id of the profile that ran it (`run`, `debug`, `coverage`, `mutation`), label, start time, the request (`all`, or included and excluded location keys), Testo and extension versions, and retention `auto`; the label is the first requested item's label with « and N more» for N further items, «All tests» for a run without `include`, written atomically (Q6).
+2. When a run starts, the extension shall add to the `run.json` of `S5:` criterion 5: format version, the id of the profile that ran it (`run`, `debug`, `coverage`, `mutation`), label, start time, the request (`all`, included and excluded location keys, or for a run from a CodeLens of `S2:` criteria 29–31 its scope and workspace folder name, the config file relative to that folder), Testo and extension versions, and retention `auto`; the label is the first requested item's label with « and N more» for N further items, «All tests» for a run without `include`, and for a CodeLens run «Group <names>», «Suite <name>» or the config file's name; written atomically (Q6).
 3. When a run ends, cancelled or not, the extension shall write into `run.json`, atomically and last, per process its workspace folder name, working directory, command line and exit code; status counts; S4's verdict for the run; written reports; `cancelled`; and `endedAt`. A run is **complete** when `endedAt` is set.
 4. When a run ends, the extension shall write `tests.txt` with one line per distinct location key of the tests that started, at most 50 000 lines, and no file when there are none. A location key is the process's workspace folder name, `/`, and `testId` without coordinates with the path relative to that folder (Q5); the request of criterion 2 uses the same keys.
 5. When a run ends, the extension shall copy each written report that lies outside the run folder into `<run folder>/reports/`, named after its format with `-2`, `-3` on a clash, a directory-layout report with its folder, and record the copy in `run.json`.
@@ -82,7 +82,7 @@ Every run is kept on disk. The user finds past runs in a history view, replays o
 14. If the user replays a run while a run is in progress, then the extension shall show «Wait for the current Testo run to end before loading a replay.» and not replay it (Q8).
 15. While the panel shows a replay, its report buttons shall take their reports and written state from `run.json`, the copies of criterion 5 first, never from the time rule of `S5:` criterion 7.
 16. If a line of `output.log` cannot be parsed, then the replay shall skip it; if the log has no run end, the replay shall end as stopped; if `run.json` has an unknown format version, the extension shall show «This Testo run was recorded by a newer extension.» and not replay it.
-17. When the user chooses «Repeat Run», the extension shall start a run of the recorded request with the profile of the recorded id, or the Run profile when that profile is not registered (`K:runs/TestoRunHistoryActions.kt:274-275`), resolving each key in the workspace folder of that name, else in the only folder; a data-set key falls back to its test; items that no longer exist are left out and named in one notice; with none left it shows «None of this run's tests exist any more.»
+17. When the user chooses «Repeat Run», the extension shall start a run of the recorded request with the profile of the recorded id, or the Run profile when that profile is not registered (`K:runs/TestoRunHistoryActions.kt:274-275`), resolving each key in the workspace folder of that name, else in the only folder; a data-set key falls back to its test; a recorded scope runs again as the same CodeLens run in the workspace folder of that name, else in the only folder; items that no longer exist are left out and named in one notice; with none left it shows «None of this run's tests exist any more.»
 18. While a run started by Repeat Run is in progress, the runner shall stop it when the user cancels it in Test Results (`TestRun.token`).
 
 ### Run actions, export, import, reveal

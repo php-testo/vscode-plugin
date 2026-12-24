@@ -1,5 +1,6 @@
 import type { Verdict } from '../panel/model/runModel';
 import type { HistoryProfile, Retention } from './retention';
+import type { RunScope } from './runScope';
 
 /** A report a run wrote, as `run.json` keeps it: [folder] is the workspace folder of the process that wrote it. */
 export interface WrittenReport {
@@ -14,8 +15,14 @@ export interface WrittenReport {
 /** The `run.json` format this extension writes and reads (criteria 2, 16). */
 export const MANIFEST_FORMAT = 1;
 
-/** What was run: every test, or the location keys included and excluded (criteria 2, 4). */
-export type RunRequest = 'all' | { readonly include: readonly string[]; readonly exclude: readonly string[] };
+/**
+ * What was run: every test, the location keys included and excluded (criteria 2, 4), or a CodeLens scope in the
+ * workspace folder of that name, its config file relative to that folder (S7 0.6, criteria 2, 17).
+ */
+export type RunRequest =
+  | 'all'
+  | { readonly include: readonly string[]; readonly exclude: readonly string[] }
+  | { readonly scope: RunScope; readonly folder: string };
 
 /** One Testo process of an ended run (criterion 3): [folder] is its workspace folder name. */
 export interface ManifestProcess {
@@ -123,7 +130,27 @@ function isRetention(value: unknown): value is Retention {
 }
 
 function isRequest(value: unknown): value is RunRequest {
-  return value === 'all' || (isObject(value) && isStrings(value['include']) && isStrings(value['exclude']));
+  return (
+    value === 'all' ||
+    (isObject(value) && isStrings(value['include']) && isStrings(value['exclude'])) ||
+    (isObject(value) && typeof value['folder'] === 'string' && isScope(value['scope']))
+  );
+}
+
+function isScope(value: unknown): value is RunScope {
+  if (!isObject(value)) {
+    return false;
+  }
+  switch (value['kind']) {
+    case 'group':
+      return isStrings(value['groups']);
+    case 'suite':
+      return typeof value['config'] === 'string' && typeof value['suite'] === 'string';
+    case 'config':
+      return typeof value['config'] === 'string';
+    default:
+      return false;
+  }
 }
 
 function isVersions(value: unknown): boolean {
