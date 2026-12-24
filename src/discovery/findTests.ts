@@ -134,28 +134,33 @@ export interface Subclass {
 
 /**
  * An abstract class with the methods that are tests in at least one of [subclasses], each with the subclasses it runs
- * in (spec S2, criterion 23); its kinds are those of the first subclass.
+ * in (spec S2, criterion 23); its kinds are those of the first subclass and its tags those of all its copies. Its data
+ * sets are left to the copies: each subclass may give other ones.
  */
 function abstractTests(cls: DeclaredClass, subclasses: readonly Subclass[], symbols: SymbolTable): FoundClass | undefined {
-  const copies = new Map<string, { kinds: readonly TestKind[]; runsIn: TestCopy[] }>();
+  const copies = new Map<string, { kinds: readonly TestKind[]; runsIn: TestCopy[]; tags: Set<string> }>();
   for (const sub of subclasses) {
     const path = symbols.fileOf(sub.cls);
     if (path === undefined) {
       continue;
     }
-    const owner = declarationOf(sub.cls, classAttributes(sub.cls, symbols));
+    const subAttributes = classAttributes(sub.cls, symbols);
+    const owner = declarationOf(sub.cls, subAttributes);
+    const subTags = subAttributes.flatMap((attribute) => attribute.groups);
     for (const entry of methodsOf(sub.cls, symbols)) {
       const kinds = methodKinds(sub.cls, owner, entry, symbols, sub.rules);
       if (kinds.length === 0) {
         continue;
       }
       const key = entry.method.name.toLowerCase();
-      const known = copies.get(key) ?? { kinds, runsIn: [] };
+      const known = copies.get(key) ?? { kinds, runsIn: [], tags: new Set<string>() };
       known.runsIn.push({ path, fqn: sub.cls.fqn });
+      for (const tag of [...methodAttributes(sub.cls, entry, symbols).flatMap((attribute) => attribute.groups), ...subTags]) {
+        known.tags.add(tag);
+      }
       copies.set(key, known);
     }
   }
-  const classTags = classAttributes(cls, symbols).flatMap((attribute) => attribute.groups);
   const classFile = symbols.fileOf(cls);
   const methods = methodsOf(cls, symbols).flatMap((entry) => {
     const copy = copies.get(entry.method.name.toLowerCase());
@@ -164,7 +169,9 @@ function abstractTests(cls: DeclaredClass, subclasses: readonly Subclass[], symb
     }
     const file = symbols.fileOf(entry.declaredBy);
     const attributes = methodAttributes(cls, entry, symbols);
-    const found = { ...test(entry.method, copy.kinds, classTags, symbols, { file, attributes, owner: cls }), runsIn: copy.runsIn };
+    const own = test(entry.method, copy.kinds, [], symbols, { file, attributes, owner: cls });
+    const children = own.children.flatMap((child) => (child.coordinates === undefined ? [{ ...child, children: [] }] : []));
+    const found = { ...own, tags: [...copy.tags], children, runsIn: copy.runsIn };
     return [file === undefined || file === classFile ? found : { ...found, declaredIn: file }];
   });
   return methods.length > 0 ? { name: cls.name, fqn: cls.fqn, line: cls.line, endLine: cls.endLine, methods, abstract: true } : undefined;
