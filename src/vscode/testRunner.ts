@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
-import { buildInvocations } from '../testo/commandLine';
+import { buildInvocations, processArguments } from '../testo/commandLine';
+import { applyProfile, processEnvironment, type TestoProfile } from '../testo/profiles';
 import { containerCwdWarning, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { HistoryProfile } from '../testo/retention';
 import { scopeRequest } from '../testo/repeatRequest';
 import { locationKey, runLabel } from '../testo/runArchive';
 import type { RunRequest } from '../testo/runManifest';
-import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '../testo/debugLaunch';
+import { debugPhpOptions, debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, eitherStop, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import { folderProblem, PathMapper } from '../testo/pathMapping';
@@ -48,8 +49,9 @@ export class TestRunner {
     private readonly phpLocator: PhpLocator = new PhpLocator(),
   ) {}
 
-  async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
-    await this.runJob(this.startJob(request, undefined), token);
+  /** Runs [request]; under a named [profile], with its filter and run-time keys (spec S11, criterion 7). */
+  async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
+    await this.runJob(this.startJob(request, undefined, undefined, profile), token);
   }
 
   /** Runs [scope] from a CodeLens in one Testo process of [folder], under a test run of its own (spec S2, 29–31). */
@@ -70,10 +72,10 @@ export class TestRunner {
   }
 
   /** Runs a request with coverage and adds the coverage of Testo's reports to the run (spec S6). */
-  async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
+  async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
     const startedAt = Date.now();
-    const job = this.startJob(request, undefined);
-    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree);
+    const job = this.startJob(request, undefined, undefined, profile);
+    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree, profile?.settings);
     const stop = eitherStop(token, job.run.token);
     this.begin(job);
     try {
@@ -86,7 +88,7 @@ export class TestRunner {
 
   /** The `testo.commandPrefix` of each folder of [job]. */
   private prefixesOf(job: RunJob): (readonly string[])[] {
-    return [...job.byFolder.keys()].map((folder) => readSettings(folder.uri).commandPrefix);
+    return [...job.byFolder.keys()].map((folder) => readSettings(folder.uri, job.profile?.settings).commandPrefix);
   }
 
   /** Ends [job] before it starts any process when [refusal] says why it must not run (S10 criterion 22). */
@@ -101,9 +103,9 @@ export class TestRunner {
   }
 
   /** Runs a request under one PHP Debug session that Xdebug in every Testo process connects to. */
-  async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
+  async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
     const port = readDebugPort();
-    const job = this.startJob(request, port);
+    const job = this.startJob(request, port, undefined, profile);
     if (this.refused(job, debugRefusal(this.prefixesOf(job)))) {
       return;
     }
@@ -117,7 +119,7 @@ export class TestRunner {
           this.begin(job);
         },
         port,
-        interpreters: await Promise.all([...job.byFolder.keys()].map((folder) => this.phpLocator.binaryOf(folder, readSettings(folder.uri)))),
+        interpreters: await Promise.all([...job.byFolder.keys()].map((folder) => this.phpLocator.binaryOf(folder, readSettings(folder.uri, job.profile?.settings)))),
         phpDebugInstalled,
         checkXdebug: (php) => checkXdebug(php),
         showError: (message, offersPhpDebug) => {
@@ -138,7 +140,7 @@ export class TestRunner {
     }
   }
 
-  private startJob(request: vscode.TestRunRequest, debugPort: number | undefined, name?: string): RunJob {
+  private startJob(request: vscode.TestRunRequest, debugPort: number | undefined, name?: string, profile?: TestoProfile): RunJob {
     const items = this.itemsToRun(request);
     return {
       request,
@@ -152,6 +154,7 @@ export class TestRunner {
       began: false,
       staging: new RunStaging(String(Date.now()), nodeStagingFs),
       ...(debugPort === undefined ? {} : { debugPort }),
+      ...(profile === undefined ? {} : { profile }),
     };
   }
 
@@ -265,7 +268,7 @@ export class TestRunner {
     token: StopToken,
   ): Promise<void> {
     const { run } = job;
-    const settings = readSettings(folder.uri);
+    const settings = readSettings(folder.uri, job.profile?.settings);
     const php = await this.phpLocator.binaryOf(folder, settings);
     const { executable, config, cwd } = runPathsOf(folder, settings);
     const prefix = settings.commandPrefix;
@@ -280,9 +283,10 @@ export class TestRunner {
     const invocations =
       job.scope === undefined
         ? buildInvocations(targets, cwd, options)
-        : { argumentLists: [scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options)], targetLists: [[]], outside: [] };
-    for (const outside of invocations.outside) {
-      const notice = `Skipped ${outside}: it is outside the working directory ${cwd}.`;
+        : { processes: [{ leading: scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options), selectors: [] }], targetLists: [[]], outside: [] };
+    const profiled = applyProfile(invocations.processes, invocations.targetLists, job.profile);
+    const skipped = [...invocations.outside.map((outside) => `Skipped ${outside}: it is outside the working directory ${cwd}.`), ...profiled.skipped];
+    for (const notice of skipped) {
       run.appendOutput(`${notice}\r\n`);
       job.observer.notice(folder.uri.fsPath, notice, false);
     }
@@ -297,7 +301,8 @@ export class TestRunner {
       return;
     }
     const testoVersion = job.coverage === undefined ? undefined : installedTestoVersion(executable);
-    for (const [processNumber, testoArguments] of invocations.argumentLists.entries()) {
+    const environment = { ...process.env, ...settings.env };
+    for (const { parts, targets: processTargets } of profiled.processes) {
       if (token.isCancellationRequested) {
         return;
       }
@@ -307,30 +312,44 @@ export class TestRunner {
       const coverage = job.coverage?.process(
         folder,
         cwd,
-        invocations.targetLists[processNumber] ?? [],
+        processTargets,
         processFolder,
         testoVersion,
         staged === undefined || processFolder === undefined ? undefined : outputFolder(processFolder, staged, mapper),
         staged === undefined ? undefined : { cwd: mapper.toContainer(cwd), toHost: (file) => mapper.toHost(file) },
+        { environment, profileTypes: parts.types ?? [] },
       );
-      const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable, (processFolder) =>
-        outputFolder(processFolder, staged, mapper),
+      const report = job.reports?.argumentsFor(
+        index,
+        folder.uri,
+        settings.runnerOptions,
+        executable,
+        (processFolder) => outputFolder(processFolder, staged, mapper),
+        job.profile?.settings,
       );
       if (report?.notice !== undefined) {
         run.appendOutput(`${report.notice}\r\n`);
         job.observer.notice(folder.uri.fsPath, report.notice, false);
       }
-      const testo = [...testoArguments, ...(coverage?.testoArguments ?? []), ...(report?.flags ?? [])];
+      const testo = processArguments({ ...parts, coverage: coverage?.testoArguments ?? [], reports: report?.flags ?? [] });
       const command = processCommand({
         prefix,
         php,
-        phpOptions: job.debugPort === undefined ? (coverage?.phpArguments ?? []) : debugPhpOptions(job.debugPort),
+        phpOptions: [...settings.phpOptions, ...(job.debugPort === undefined ? (coverage?.phpArguments ?? []) : debugPhpOptions(job.debugPort))],
         script: executable,
         testoArguments: testo,
         mapper,
         cwd,
         pidFile: staged?.pidFile ?? '',
-        ...(coverage === undefined ? {} : { variables: coverage.variables }),
+        variables: { ...settings.env, ...coverage?.variables },
+      });
+      const childEnvironment = processEnvironment({
+        inherited: process.env,
+        env: settings.env,
+        debug: job.debugPort !== undefined,
+        prefixed: prefix.length > 0,
+        namesIgnoreCase: WINDOWS_HOST,
+        ...(coverage === undefined ? {} : { coverage: () => coverage.environment }),
       });
       const toHost = (file: string): string => mapper.toHost(file);
       const reportContainer =
@@ -352,11 +371,7 @@ export class TestRunner {
           prefix.length === 0
             ? `Could not start ${php}: ${reason}. Set testo.php to the PHP interpreter.`
             : prefixStartError(prefix, reason),
-        ...(job.debugPort === undefined
-          ? coverage?.environment === undefined || prefix.length > 0
-            ? {}
-            : { environment: coverage.environment }
-          : { environment: debugEnvironment(process.env, WINDOWS_HOST) }),
+        ...(childEnvironment === undefined ? {} : { environment: childEnvironment }),
         ...(staged === undefined
           ? {}
           : {
@@ -448,6 +463,8 @@ interface RunJob {
   /** The outcomes of the copies of the abstract items the request holds. */
   readonly copies: CopyOutcomes;
   readonly processes: { next: number };
+  /** The named profile the run uses (spec S11, criterion 7). */
+  readonly profile?: TestoProfile;
   /** Set when the run begins. */
   reports: ReportRun | undefined;
   /** Hears the run's events: gives them to each of {@link listeners}. */

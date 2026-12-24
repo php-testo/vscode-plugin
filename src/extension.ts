@@ -8,6 +8,7 @@ import { nodeWithKey } from './testo/historyIndex';
 import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile } from './vscode/coverage';
+import { NamedProfiles } from './vscode/profiles';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { EditorRun, startRequest } from './vscode/editorRun';
@@ -49,6 +50,8 @@ export interface TestoExtensionApi {
   editorTestFiles(): readonly string[];
   /** What the `testo` launch configurations of Run and Debug run with. */
   readonly launch: LaunchHost;
+  /** The test run profiles of `testo.profiles`. */
+  readonly namedProfiles: NamedProfiles;
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -113,6 +116,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     true,
   );
   const coverageProfile = registerCoverageProfile(controller, runner);
+  const namedProfiles = new NamedProfiles(controller, runner);
+  namedProfiles.refresh();
   const coveringTests = new CoveringTestsLens(parser);
   const history = new History(reports, panel, clock, tree, new Map([
     ['run', (request, token) => runner.run(request, token)],
@@ -148,9 +153,13 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     }),
     vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
+    namedProfiles,
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (affectsMinLogLevel(event)) {
         panel.session.setMinLevel(readMinLogLevel());
+      }
+      if (event.affectsConfiguration('testo.profiles')) {
+        namedProfiles.refresh();
       }
     }),
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
@@ -183,6 +192,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       profileFor: (kind) => ({ run: runProfile, debug: debugProfile, coverage: coverageProfile })[kind],
       profiles: () => [],
     },
+    namedProfiles,
   };
 }
 

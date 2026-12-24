@@ -3,6 +3,16 @@ import { toLogLevel, type LogLevel } from '../panel/model/logLevel';
 import { readCommandPrefix, type CommandPrefixSetting } from '../testo/containerCommand';
 import { debugPort } from '../testo/debugLaunch';
 import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo/pathMapping';
+import { profileSettings, readProfiles, type ProfilesRead } from '../testo/profiles';
+
+/** A named profile's run-time keys without `testo.` (spec S11, criterion 7); absent for a built-in profile. */
+export type ProfileValues = Readonly<Record<string, unknown>>;
+
+/** Reads `testo.<key>` of [scope], the profile's [values] over the folder's. */
+export function settingReader(scope: vscode.Uri | undefined, values: ProfileValues = {}): (key: string) => unknown {
+  const configuration = vscode.workspace.getConfiguration('testo', scope);
+  return profileSettings((key) => configuration.get(key), values);
+}
 
 /** The `testo.*` settings of one workspace folder, checked once where they are read. */
 export interface TestoSettings {
@@ -21,24 +31,31 @@ export interface TestoSettings {
   readonly commandPrefixSetting: CommandPrefixSetting & { readonly raw: unknown };
   /** `testo.pathMappings`, checked, with the raw value the warnings are keyed on. */
   readonly pathMappings: PathMappingSettings & { readonly raw: unknown };
+  /** `testo.env`: variables for every Testo process (spec S11, criterion 3). */
+  readonly env: Readonly<Record<string, string>>;
+  /** `testo.phpOptions`: PHP's arguments before the extension's own (spec S11, criterion 3). */
+  readonly phpOptions: readonly string[];
 }
 
-export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
-  const configuration = vscode.workspace.getConfiguration('testo', scope);
-  const rawPrefix = configuration.get<unknown>('commandPrefix');
+/** The settings of [scope]; a run under a named profile gives its [values] (spec S11, criterion 7). */
+export function readSettings(scope: vscode.Uri | undefined, values?: ProfileValues): TestoSettings {
+  const configuration = { get: settingReader(scope, values) };
+  const rawPrefix = configuration.get('commandPrefix');
   const commandPrefixSetting = { ...readCommandPrefix(rawPrefix), raw: rawPrefix };
   const settings: TestoSettings = {
-    executable: nonEmptyString(configuration.get<unknown>('executable')) ?? 'vendor/bin/testo',
-    runnerOptions: stringArray(configuration.get<unknown>('runnerOptions')) ?? ['-q', '-n', '--teamcity'],
-    include: nonEmptyString(configuration.get<unknown>('include')) ?? '**/*.php',
-    exclude: nonEmptyString(configuration.get<unknown>('exclude')) ?? '{**/vendor/**,**/node_modules/**,**/.git/**}',
+    executable: nonEmptyString(configuration.get('executable')) ?? 'vendor/bin/testo',
+    runnerOptions: stringArray(configuration.get('runnerOptions')) ?? ['-q', '-n', '--teamcity'],
+    include: nonEmptyString(configuration.get('include')) ?? '**/*.php',
+    exclude: nonEmptyString(configuration.get('exclude')) ?? '{**/vendor/**,**/node_modules/**,**/.git/**}',
     commandPrefix: commandPrefixSetting.prefix,
     commandPrefixSetting,
-    pathMappings: mappingsOf(configuration.get<unknown>('pathMappings'), scope),
+    pathMappings: mappingsOf(configuration.get('pathMappings'), scope),
+    env: stringMap(configuration.get('env')),
+    phpOptions: stringArray(configuration.get('phpOptions')) ?? [],
   };
-  const config = nonEmptyString(configuration.get<unknown>('config'));
-  const cwd = nonEmptyString(configuration.get<unknown>('cwd'));
-  const php = nonEmptyString(setByUser(configuration.inspect<unknown>('php')));
+  const config = nonEmptyString(configuration.get('config'));
+  const cwd = nonEmptyString(configuration.get('cwd'));
+  const php = nonEmptyString(values?.['php']) ?? nonEmptyString(setByUser(vscode.workspace.getConfiguration('testo', scope).inspect<unknown>('php')));
   return {
     ...settings,
     ...(php === undefined ? {} : { php }),
@@ -58,6 +75,19 @@ function setByUser(inspected: ReturnType<vscode.WorkspaceConfiguration['inspect'
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+function stringMap(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+/** `testo.profiles` from the user and the workspace list of `inspect()` together (spec S11, criterion 5). */
+export function readProfilesSetting(): ProfilesRead {
+  const inspected = vscode.workspace.getConfiguration('testo').inspect<unknown>('profiles');
+  return readProfiles({ user: inspected?.globalValue, workspace: inspected?.workspaceValue });
 }
 
 function stringArray(value: unknown): string[] | undefined {

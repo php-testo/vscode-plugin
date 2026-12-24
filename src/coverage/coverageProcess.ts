@@ -24,6 +24,8 @@ export interface CoverageProcessInput {
   /** Under testo.commandPrefix: how the container names the files of its reports (S10 criteria 16, 17). */
   readonly container?: ContainerSide;
   readonly testoVersion: string | undefined;
+  /** The `--type` values a profile gives the process (spec S11, criterion 9); `bench` among them counts as a bench target. */
+  readonly profileTypes?: readonly string[];
   /** The environment the child would inherit. */
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly platform: NodeJS.Platform;
@@ -65,7 +67,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
     testoVersion: input.testoVersion,
     processFolder: processFolder ?? cwd,
     ...(processFolder === undefined || input.containerFolder === undefined ? {} : { containerFolder: input.containerFolder }),
-    benchTarget: benches.includes(true),
+    benchTarget: benches.includes(true) || (input.profileTypes ?? []).includes('bench'),
   });
   const environment = engineEnvironment(settings.engine, input.environment);
   const notes =

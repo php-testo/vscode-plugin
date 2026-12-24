@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { settingReader, type ProfileValues } from './settings';
 import { htmlNeedsNewerTesto, reportArguments } from '../testo/commandLine';
 import { installedTestoVersion } from '../testo/installedVersion';
 import { LatestRun } from '../testo/latestRun';
@@ -32,15 +33,15 @@ export interface ReportLog {
   error(message: string): void;
 }
 
-/** The `testo.reports.*` settings of [scope], checked (criterion 20). */
-export function readReportSettings(scope: vscode.Uri | undefined): ReportSettings {
-  const configuration = vscode.workspace.getConfiguration('testo.reports', scope);
+/** The `testo.reports.*` settings of [scope], checked (criterion 20); a named profile's [values] over them (S11 criterion 7). */
+export function readReportSettings(scope: vscode.Uri | undefined, values?: ProfileValues): ReportSettings {
+  const get = settingReader(scope, values);
   return reportSettings({
-    html: configuration.get<unknown>('html'),
-    junit: configuration.get<unknown>('junit'),
-    openIn: configuration.get<unknown>('openIn'),
-    autoOpen: configuration.get<unknown>('autoOpen'),
-    notify: configuration.get<unknown>('notify'),
+    html: get('reports.html'),
+    junit: get('reports.junit'),
+    openIn: get('reports.openIn'),
+    autoOpen: get('reports.autoOpen'),
+    notify: get('reports.notify'),
   });
 }
 
@@ -287,8 +288,9 @@ export class ReportRun {
     runnerOptions: readonly string[],
     executable: string,
     outputFolder: (processFolder: string) => string = (processFolder) => processFolder,
+    values?: ProfileValues,
   ): { flags: string[]; notice?: string } {
-    const settings = readReportSettings(folder);
+    const settings = readReportSettings(folder, values);
     const version = settings.html ? installedTestoVersion(executable) : undefined;
     const plan = { html: settings.html, junit: settings.junit, ...(version === undefined ? {} : { testoVersion: version }) };
     const flags = reportArguments(runnerOptions, plan, outputFolder(this.folder.processFolder(index)));
