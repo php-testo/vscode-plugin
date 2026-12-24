@@ -18,12 +18,17 @@ export class DiscoveryChannel implements DiscoveryLog, vscode.Disposable {
     this.channel.trace(message);
   }
 
+  warn(message: string): void {
+    this.keep(message);
+    this.channel.warn(message);
+  }
+
   error(message: string | Error): void {
     this.keep(message instanceof Error ? message.message : message);
     this.channel.error(message);
   }
 
-  /** The latest info and error lines, oldest first. */
+  /** The latest info, warning and error lines, oldest first. */
   lines(): readonly string[] {
     return this.kept;
   }

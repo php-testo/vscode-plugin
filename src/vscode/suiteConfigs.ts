@@ -9,7 +9,7 @@ import { runPathsOf } from './runPaths';
 import { readSettings } from './settings';
 
 /** Where discovery writes what it read and found: the Testo output channel. */
-export type DiscoveryLog = Pick<vscode.LogOutputChannel, 'info' | 'trace' | 'error'>;
+export type DiscoveryLog = Pick<vscode.LogOutputChannel, 'info' | 'trace' | 'warn' | 'error'>;
 
 /** What the Testo config file of each workspace folder says, read once until {@link clear}. */
 export class SuiteConfigs {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configLines, errorLine, fileLine, scanLine } from '../../src/discovery/discoveryLog';
+import { configLines, duplicateLine, errorLine, fileLine, scanLine } from '../../src/discovery/discoveryLog';
 
 describe('discovery log lines', () => {
   it('names the folder, the config file and each suite location with its exclusions and plugins', () => {
@@ -81,5 +81,11 @@ describe('discovery log lines', () => {
       'Cannot read d:/ws/a.php: EACCES: permission denied',
     );
     expect(errorLine('Cannot load the PHP parser', 'wasm missing')).toBe('Cannot load the PHP parser: wasm missing');
+  });
+
+  it('names both files of a class declared twice and the one discovery follows (spec S2, criterion 26)', () => {
+    expect(duplicateLine({ fqn: '\\App\\Twice', first: 'd:/ws/a/Twice.php', other: 'd:/ws/b/Twice.php' })).toBe(
+      'Class \\App\\Twice is declared in d:/ws/a/Twice.php and in d:/ws/b/Twice.php; discovery follows d:/ws/a/Twice.php.',
+    );
   });
 });
