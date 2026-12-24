@@ -1,0 +1,92 @@
+name: Release
+
+# Runs only on a pushed version tag; nothing else publishes the extension.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  OVSX_VERSION: '1.5.0'
+  OVSX_NAMESPACE: testo
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag against package.json and main
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME is not on main."
+            exit 1
+          fi
+          if ! grep -qxF "## $version" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section «## $version»."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # The VSIX the CI package job built from this commit: the one artefact that goes to every store.
+      - uses: actions/download-artifact@v7
+        with:
+          name: testo-vscode-${{ github.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # --skip-duplicate: a rerun after a later step failed does not fail on the store that already has the version.
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --packagePath testo-vscode.vsix --skip-duplicate
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if ! npx --yes "ovsx@$OVSX_VERSION" verify-pat "$OVSX_NAMESPACE"; then
+            npx --yes "ovsx@$OVSX_VERSION" create-namespace "$OVSX_NAMESPACE"
+          fi
+          npx --yes "ovsx@$OVSX_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate
+
+      - name: Attach the VSIX to a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v head="## $VERSION" '$0 == head { found = 1; next } found && /^## / { exit } found' CHANGELOG.md > notes.md
+          cp testo-vscode.vsix "testo-vscode-$VERSION.vsix"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "testo-vscode-$VERSION.vsix" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "testo-vscode-$VERSION.vsix" --verify-tag --title "$VERSION" --notes-file notes.md
+          fi
