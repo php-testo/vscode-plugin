@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
-import { containerCwdWarning, coverageRefusal, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
+import { containerCwdWarning, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { HistoryProfile } from '../testo/retention';
 import { locationKey, runLabel } from '../testo/runArchive';
@@ -68,9 +68,6 @@ export class TestRunner {
   async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const startedAt = Date.now();
     const job = this.startJob(request, undefined);
-    if (this.refused(job, coverageRefusal(this.prefixesOf(job)))) {
-      return;
-    }
     job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree);
     this.begin(job);
     try {

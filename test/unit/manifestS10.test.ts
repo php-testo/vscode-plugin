@@ -23,8 +23,10 @@ describe('package.json for S10', () => {
     expect(description).toContain('`ssh` does not');
   });
 
-  it('says that Coverage through a prefix is not supported yet', () => {
-    expect(String(properties['testo.commandPrefix']?.['markdownDescription'])).toContain('Coverage and debugging through a prefix are not supported yet.');
+  it('says that debugging through a prefix is not supported yet, and promises nothing about Coverage', () => {
+    const description = String(properties['testo.commandPrefix']?.['markdownDescription']);
+    expect(description).toContain('Debugging through a prefix is not supported yet.');
+    expect(description).not.toContain('Coverage');
   });
 
   it('contributes testo.pathMappings as host and container pairs per folder (criterion 1)', () => {
