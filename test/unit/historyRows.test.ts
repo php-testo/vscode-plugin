@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyRow, runColour, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
+import { historyRow, panelRunContext, runColour, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
 import type { RunManifest } from '../../src/testo/runManifest';
 
 /** A complete run of the Run profile; cases follow `KT:TestoRunHistoryPresentationTest.kt:13-58`. */
@@ -75,5 +75,17 @@ describe('historyRow (S7 criterion 11)', () => {
 describe('the empty history (S7 criterion 12)', () => {
   it('quotes IDEA', () => {
     expect(HISTORY_EMPTY).toBe('No archived Testo runs yet — run some tests first');
+  });
+});
+
+describe('panelRunContext (S7 criterion 19)', () => {
+  it('checks the retention of the run the panel shows, live or replayed', () => {
+    expect(panelRunContext({ replay: false }, 'locked')).toEqual({ run: true, replay: false, retention: 'locked' });
+    expect(panelRunContext({ replay: true }, 'discard')).toEqual({ run: true, replay: true, retention: 'discard' });
+  });
+
+  it('offers no run actions with no run shown, or when its run.json is gone', () => {
+    expect(panelRunContext(undefined, undefined)).toEqual({ run: false, replay: false, retention: 'auto' });
+    expect(panelRunContext({ replay: true }, undefined)).toEqual({ run: false, replay: false, retention: 'auto' });
   });
 });

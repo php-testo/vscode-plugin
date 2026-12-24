@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { historyRow, type RunColour } from '../testo/historyRows';
+import { historyRow, panelRunContext, type RunColour } from '../testo/historyRows';
 import { repeatNotice, repeatProfile, repeatRequest } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
@@ -210,10 +210,9 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   private refresh(): void {
     this.changed.fire(undefined);
     const shown = this.shown();
-    const retention = shown === undefined ? undefined : this.reports.history.manifestOf(shown.id)?.retention;
-    // A shown run whose `run.json` is gone (deleted outside, or by a cleanup) offers no run actions.
-    void vscode.commands.executeCommand('setContext', 'testo.panel.run', retention !== undefined);
-    void vscode.commands.executeCommand('setContext', 'testo.panel.replay', shown?.replay === true);
-    void vscode.commands.executeCommand('setContext', 'testo.panel.retention', retention ?? 'auto');
+    const context = panelRunContext(shown, shown === undefined ? undefined : this.reports.history.manifestOf(shown.id)?.retention);
+    void vscode.commands.executeCommand('setContext', 'testo.panel.run', context.run);
+    void vscode.commands.executeCommand('setContext', 'testo.panel.replay', context.replay);
+    void vscode.commands.executeCommand('setContext', 'testo.panel.retention', context.retention);
   }
 }
