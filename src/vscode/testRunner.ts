@@ -145,7 +145,7 @@ export class TestRunner {
       folders,
       label: runLabel(job.request.include?.map((item) => item.label)),
       request: this.requestKeys(job.request),
-      versions: { extension: EXTENSION_VERSION },
+      versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()]) },
     });
     if (job.reports !== undefined) {
       job.staging = new RunStaging(job.reports.id, nodeStagingFs);
@@ -383,6 +383,13 @@ export class TestRunner {
 
 /** This extension's version, for `run.json` (S7 criterion 2). */
 const EXTENSION_VERSION = extensionVersion(vscode.extensions.getExtension('xepozz.testo-vscode')?.packageJSON);
+
+/** The Testo version Composer installed for the run's first workspace folder, for `run.json` (S7 criterion 2). */
+function testoVersion(folders: readonly vscode.WorkspaceFolder[]): { testo?: string } {
+  const [first] = folders;
+  const version = first === undefined ? undefined : installedTestoVersion(runPathsOf(first, readSettings(first.uri)).executable);
+  return version === undefined ? {} : { testo: version };
+}
 
 function extensionVersion(packageJson: unknown): string {
   const version = typeof packageJson === 'object' && packageJson !== null ? (packageJson as Record<string, unknown>)['version'] : undefined;

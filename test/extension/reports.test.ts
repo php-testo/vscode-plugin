@@ -42,6 +42,8 @@ describe('Testo reports', () => {
       { format: 1, profile: 'run', folders: [vscode.workspace.workspaceFolders?.[0]?.uri.fsPath], label: 'All tests', request: 'all', retention: 'auto', cancelled: false, reports },
     );
     assert.equal(typeof record['endedAt'], 'number');
+    // S7 criterion 2: the Testo version the fixture's composer.lock installs.
+    assert.equal((record['versions'] as { testo?: string }).testo, '0.10.63');
     // S7 criterion 3: the processes, counts and verdict of the run. The fixture: adds, two data sets, a function and two
     // inline tests in src/math.php pass; failsOnPurpose fails; skipped is skipped.
     const folder = vscode.workspace.workspaceFolders?.[0];
