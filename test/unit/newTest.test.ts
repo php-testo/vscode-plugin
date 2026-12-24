@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namespaceOf, readPsr4, testClassName, testFileText, testPlaceFor } from '../../src/testo/newTest';
+import { namespaceOf, readPsr4, testClassName, testFilePath, testFileText, testPlaceFor } from '../../src/testo/newTest';
 
 // Spec S8 criteria 6-8 and Q2. The namespace case is OIT:TestoGenerateAndNewTestTest.kt:42-57 (OpenIDE plugin); the
 // file text follows R:fileTemplates/internal/Testo Test.php.ft and R:fileTemplates/code/Testo Test Method.php.ft.
@@ -86,5 +86,28 @@ describe('testFileText (criteria 6, 8)', () => {
         '    #[Test]\n    public function testAdd(): void\n    {\n    }\n\n' +
         '    #[Test]\n    public function testSubtract(): void\n    {\n    }\n}\n',
     );
+  });
+});
+
+describe('testFilePath (S8 criterion 8: the test file of New Test for Class)', () => {
+  it('takes a relative .php path and names the class after the file', () => {
+    expect(testFilePath(' tests\\Gen\\CalcTest.php ')).toEqual({ path: 'tests/Gen/CalcTest.php', className: 'CalcTest' });
+  });
+
+  it('refuses a file name that is no PHP class name', () => {
+    expect(testFilePath('tests/my-test.php')).toEqual({ error: 'The file name must be a PHP class name' });
+  });
+
+  it('refuses a path without .php', () => {
+    expect(testFilePath('tests/CalcTest')).toEqual({ error: 'The test file must end with .php' });
+  });
+
+  it('refuses an absolute path, on Unix or Windows', () => {
+    expect(testFilePath('/abs/CalcTest.php')).toEqual({ error: 'Enter a path relative to the workspace folder' });
+    expect(testFilePath('C:\\abs\\CalcTest.php')).toEqual({ error: 'Enter a path relative to the workspace folder' });
+  });
+
+  it('refuses an empty path', () => {
+    expect(testFilePath('  ')).toEqual({ error: 'Enter the test file' });
   });
 });

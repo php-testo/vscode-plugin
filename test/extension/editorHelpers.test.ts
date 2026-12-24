@@ -1,4 +1,5 @@
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { activateTesto } from './testItems';
@@ -100,6 +101,58 @@ describe('Testo editor helpers (spec S8)', () => {
         'vscode.executeCodeActionProvider', document.uri, new vscode.Range(caret, caret), 'source.testo.generateTestMethod',
       );
       assert.deepEqual(actions.map((each) => each.title), []);
+    });
+  });
+
+  describe('New Test and New Test for Class (criteria 6-8)', () => {
+    const created = ['tests/ScratchTest.php', 'tests/Gen/CalcTest.php', 'src/Gen/Calc.php'];
+
+    after(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      for (const file of created) {
+        fs.rmSync(fixture(file).fsPath, { force: true });
+      }
+      fs.rmSync(fixture('tests/Gen').fsPath, { recursive: true, force: true });
+      fs.rmSync(fixture('src/Gen').fsPath, { recursive: true, force: true });
+    });
+
+    it('creates the test with the namespace of its folder, opens it, and refuses an existing file', async () => {
+      const file = await vscode.commands.executeCommand<vscode.Uri | undefined>('testo.newTest', fixture('tests'), { name: 'Scratch' });
+      assert.equal(file?.fsPath, fixture('tests/ScratchTest.php').fsPath);
+      assert.equal(fs.readFileSync(fixture('tests/ScratchTest.php').fsPath, 'utf8'), '<?php\n\nnamespace Fixture\\Tests;\n\nuse Testo\\Test;\n\nfinal class ScratchTest {\n}\n');
+      assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, fixture('tests/ScratchTest.php').fsPath);
+      assert.equal(await vscode.commands.executeCommand('testo.newTest', fixture('tests'), { name: 'ScratchTest' }), undefined);
+    });
+
+    it('creates the test of a class with a method per chosen method, and refuses a Testo class', async () => {
+      fs.mkdirSync(fixture('src/Gen').fsPath, { recursive: true });
+      fs.writeFileSync(fixture('src/Gen/Calc.php').fsPath, '<?php\nnamespace Fixture\\Gen;\n\nfinal class Calc\n{\n    public function add(): int { return 1; }\n}\n');
+      const answers = { methods: ['add'], path: 'tests/Gen/CalcTest.php' };
+      const file = await vscode.commands.executeCommand<vscode.Uri | undefined>('testo.newTestForClass', fixture('src/Gen/Calc.php'), answers);
+      assert.equal(file?.fsPath, fixture('tests/Gen/CalcTest.php').fsPath);
+      const text = fs.readFileSync(fixture('tests/Gen/CalcTest.php').fsPath, 'utf8');
+      assert.ok(text.includes('namespace Fixture\\Tests\\Gen;\n\nuse Fixture\\Gen\\Calc;\nuse Testo\\Test;\n'), text);
+      assert.ok(text.includes('    #[Test]\n    public function testAdd(): void\n'), text);
+      assert.equal(await vscode.commands.executeCommand('testo.newTestForClass', fixture('tests/CalculatorTest.php'), { methods: [], path: 'tests/XTest.php' }), undefined);
+      assert.equal(fs.existsSync(fixture('tests/XTest.php').fsPath), false);
+    });
+
+    it('takes the class at the cursor when the editor context menu passes the active document, and refuses a bad path', async () => {
+      fs.mkdirSync(fixture('src/Gen').fsPath, { recursive: true });
+      fs.writeFileSync(
+        fixture('src/Gen/Two.php').fsPath,
+        '<?php\nnamespace Fixture\\Gen;\n\nfinal class First\n{\n    public function one(): int { return 1; }\n}\n\nfinal class Second\n{\n    public function two(): int { return 2; }\n}\n',
+      );
+      const editor = await vscode.window.showTextDocument(fixture('src/Gen/Two.php'));
+      editor.selection = new vscode.Selection(10, 8, 10, 8);
+      const file = await vscode.commands.executeCommand<vscode.Uri | undefined>('testo.newTestForClass', editor.document.uri, { methods: ['two'], path: 'tests/Gen/SecondTest.php' });
+      assert.equal(file?.fsPath, fixture('tests/Gen/SecondTest.php').fsPath);
+      const text = fs.readFileSync(fixture('tests/Gen/SecondTest.php').fsPath, 'utf8');
+      assert.ok(text.includes('use Fixture\\Gen\\Second;\n') && text.includes('final class SecondTest'), text);
+      const again = await vscode.window.showTextDocument(fixture('src/Gen/Two.php'));
+      again.selection = new vscode.Selection(10, 8, 10, 8);
+      assert.equal(await vscode.commands.executeCommand('testo.newTestForClass', again.document.uri, { methods: [], path: 'tests/Gen/my-test.php' }), undefined);
+      assert.equal(fs.existsSync(fixture('tests/Gen/my-test.php').fsPath), false);
     });
   });
 });
