@@ -103,6 +103,13 @@ export class RunReports {
     });
   }
 
+  /** The number of written [report]'s name among the announced HTML reports, as its button shows it: 1, 2 … (criteria 11, 15). */
+  nameNumber(report: WrittenReport): number {
+    const announced = [...(this.written ?? [])].find(([, each]) => each.path === report.path)?.[0] ?? report.path;
+    const index = [...this.announced.keys()].indexOf(announced);
+    return index < 0 ? 1 : (repeatNumbers([...this.announced.values()])[index] ?? 1);
+  }
+
   /** A click on the button of [path]: the report to open, or undefined when the click armed or disarmed it (criterion 18). */
   press(path: string, openIn: OpenIn): ReportOpening | undefined {
     switch (this.announced.has(path) ? this.lookOf(path) : undefined) {
@@ -265,19 +272,22 @@ export function pickEntries(written: readonly WrittenReport[]): PickEntry[] {
   return distinctHtmlReports(written).map((report) => ({ label: report.name, description: report.folder, report }));
 }
 
-/** The number of [report]'s name among the distinct HTML reports of its run, [written]: 1, 2 … (criteria 11, 15). */
-export function nameNumber(report: WrittenReport, written: readonly WrittenReport[]): number {
-  const sameName = distinctHtmlReports(written).filter((each) => each.name === report.name);
-  return Math.max(1, sameName.findIndex((each) => each.path === report.path) + 1);
-}
-
 /** [names] with « 2», « 3» … added to each repeat, in order (criterion 15). */
 export function numberedNames(names: readonly string[]): string[] {
+  const numbers = repeatNumbers(names);
+  return names.map((name, index) => {
+    const number = numbers[index] ?? 1;
+    return number === 1 ? name : `${name} ${String(number)}`;
+  });
+}
+
+/** For each of [names], how many times it appeared up to there: 1, 2 … */
+function repeatNumbers(names: readonly string[]): number[] {
   const seen = new Map<string, number>();
   return names.map((name) => {
     const count = (seen.get(name) ?? 0) + 1;
     seen.set(name, count);
-    return count === 1 ? name : `${name} ${String(count)}`;
+    return count;
   });
 }
 
