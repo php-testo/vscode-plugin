@@ -3,7 +3,7 @@ import { readDeclarations, type DeclaredClass, type FileDeclarations } from './d
 import { relatedFiles } from './dependants';
 import { normalizePath } from '../testo/locationHint';
 import { testsOf, type FoundTests, type Subclass } from './findTests';
-import { inSlices } from './timeSlices';
+import { inSlices, type SliceClock } from './timeSlices';
 import { symbolsOf, type DuplicateClass, type SymbolTable } from './symbols';
 import type { DiscoveryRules } from './testoRules';
 
@@ -11,6 +11,8 @@ import type { DiscoveryRules } from './testoRules';
 export class WorkspaceIndex {
   private readonly files = new Map<string, FileDeclarations>();
   private symbols: SymbolTable | undefined;
+  /** While {@link setAll} runs: the paths set or deleted since it began. */
+  private touched: Set<string> | undefined;
   /** The duplicates {@link newDuplicates} gave, by key, while they last. */
   private reported = new Set<string>();
 
@@ -18,15 +20,35 @@ export class WorkspaceIndex {
 
   /** Reads [path] from [source], as discovery does for every file at once. */
   set(path: string, source: string): void {
+    this.touched?.add(path);
+    this.store(path, source);
+  }
+
+  private store(path: string, source: string): void {
     this.files.set(path, readDeclarations(source, this.parser));
     this.symbols = undefined;
   }
 
   /** Reads every file of [sources], a whole workspace at start-up, in slices that let the extension host breathe. */
-  async setAll(sources: Iterable<readonly [string, string]>): Promise<void> {
-    await inSlices(sources, ([path, source]) => {
-      this.set(path, source);
-    });
+  async setAll(sources: Iterable<readonly [string, string]>, clock?: SliceClock): Promise<void> {
+    // A file set or deleted between two slices is newer than the read [sources] came from: it is not read again.
+    const touched = new Set<string>();
+    this.touched = touched;
+    try {
+      await inSlices(
+        sources,
+        ([path, source]) => {
+          if (!touched.has(path)) {
+            this.store(path, source);
+          }
+        },
+        clock,
+      );
+    } finally {
+      if (this.touched === touched) {
+        this.touched = undefined;
+      }
+    }
   }
 
   /** Reads [path] again from [source]; gives the other files to rebuild, those it was or is related to, in path order. */
@@ -38,6 +60,7 @@ export class WorkspaceIndex {
 
   /** Forgets [path]: a file deleted or left out of the scope. Gives the other files to rebuild, in path order. */
   delete(path: string): string[] {
+    this.touched?.add(path);
     if (!this.files.has(path)) {
       return [];
     }
