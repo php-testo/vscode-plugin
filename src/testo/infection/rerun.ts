@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { ARCHIVE_DIR } from './archive';
-import { mutationScore, type MutatedFile, type Mutant } from './model';
-import { mayLingerText } from './process';
+import { mutationScore, mutationTitle, type MutatedFile, type Mutant } from './model';
+import { mayLingerText, unconfirmedText } from './process';
 
 /** One Infection process of a rerun: a mutant by its `--id`, or a whole file by its path filter (spec S9, criterion 18). */
 export type RerunUnit = { readonly kind: 'one'; readonly mutant: Mutant } | { readonly kind: 'file'; readonly file: MutatedFile };
@@ -42,6 +42,10 @@ export interface RerunEnd {
   readonly failure?: string;
   /** Why an earlier Infection process of the run may still be running. */
   readonly lingering?: string;
+  /** Why its stop went unconfirmed, the process maybe still running. */
+  readonly unconfirmed?: string;
+  /** The mutation run's title, named first. */
+  readonly title?: string;
 }
 
 export interface RerunNotice {
@@ -49,12 +53,20 @@ export interface RerunNotice {
   readonly text: string;
 }
 
-/** The notification of an ended rerun (`B:193-195`, `B:184`, `B:302`; `KI:TestoMutationService.kt:432-456`). */
+/** The notification of an ended rerun (`B:193-195`, `B:184`, `B:300`, `B:302`; `KI:TestoMutationService.kt:432-480`). */
 export function rerunNotice(end: RerunEnd): RerunNotice {
+  const notice = rerunBody(end);
+  return end.title === undefined ? notice : { ...notice, text: [mutationTitle(end.title), notice.text].filter((part) => part !== '').join('. ') };
+}
+
+function rerunBody(end: RerunEnd): RerunNotice {
   const score = rerunScore(end.rerun);
   if (end.failure !== undefined) {
     const failed = `Rerunning mutants failed: ${end.failure.trimEnd().replace(/\.+$/, '')}. They keep their earlier statuses.`;
     return { severity: 'error', text: lines(score, failed, end.lingering === undefined ? undefined : mayLingerText(end.lingering)) };
+  }
+  if (end.unconfirmed !== undefined) {
+    return { severity: 'warning', text: lines(score, unconfirmedText(end.unconfirmed)) };
   }
   if (end.stopped) {
     return { severity: 'info', text: lines(score, 'Stopped') };

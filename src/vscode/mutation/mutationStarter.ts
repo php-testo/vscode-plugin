@@ -17,13 +17,14 @@ import type { RunManifest } from '../../testo/runManifest';
 import type { PhpLocator } from '../phpLocator';
 import { runPathsOf } from '../runPaths';
 import { readSettings, settingReader, type ProfileValues } from '../settings';
-import type { MutationCommands, StartedMutationRun } from './mutationCommands';
+import type { MutationCommands } from './mutationCommands';
 
 const WINDOWS_HOST = process.platform === 'win32';
 
 /** Starts mutation testing of the processes of a Testo run and keeps the runs in progress (spec S9, criteria 1, 3–5). */
 export class MutationStarter {
-  private readonly live = new LiveMutationRuns<StartedMutationRun>();
+  /** The mutation runs and reruns in progress by process: one Infection per process (criterion 5; `KI:TestoMutationService.kt:233`). */
+  private readonly live = new LiveMutationRuns<{ readonly dir: string }>();
   /** The named profiles, whose run-time keys a run that recorded one mutates with (spec S11, criterion 23). */
   namedProfiles: () => readonly TestoProfile[] = () => [];
 
@@ -91,12 +92,23 @@ export class MutationStarter {
     }
     const read = readManifestFile(recordOf(at.runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
-    const ready = await this.prepare(at.runFolder, manifest, at.processIndex, false, this.recordedValues(manifest), false);
-    if (ready === undefined) {
-      return undefined;
+    // The process is busy while the rerun runs, so neither Mutate nor a Mutation profile run starts beside it (#508 review, point 3).
+    const reserved = this.live.reserve(at.runFolder, at.processIndex);
+    let rerun: MutantRerun | undefined;
+    try {
+      const ready = await this.prepare(at.runFolder, manifest, at.processIndex, false, this.recordedValues(manifest), !reserved);
+      if (ready === undefined) {
+        return undefined;
+      }
+      rerun = rerunMutants({ ...ready.launch, runFolder: at.runFolder, dir, run, info, targets, onChange });
+      this.live.add(at.runFolder, at.processIndex, { dir }, rerun.released);
+    } finally {
+      if (reserved && rerun === undefined) {
+        this.live.unreserve(at.runFolder, at.processIndex);
+      }
     }
     return {
-      rerun: rerunMutants({ ...ready.launch, runFolder: at.runFolder, dir, run, info, targets, onChange }),
+      rerun,
       title: info.title,
       ...(info.unconfirmedReason === undefined ? {} : { lingering: info.unconfirmedReason }),
     };

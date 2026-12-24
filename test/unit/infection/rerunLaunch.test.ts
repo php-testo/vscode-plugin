@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MutationArchive, readSummary, RERUNS_DIR, STREAM_FILE } from '../../../src/testo/infection/archive';
 import { startMutationRun, type MutationLaunchSpec, type MutationRunResult } from '../../../src/testo/infection/launch';
 import type { Mutant } from '../../../src/testo/infection/model';
@@ -212,5 +212,61 @@ describe('rerunMutants (spec S9, criterion 18)', () => {
     expect(result).toMatchObject({ stopped: true, missing: 2 });
     expect(result.failure).toBeUndefined();
     expect(readSummary(test.dir)?.rerunStopped).toBe(true);
+    await rerun.released;
+  });
+});
+
+// #508 review of S9.4, blocking 1 (criteria 9, 18): a stop Infection does not confirm keeps the process held, as a
+// mutation run's own does (launch.ts), until it closes.
+describe('rerunMutants after a stop that is not confirmed (criteria 9, 18)', () => {
+  it('reports it, holds the process and records it in the summary until the process closes', async () => {
+    const test = await keptRun();
+    const [one, two] = test.kept.run.mutants;
+    if (one === undefined || two === undefined) {
+      throw new Error('fixture');
+    }
+    const first = new FakeChild();
+    const spec: RerunSpec = { ...test.spec([one, two], [first, new FakeChild()]), killTree: () => new Promise<undefined>(() => undefined), stopTimeoutMs: 20 };
+    const rerun = rerunMutants(spec);
+    await new Promise((resolve) => setImmediate(resolve));
+    await rerun.stop();
+    const result = await rerun.finished;
+    expect(result.unconfirmed).toBe('Infection did not exit within 0.02 s after it was told to stop');
+    expect(result.stopped).toBe(true);
+    expect(test.spawned).toHaveLength(2);
+    expect(rerun.holdsProcess).toBe(true);
+    expect(readSummary(test.dir)).toMatchObject({ rerunStopped: true, unconfirmedReason: result.unconfirmed });
+    expect(readSummary(test.dir)?.unconfirmedAt).toBeGreaterThan(0);
+    let released = false;
+    void rerun.released.then(() => {
+      released = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(released).toBe(false);
+
+    first.close(null);
+    await rerun.released;
+    expect(rerun.holdsProcess).toBe(false);
+    expect(readSummary(test.dir)?.unconfirmedReason).toBeUndefined();
+    expect(readSummary(test.dir)?.unconfirmedAt).toBe(0);
+  });
+});
+
+// #508 review of S9.4, point 4: a summary that cannot be written does not hide how the rerun ended
+// (`KI:TestoMutationService.kt:339-340`, runCatching).
+describe('rerunMutants when the summary cannot be written', () => {
+  it('still ends with the result, and logs why', async () => {
+    const test = await keptRun();
+    const escaped = mutantOf(test.kept, ESCAPED);
+    const child = new FakeChild();
+    const spec = test.spec([escaped], [child]);
+    vi.spyOn(spec.archive, 'writeSummary').mockImplementation(() => {
+      throw new Error('EBUSY: resource busy or locked, rename');
+    });
+    const rerun = rerunMutants(spec);
+    child.close(0);
+    const result = await rerun.finished;
+    expect(result).toMatchObject({ missing: 1, stopped: false });
+    expect(test.kept.run.log()).toContain('EBUSY: resource busy or locked, rename');
   });
 });

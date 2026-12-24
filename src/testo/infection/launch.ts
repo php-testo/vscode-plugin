@@ -266,7 +266,8 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
   };
 }
 
-function withoutUnconfirmed(info: MutationRunInfo): MutationRunInfo {
+/** [info] without the unconfirmed stop of a process that has closed since. */
+export function withoutUnconfirmed(info: MutationRunInfo): MutationRunInfo {
   const copy: { -readonly [K in keyof MutationRunInfo]: MutationRunInfo[K] } = { ...info, unconfirmedAt: 0 };
   delete copy.unconfirmedReason;
   return copy;
