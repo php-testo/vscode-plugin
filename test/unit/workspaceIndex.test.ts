@@ -117,3 +117,11 @@ describe('WorkspaceIndex: abstract classes (spec S2, criterion 23)', () => {
     ]);
   });
 });
+
+describe('WorkspaceIndex: updates', () => {
+  it('forgets a deleted file: its class no longer parents an inherited test', () => {
+    const index = fixtureIndex();
+    index.delete('/ws/ProvidedBase.php');
+    expect(treeOf(index, 'ProvidedChild.php')).toEqual([]);
+  });
+});

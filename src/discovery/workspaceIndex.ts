@@ -17,6 +17,13 @@ export class WorkspaceIndex {
     this.symbols = undefined;
   }
 
+  /** Forgets [path]: a file deleted or left out of the scope. */
+  delete(path: string): void {
+    if (this.files.delete(path)) {
+      this.symbols = undefined;
+    }
+  }
+
   /** The tests of [path]; [rulesFor] gives the rules of a file, undefined outside every suite. */
   testsOf(path: string, rulesFor: (path: string) => DiscoveryRules | undefined): FoundTests {
     const file = this.files.get(path);

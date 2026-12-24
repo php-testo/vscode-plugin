@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { DiscoveryLog } from './testTree';
+import type { DiscoveryLog } from './suiteConfigs';
 
 /** The most lines {@link DiscoveryChannel.lines} keeps. */
 const KEPT_LINES = 2000;
