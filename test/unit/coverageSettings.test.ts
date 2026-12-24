@@ -40,4 +40,10 @@ describe('coverageSettings', () => {
     expect(settings.formats).toEqual(DEFAULTS.formats);
     expect(settings.options).toEqual(DEFAULTS.options);
   });
+
+  it('keeps a repeated option: Testo reads options in order, and --group a --group b is not --group a b', () => {
+    const settings = coverageSettings({ formats: ['cobertura', 'cobertura'], level: 'auto', engine: 'xdebug', options: ['--group', 'a', '--group', 'b'] });
+    expect(settings.options).toEqual(['--group', 'a', '--group', 'b']);
+    expect(settings.formats).toEqual(['cobertura']);
+  });
 });

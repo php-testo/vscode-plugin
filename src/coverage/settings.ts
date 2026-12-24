@@ -30,7 +30,7 @@ const DEFAULTS: CoverageSettings = {
 /** [raw] setting values, each outside its type replaced by its default (criterion 25). */
 export function coverageSettings(raw: Readonly<Record<keyof CoverageSettings, unknown>>): CoverageSettings {
   return {
-    formats: listOf(raw.formats, (value): value is CoverageFormat => oneOf(FORMATS, value), DEFAULTS.formats),
+    formats: [...new Set(listOf(raw.formats, (value): value is CoverageFormat => oneOf(FORMATS, value), DEFAULTS.formats))],
     level: oneOf(LEVELS, raw.level) ? raw.level : DEFAULTS.level,
     engine: oneOf(ENGINES, raw.engine) ? raw.engine : DEFAULTS.engine,
     options: listOf(raw.options, (value): value is string => typeof value === 'string', DEFAULTS.options),
@@ -41,11 +41,11 @@ function oneOf<T extends string>(allowed: readonly T[], value: unknown): value i
   return allowed.some((each) => each === value);
 }
 
-/** The distinct valid entries of [value]; [fallback] when it is no list, or a non-empty list that keeps none. */
+/** The valid entries of [value], in order; [fallback] when it is no list, or a non-empty list that keeps none. */
 function listOf<T>(value: unknown, valid: (entry: unknown) => entry is T, fallback: readonly T[]): readonly T[] {
   if (!Array.isArray(value)) {
     return fallback;
   }
-  const kept = [...new Set(value.filter(valid))];
+  const kept = value.filter(valid);
   return value.length > 0 && kept.length === 0 ? fallback : kept;
 }
