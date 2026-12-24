@@ -7,6 +7,8 @@ export interface PanelPage {
   readonly nonce: string;
   readonly script: string;
   readonly styles: readonly string[];
+  /** The id of the element the script draws into; `panel` unless given. */
+  readonly root?: string;
 }
 
 /** The webview's page: no inline code, the script allowed by its nonce only (criterion 45). */
@@ -24,7 +26,7 @@ export function panelHtml(page: PanelPage): string {
 ${styles}
 </head>
 <body>
-  <div id="panel"></div>
+  <div id="${escape(page.root ?? 'panel')}"></div>
   <script nonce="${escape(page.nonce)}" src="${escape(page.script)}"></script>
 </body>
 </html>

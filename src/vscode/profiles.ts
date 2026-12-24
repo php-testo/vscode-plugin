@@ -19,6 +19,9 @@ export class NamedProfiles implements vscode.Disposable {
   private profiles: readonly TestoProfile[] = [];
   private readonly created = new Map<string, vscode.TestRunProfile>();
   private readonly current = new Map<string, TestoProfile>();
+  private waiters: (() => void)[] = [];
+  /** The gear of a named profile's test run profiles (spec S11, criterion 11). */
+  configure: ((name: string) => void) | undefined;
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -28,6 +31,24 @@ export class NamedProfiles implements vscode.Disposable {
   /** The test run profile of [name] for [kind], while `testo.profiles` has it. */
   find(name: string, kind: ProfileKind): vscode.TestRunProfile | undefined {
     return this.created.get(keyOf({ name, kind }));
+  }
+
+  /**
+   * The test run profile of [name] for [kind] once a refresh has created it (criterion 19: Run waits until criterion 6
+   * applied the list it saved); undefined when none has after [timeout] milliseconds.
+   */
+  async whenFound(name: string, kind: ProfileKind, timeout = 5000): Promise<vscode.TestRunProfile | undefined> {
+    const deadline = Date.now() + timeout;
+    while (this.find(name, kind) === undefined && Date.now() < deadline) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
+        this.waiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    return this.find(name, kind);
   }
 
   /** Reads `testo.profiles` and applies it; shows each warning of the read once (criterion 4). */
@@ -50,6 +71,11 @@ export class NamedProfiles implements vscode.Disposable {
       this.created.set(keyOf(slot), this.create(slot));
     }
     this.profiles = runnable;
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const wake of waiters) {
+      wake();
+    }
   }
 
   private create(slot: ProfileSlot): vscode.TestRunProfile {
@@ -66,6 +92,9 @@ export class NamedProfiles implements vscode.Disposable {
       }
     };
     const created = this.controller.createRunProfile(profileLabel(slot.name, slot.kind), VS_CODE_KIND[slot.kind], handler, false);
+    created.configureHandler = () => {
+      this.configure?.(slot.name);
+    };
     if (slot.kind === 'coverage') {
       created.loadDetailedCoverage = (_run, coverage) => Promise.resolve(this.runner.coverageStore.details(coverage));
       created.loadDetailedCoverageForTest = (_run, coverage, test) => Promise.resolve(this.runner.coverageStore.detailsForTest(coverage, test));

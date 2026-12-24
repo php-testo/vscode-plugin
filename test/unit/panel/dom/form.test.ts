@@ -1,0 +1,160 @@
+// @vitest-environment testo-happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createForm, type Form } from '../../../../media/form/form';
+import type { SettingsSnapshot } from '../../../../src/form/model/drafts';
+import { FormModel } from '../../../../src/form/model/formModel';
+import type { FormWebviewMessage } from '../../../../src/form/protocol';
+
+const snapshot: SettingsSnapshot = {
+  folders: [
+    {
+      uri: 'file:///app',
+      name: 'app',
+      values: { php: 'php', executable: 'vendor/bin/testo', runnerOptions: ['-q'], 'reports.html': true, 'reports.junit': false },
+      ownEnv: {},
+      widerEnv: [{ name: 'SHARED', value: 'user', level: 'User' }],
+    },
+  ],
+  profiles: { user: [], workspace: [{ name: 'Db', groups: ['db'], kinds: ['debug'] }] },
+};
+
+let container: HTMLElement;
+let posted: FormWebviewMessage[];
+let form: Form;
+let model: FormModel;
+
+/** Draws the model as the host would post it. */
+function draw(): void {
+  form.receive({ type: 'view', view: model.view() });
+}
+
+/** Applies what the webview posted to the model, as the host does, and draws again. */
+function settle(): void {
+  for (const message of posted.splice(0)) {
+    switch (message.type) {
+      case 'select':
+        model.select(message.id);
+        break;
+      case 'setField':
+        model.setField(message.id, message.key, message.value);
+        break;
+      case 'setName':
+        model.setName(message.id, message.name);
+        break;
+      default:
+        break;
+    }
+  }
+  draw();
+}
+
+const field = (key: string): HTMLElement => {
+  const found = container.querySelector<HTMLElement>(`.field[data-key="${key}"]`);
+  if (found === null) {
+    throw new Error(`no field ${key}`);
+  }
+  return found;
+};
+
+function selectDb(): void {
+  container.querySelectorAll<HTMLElement>('.entry')[1]?.click();
+  settle();
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="form"></div>';
+  container = document.getElementById('form') as HTMLElement;
+  posted = [];
+  model = new FormModel(snapshot);
+  model.setGroups(['db', 'slow']);
+  form = createForm(container, (message) => posted.push(message));
+  expect(posted).toEqual([{ type: 'ready' }]);
+  posted = [];
+  draw();
+});
+
+describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
+  it('lists the folder defaults and the profiles, and shows the sections in order', () => {
+    expect([...container.querySelectorAll('.entry')].map((entry) => entry.textContent)).toEqual(['appFolder defaults', 'DbWorkspace']);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Reports']);
+    selectDb();
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports']);
+    expect(container.querySelector<HTMLInputElement>('.header input.text')?.value).toBe('Db');
+  });
+
+  it('shows the flag note under a field', () => {
+    selectDb();
+    expect(field('excludeGroups').querySelector('.field-note')?.textContent).toBe('One --group=!<name> per tag: the CLI reads the ! prefix as an exclusion');
+  });
+
+  it("shows an unset text greyed with the folder's value, and posts an edit", () => {
+    selectDb();
+    const input = field('php').querySelector<HTMLInputElement>('input');
+    expect(input?.value).toBe('');
+    expect(input?.placeholder).toBe('php');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = '/opt/php';
+    input.dispatchEvent(new Event('input'));
+    expect(posted.at(-1)).toMatchObject({ type: 'setField', key: 'php', value: '/opt/php' });
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    expect(posted.at(-1)).toMatchObject({ type: 'setField', key: 'php', value: null });
+  });
+
+  it('offers inherit (on), on and off for a profile boolean', () => {
+    selectDb();
+    const select = field('reports.html').querySelector('select');
+    expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(['inherit (on)', 'on', 'off']);
+    expect(select?.value).toBe('inherit');
+  });
+
+  it('adds a group tag on Enter and offers the tree groups', () => {
+    selectDb();
+    const input = field('groups').querySelector<HTMLInputElement>('.tag-input');
+    expect([...container.querySelectorAll('#groups-groups option')].map((option) => (option as HTMLOptionElement).value)).toEqual(['db', 'slow']);
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = 'slow';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    settle();
+    expect([...field('groups').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['db', 'slow']);
+  });
+
+  it('keeps the focus and the caret in a text field across a redraw', () => {
+    selectDb();
+    const input = field('executable').querySelector<HTMLInputElement>('input');
+    input?.focus();
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = 'bin/t';
+    input.setSelectionRange(5, 5);
+    input.dispatchEvent(new Event('input'));
+    settle();
+    const again = field('executable').querySelector<HTMLInputElement>('input');
+    expect(document.activeElement).toBe(again);
+    expect(again?.selectionStart).toBe(5);
+  });
+
+  it('marks an invalid name and disables Save and Run; names why Run is disabled', () => {
+    selectDb();
+    expect(container.querySelector('.run-disabled')?.textContent).toBe('Db has no Run kind.');
+    const name = container.querySelector<HTMLInputElement>('.header input.text');
+    if (name === null) {
+      throw new Error('no name');
+    }
+    name.value = '';
+    name.dispatchEvent(new Event('input'));
+    settle();
+    expect(container.querySelector('.header .field-error')?.textContent).toBe('A profile needs a name.');
+    expect(container.querySelector<HTMLButtonElement>('.button-save')?.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('.button-run')?.disabled).toBe(true);
+  });
+
+  it("shows a folder's wider variables marked with their level", () => {
+    expect([...field('env').querySelectorAll('.env-row.inherited')].map((row) => row.textContent)).toEqual(['SHAREDuserUser']);
+  });
+});
