@@ -1,8 +1,6 @@
-import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import { duplicateLine, errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
-import { inScope } from '../discovery/fileScope';
 import type { DiscoveryRules } from '../discovery/findTests';
 import { itemsOf, type ItemSpec } from '../discovery/testItems';
 import { WorkspaceIndex } from '../discovery/workspaceIndex';
@@ -10,6 +8,7 @@ import { normalizePath, testId, type TestLocation } from '../testo/locationHint'
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
 import { readSettings } from './settings';
 import { SuiteConfigs, type DiscoveryLog } from './suiteConfigs';
+import { isInScope, watchTree } from './treeWatch';
 
 /**
  * The Test Explorer tree: a file, its test classes with their methods, and its test functions; under a test, its
@@ -168,52 +167,37 @@ export class TestTree implements vscode.Disposable {
     }
   }
 
-  /** Keeps the tree in step with saved files, documents being edited and the scope settings. */
+  /** Keeps the tree in step with saved files, documents being edited, folders and the scope settings. */
   watch(): void {
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.php');
-    watcher.onDidCreate((uri) => void this.changedOnDisk(uri), undefined, this.disposables);
-    watcher.onDidChange((uri) => void this.changedOnDisk(uri), undefined, this.disposables);
-    watcher.onDidDelete(
-      (uri) => {
-        if (this.configs.isConfigFile(uri)) {
-          void this.discoverAll();
-        } else {
-          this.remove(uri);
-        }
-      },
-      undefined,
-      this.disposables,
-    );
-    vscode.workspace.onDidChangeTextDocument(
-      (event) => {
-        const { uri } = event.document;
-        if (event.document.languageId !== 'php' || uri.scheme !== 'file') {
-          return;
-        }
-        if (isInScope(uri)) {
-          this.update(uri, event.document.getText());
-        } else {
-          this.remove(uri);
-        }
-      },
-      undefined,
-      this.disposables,
-    );
-    vscode.workspace.onDidChangeConfiguration(
-      (event) => {
-        const settings = ['include', 'exclude', 'config', 'cwd', 'executable'];
-        if (settings.some((name) => event.affectsConfiguration(`testo.${name}`))) {
-          void this.discoverAll();
-        }
-      },
-      undefined,
-      this.disposables,
-    );
-    this.disposables.push(watcher);
+    this.disposables.push(...watchTree(this));
+  }
+
+  isConfigFile(uri: vscode.Uri): boolean {
+    return this.configs.isConfigFile(uri);
+  }
+
+  /** A folder deleted, or renamed away: every file under it leaves the index and the tree (spec S2, criterion 28). */
+  removeFolder(uri: vscode.Uri): void {
+    const folder = normalizePath(uri.fsPath);
+    for (const path of this.index.pathsUnder(folder)) {
+      this.remove(vscode.Uri.file(path));
+    }
+    for (const root of this.roots()) {
+      const path = this.locationOf(root)?.path;
+      if (path?.startsWith(`${folder}/`) === true) {
+        this.removeItems(path);
+      }
+    }
+  }
+
+  /** A folder created, or renamed here: the PHP files under it are read (spec S2, criterion 28). */
+  async addFolder(uri: vscode.Uri): Promise<void> {
+    const files = await vscode.workspace.findFiles(new vscode.RelativePattern(uri, '**/*.php'));
+    await Promise.all(files.map((file) => this.changedOnDisk(file)));
   }
 
   /** A saved PHP file: the Testo config file or a file it requires rebuilds the whole tree, any other file itself. */
-  private async changedOnDisk(uri: vscode.Uri): Promise<void> {
+  async changedOnDisk(uri: vscode.Uri): Promise<void> {
     if (this.configs.isConfigFile(uri)) {
       await this.discoverAll();
     } else {
@@ -245,13 +229,21 @@ export class TestTree implements vscode.Disposable {
   }
 
   /**
-   * Rebuilds the items of one file from its text; a file with no tests leaves the tree. A file read from disk is
-   * logged at [level] info, an edit at trace, so typing does not flood the log.
+   * Rebuilds the items of one file from its text, and of the files that depend on it (spec S2, criterion 27); a file
+   * with no tests leaves the tree. A file read from disk is logged at [level] info, an edit at trace, so typing does
+   * not flood the log.
    */
   update(uri: vscode.Uri, source: string, level: 'info' | 'trace' = 'trace'): void {
-    this.index.set(normalizePath(uri.fsPath), source);
+    const dependants = this.index.update(normalizePath(uri.fsPath), source);
     this.rebuild(uri, level);
+    this.rebuildAll(dependants, level);
     this.warnDuplicates();
+  }
+
+  private rebuildAll(paths: readonly string[], level: 'info' | 'trace'): void {
+    for (const path of paths) {
+      this.rebuild(vscode.Uri.file(path), level);
+    }
   }
 
   /** Rebuilds the items of one file from the index. */
@@ -286,10 +278,11 @@ export class TestTree implements vscode.Disposable {
   }
 
   /** A file deleted or out of the scope: it leaves the index and the tree. */
-  private remove(uri: vscode.Uri): void {
+  remove(uri: vscode.Uri): void {
     const path = normalizePath(uri.fsPath);
-    this.index.delete(path);
+    const dependants = this.index.delete(path);
     this.removeItems(path);
+    this.rebuildAll(dependants, 'info');
     this.warnDuplicates();
   }
 
@@ -343,10 +336,4 @@ function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | un
 async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {
   const settings = readSettings(folder.uri);
   return vscode.workspace.findFiles(new vscode.RelativePattern(folder, settings.include), settings.exclude);
-}
-
-/** Whether `testo.include` and `testo.exclude` of the file's workspace folder let it in; outside every folder, no. */
-function isInScope(uri: vscode.Uri): boolean {
-  const folder = vscode.workspace.getWorkspaceFolder(uri);
-  return folder !== undefined && inScope(relative(folder.uri.fsPath, uri.fsPath), readSettings(folder.uri));
 }

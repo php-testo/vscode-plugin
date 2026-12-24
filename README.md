@@ -43,8 +43,8 @@ VS Code allows.
   Lifecycle hooks are left out. A test inherited from a parent class or a trait of the workspace is listed under the
   concrete class and opens where it is declared; an abstract class is listed with the tests it has in its concrete
   subclasses; running it runs those tests in the subclasses, and it takes the worst of their outcomes once each of
-  them has one. Attribute names are resolved through `use` imports. The list follows edits to a file as you type;
-  what other files inherit from it updates on **Refresh Tests**.
+  them has one. Attribute names are resolved through `use` imports. The list follows edits to a file as you type,
+  together with the files that inherit from it, use its traits or take data from its providers.
 - **Discovery log.** When a test is missing from the Testing view, open **View › Output** and pick **Testo**. It
   shows, per workspace folder, the run directory, the config file read (or none), the suite locations, how many PHP
   files were scanned, the tests found in each file, or that it has none or lies outside every suite location, and
