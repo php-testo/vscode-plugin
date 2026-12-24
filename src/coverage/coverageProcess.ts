@@ -1,6 +1,6 @@
 import type { TestLocation } from '../testo/locationHint';
-import { coverageArguments, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from './arguments';
 import * as path from 'node:path';
+import { coverageArguments, engineEnvironment, enginePhpArguments, engineVariables, flagReports, isBenchTarget } from './arguments';
 import type { AnnouncedReport, CoverageProcess } from './coverageRun';
 import type { CoverageSettings } from './settings';
 
@@ -35,6 +35,8 @@ export interface CoverageProcessStart {
   readonly phpArguments: readonly string[];
   /** The child's whole environment; absent: it inherits the extension's own. */
   readonly environment?: Readonly<Record<string, string | undefined>>;
+  /** Only the variables the extension sets, for a wrapper that passes them through `env` (S10 criterion 11). */
+  readonly variables: Readonly<Record<string, string>>;
   /** Lines for the run output before the process starts. */
   readonly notes: readonly string[];
   /** The process announced a report through `testoReport` (criterion 18). */
@@ -68,6 +70,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
     testoArguments,
     phpArguments: enginePhpArguments(settings.engine),
     ...(environment === undefined ? {} : { environment }),
+    variables: engineVariables(settings.engine),
     notes,
     announce: (report) => {
       const relative = report.relativePath === undefined ? [] : [path.join(cwd, report.relativePath)];
