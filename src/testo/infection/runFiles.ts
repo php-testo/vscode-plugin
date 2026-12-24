@@ -7,7 +7,7 @@ export const RUN_FILE_LIMIT = 4 * 1024 * 1024;
 
 /**
  * [local], a host path a mutation run recorded, in the form to read or open, or undefined when it is not an absolute
- * local path inside one of [roots] (the workspace folders). A run may come from an imported zip, whose `mutation.json`
+ * local path inside one of [roots] (the workspace folders; a drive path is compared ignoring case). A run may come from an imported zip, whose `mutation.json`
  * can name any path: a UNC path would send a login to its host, a device or a FIFO would block a read.
  */
 export function runFilePath(local: string, roots: readonly string[]): string | undefined {
@@ -16,9 +16,11 @@ export function runFilePath(local: string, roots: readonly string[]): string | u
     return undefined;
   }
   const clean = path.posix.normalize(slashed);
+  const windows = /^[a-z]:\//.test(clean);
+  const compared = windows ? clean.toLowerCase() : clean;
   const inside = roots.some((root) => {
     const folder = path.posix.normalize(normalizePath(root)).replace(/\/+$/, '');
-    return !folder.startsWith('//') && clean.startsWith(`${folder}/`);
+    return !folder.startsWith('//') && compared.startsWith(`${windows ? folder.toLowerCase() : folder}/`);
   });
   return inside ? clean : undefined;
 }

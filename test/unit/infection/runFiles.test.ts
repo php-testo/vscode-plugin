@@ -16,6 +16,15 @@ describe('runFilePath', () => {
     expect(runFilePath('/home/me/app/src/Calc.php', roots)).toBe('/home/me/app/src/Calc.php');
   });
 
+  it('matches a Windows path inside a workspace folder whose case differs (Windows paths ignore case)', () => {
+    expect(runFilePath('D:\\git\\app\\src\\Calc.php', ['D:\\Git\\App'])).toBe('d:/git/app/src/Calc.php');
+    expect(runFilePath('D:\\GIT\\APP-old\\a.php', ['D:\\git\\app'])).toBeUndefined();
+  });
+
+  it('keeps the case of a POSIX path significant', () => {
+    expect(runFilePath('/home/me/App/src/Calc.php', ['/home/me/app'])).toBeUndefined();
+  });
+
   it('refuses a UNC path, a device path, a relative path and a path outside every workspace folder', () => {
     expect(runFilePath('\\\\host\\share\\a.php', roots)).toBeUndefined();
     expect(runFilePath('//host/share/a.php', ['//host/share'])).toBeUndefined();
