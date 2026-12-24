@@ -24,6 +24,6 @@ describe('the extension id in the stores', () => {
   });
 
   it('is the id the extension looks itself up by', () => {
-    expect(read('src/vscode/testRunner.ts')).toContain("getExtension('Testo.testo-vscode')");
+    expect(read('src/vscode/runJob.ts')).toContain("getExtension('Testo.testo-vscode')");
   });
 });
