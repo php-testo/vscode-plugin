@@ -11,7 +11,7 @@ import {
   type MutationRunInfo,
 } from './archive';
 import { infectionArguments } from './arguments';
-import type { MutationStaging, StopInContainer } from './container';
+import type { MutationStaging, StopMutationInContainer } from './container';
 import { assembleCoverage, coveredSourceFiles, type ProcessReports } from './coverageCopy';
 import { applyTextLog, endedBeforeFirstMutant, MutationRun } from './model';
 import { startInfection, type KillTree, type SpawnTool, type ToolOutcome } from './process';
@@ -32,8 +32,11 @@ export interface MutationLaunchSpec {
   readonly processIndex: number;
   readonly title: string;
   readonly reports: ProcessReports;
-  /** The process to run for Infection's arguments: `<testo.php> <infection> <args>`, under a prefix when one is set. */
-  readonly command: (args: readonly string[]) => ProcessCommand;
+  /**
+   * The process to run for Infection's arguments: `<testo.php> <infection> <args>`, under a prefix when one is set;
+   * [startedAt] names the mutation run.
+   */
+  readonly command: (args: readonly string[], startedAt: number) => ProcessCommand;
   /** The process's working directory. */
   readonly cwd: string;
   readonly environment?: Readonly<Record<string, string | undefined>>;
@@ -47,7 +50,7 @@ export interface MutationLaunchSpec {
   /** Under a command prefix: where Infection writes when the container cannot reach the run folder (spec S10, criterion 21). */
   readonly staging?: MutationStaging;
   /** Under a command prefix: kills Infection in the container on a stop (spec S10, criterion 13). */
-  readonly stop?: StopInContainer;
+  readonly stop?: StopMutationInContainer;
   /** Called while the stream changes the run, for progress. */
   readonly onChange?: () => void;
   readonly now?: () => number;
@@ -172,7 +175,7 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
 
   const onReleased = (): void => {
     // The process is gone: staged outputs come back before the text log is read, for kept and unconfirmed runs alike.
-    for (const problem of spec.staging?.collect(dir, output) ?? []) {
+    for (const problem of spec.staging?.collect(dir, output, startedAt) ?? []) {
       run.appendLog(problem);
     }
     release();
@@ -189,6 +192,7 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     }
   };
 
+  const stopMutation = spec.stop;
   let infection: ReturnType<typeof startInfection>;
   try {
     assembleCoverage(spec.reports, coverage);
@@ -201,13 +205,13 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       ...(spec.filter === undefined ? {} : { filter: spec.filter }),
     });
     infection = startInfection({
-      command: spec.command(args),
+      command: spec.command(args, startedAt),
       cwd: spec.cwd,
       ...(spec.environment === undefined ? {} : { environment: spec.environment }),
       stream,
       coverage,
       onReleased,
-      ...(spec.stop === undefined ? {} : { stopInContainer: spec.stop }),
+      ...(stopMutation === undefined ? {} : { stopInContainer: (closed: Promise<void>) => stopMutation(closed, startedAt) }),
       warn: (message) => {
         run.appendLog(message);
       },

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { TEXT_LOG } from './archive';
-import { HTML_REPORT } from './launch';
+import { COVERAGE_COPY, HTML_REPORT } from './launch';
 import { processCommand, type ProcessCommand } from '../containerCommand';
 import { killCommand, readPid, waitForPid } from '../containerStop';
 import type { PathMapper } from '../pathMapping';
@@ -32,19 +32,28 @@ export interface InfectionContainerInput {
 
 /** Where Infection writes when the container cannot reach the run folder, and how its outputs come back (criterion 21). */
 export interface MutationStaging {
-  /** The folder Infection writes to on the host: [runDir] when the container reaches it, else a staging folder. */
+  /**
+   * The folder the mutation run started at [startedAt] writes to on the host: [runDir] when the container reaches it,
+   * else a staging folder. Makes the folder of the run's pid file either way.
+   */
   outputDir(runDir: string, startedAt: number): string;
-  /** Copies the staged outputs Infection wrote back to [runDir] and deletes the staged folder; gives what could not be done. */
-  collect(runDir: string, outputDir: string): string[];
+  /**
+   * Copies the staged outputs Infection wrote back to [runDir], deletes the staged folder and the pid file of the run
+   * started at [startedAt]; gives what could not be done.
+   */
+  collect(runDir: string, outputDir: string, startedAt: number): string[];
 }
 
 /** Stops Infection in the container once its wrapper wrote a pid, while [closed] has not settled; gives that pid. */
 export type StopInContainer = (closed: Promise<void>) => Promise<string | undefined>;
 
+/** [StopInContainer] for the mutation run started at [startedAt], whose wrapper writes its own pid file. */
+export type StopMutationInContainer = (closed: Promise<void>, startedAt: number) => Promise<string | undefined>;
+
 /** How Infection runs for [InfectionContainerInput]: the parts `MutationLaunchSpec` takes. */
 export interface InfectionContainer {
-  /** `<php> <options> <infection> <args>`, through the prefix and the pid wrapper when one is set. */
-  command(args: readonly string[]): ProcessCommand;
+  /** `<php> <options> <infection> <args>` for the mutation run started at [startedAt], through the prefix and its pid wrapper when one is set. */
+  command(args: readonly string[], startedAt: number): ProcessCommand;
   /** A host path as Infection names it. */
   toInterpreter(hostPath: string): string;
   /** A path Infection names, on the host; undefined outside every mapping. */
@@ -52,18 +61,23 @@ export interface InfectionContainer {
   /** Undefined unless a prefix is set. */
   readonly staging: MutationStaging | undefined;
   /** Undefined unless a prefix is set. */
-  readonly stop: StopInContainer | undefined;
+  readonly stop: StopMutationInContainer | undefined;
 }
 
-/** The file the wrapper writes Infection's pid to: `.testo-staging/<run>/p<N>/infection.pid`. */
-export function infectionPidFile(cwd: string, runId: string, processIndex: number): string {
-  return `${stagingPaths(cwd, runId, processIndex).process}/infection.pid`;
+/** The file the wrapper of the mutation run started at [startedAt] writes Infection's pid to: `.testo-staging/<run>/p<N>/infection/<ms>/infection.pid`. */
+export function infectionPidFile(cwd: string, runId: string, processIndex: number, startedAt: number): string {
+  return `${mutationFolder(cwd, runId, processIndex, startedAt)}/infection.pid`;
+}
+
+/** `.testo-staging/<run>/p<N>/infection/<ms>`: the run's pid file, and its outputs when the container cannot reach the run folder. */
+function mutationFolder(cwd: string, runId: string, processIndex: number, startedAt: number): string {
+  return `${stagingPaths(cwd, runId, processIndex).process}/infection/${String(startedAt)}`;
 }
 
 export function infectionContainer(input: InfectionContainerInput): InfectionContainer {
   const { mapper } = input;
   return {
-    command: (args) =>
+    command: (args, startedAt) =>
       processCommand({
         prefix: input.prefix,
         php: input.php,
@@ -72,7 +86,7 @@ export function infectionContainer(input: InfectionContainerInput): InfectionCon
         testoArguments: args,
         mapper,
         cwd: input.cwd,
-        pidFile: infectionPidFile(input.cwd, input.runId, input.processIndex),
+        pidFile: infectionPidFile(input.cwd, input.runId, input.processIndex, startedAt),
         ...(input.variables === undefined ? {} : { variables: input.variables }),
       }),
     toInterpreter: (hostPath) => mapper.toContainer(hostPath),
@@ -92,10 +106,11 @@ export function infectionContainer(input: InfectionContainerInput): InfectionCon
 const KEPT_OUTPUTS = [HTML_REPORT, TEXT_LOG];
 
 /**
- * Staging of spec S10 criteria 18-20 for Infection. Before the start: `p<N>/` and `.testo-staging/.gitignore`, for the
- * wrapper's pid file, and `p<N>/infection/<ms>/` when the container cannot reach the run folder. Once the process is
- * gone: the report and text log come back, the pid file and the staged folder go, then each folder up to
- * `.testo-staging` that is left empty. A file that cannot be copied stays, with the folders that hold it.
+ * Staging of spec S10 criteria 18-20 for Infection. Before the start: `.testo-staging/.gitignore` and
+ * `p<N>/infection/<ms>/`, for the wrapper's pid file and, when the container cannot reach the run folder, the outputs.
+ * Once the process is gone: the report and text log come back, the coverage copy, the pid file and the staged folder go,
+ * then each folder up to `.testo-staging` that is left empty. A file that cannot be copied stays, with the folders that
+ * hold it.
  */
 function staging(input: InfectionContainerInput): MutationStaging {
   const paths = stagingPaths(input.cwd, input.runId, input.processIndex);
@@ -103,14 +118,12 @@ function staging(input: InfectionContainerInput): MutationStaging {
   return {
     outputDir: (runDir, startedAt) => {
       runStaging.prepare(input.cwd, input.processIndex);
-      if (input.mapper.isMapped(runDir)) {
-        return runDir;
-      }
-      const staged = `${paths.process}/infection/${String(startedAt)}`;
+      const staged = mutationFolder(input.cwd, input.runId, input.processIndex, startedAt);
       mkdirSync(staged, { recursive: true });
-      return staged;
+      return input.mapper.isMapped(runDir) ? runDir : staged;
     },
-    collect: (runDir, outputDir) => {
+    collect: (runDir, outputDir, startedAt) => {
+      const folder = mutationFolder(input.cwd, input.runId, input.processIndex, startedAt);
       const warnings: string[] = [];
       const removeFailures: string[] = [];
       /** [kind] tree: a folder and what it holds; folder: an empty folder; file: a file, when it is there. */
@@ -142,14 +155,13 @@ function staging(input: InfectionContainerInput): MutationStaging {
             warnings.push(`Could not copy ${path.posix.relative(paths.root, from)} from ${STAGING_FOLDER}: ${messageOf(error)}.`);
           }
         }
-        if (!kept) {
-          remove(outputDir, 'tree');
-        }
+        // The coverage copy is an input: it goes once Infection exited, even beside a report that stays (criterion 21).
+        remove(kept ? `${outputDir}/${COVERAGE_COPY}` : outputDir, 'tree');
       }
-      remove(infectionPidFile(input.cwd, input.runId, input.processIndex), 'file');
-      for (const folder of [`${paths.process}/infection`, paths.process, paths.run]) {
-        if (isEmptyFolder(folder)) {
-          remove(folder, 'folder');
+      remove(infectionPidFile(input.cwd, input.runId, input.processIndex, startedAt), 'file');
+      for (const empty of [folder, `${paths.process}/infection`, paths.process, paths.run]) {
+        if (isEmptyFolder(empty)) {
+          remove(empty, 'folder');
         }
       }
       const left = existsSync(paths.root) ? readdirSync(paths.root) : [];
@@ -171,11 +183,11 @@ function messageOf(error: unknown): string {
 }
 
 /** The stop of spec S10 criterion 13 for Infection: the kill script through the prefix, with the pid its wrapper wrote. */
-function stopper(input: InfectionContainerInput): StopInContainer {
-  const pidFile = infectionPidFile(input.cwd, input.runId, input.processIndex);
+function stopper(input: InfectionContainerInput): StopMutationInContainer {
   const readText = input.readText ?? nodeStagingFs.readText;
   const spawnKill = input.spawnKill ?? nodeSpawnKill;
-  return async (closed) => {
+  return async (closed, startedAt) => {
+    const pidFile = infectionPidFile(input.cwd, input.runId, input.processIndex, startedAt);
     const pid = await waitForPid(() => readPid(readText(pidFile)), closed);
     if (pid !== undefined) {
       const kill = killCommand(input.prefix, input.mapper.toContainer(input.cwd), pid);
