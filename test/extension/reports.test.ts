@@ -3,15 +3,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
+import { useTestPhp } from './testItems';
 
 describe('Testo reports', () => {
   let api: TestoExtensionApi;
 
   before(async () => {
-    const php = process.env['TESTO_PHP'];
-    if (php !== undefined && php !== '') {
-      await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
-    }
+    await useTestPhp();
     const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await (await extension.activate()).api;

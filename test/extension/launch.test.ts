@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
+import { useTestPhp } from './testItems';
 
 interface LaunchedRun {
   readonly profile: string | undefined;
@@ -51,10 +52,7 @@ describe('Testo in Run and Debug', () => {
   let folder: vscode.WorkspaceFolder;
 
   before(async () => {
-    const php = process.env['TESTO_PHP'];
-    if (php !== undefined && php !== '') {
-      await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
-    }
+    await useTestPhp();
     const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await (await extension.activate()).api;

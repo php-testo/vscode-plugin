@@ -47,12 +47,24 @@ export function recordOutcomes(controller: vscode.TestController): Map<string, s
   return outcomes;
 }
 
-/** Activates the extension with the PHP of `TESTO_PHP` and waits for the first discovery. */
-export async function activateTesto(): Promise<TestoExtensionApi> {
+/** The PHP the extension tests run: `TESTO_PHP`, else `php` from the `PATH`. */
+export function testPhp(): string {
   const php = process.env['TESTO_PHP'];
-  if (php !== undefined && php !== '') {
-    await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
-  }
+  return php !== undefined && php !== '' ? php : 'php';
+}
+
+/**
+ * Sets `testo.php` to `TESTO_PHP`, or removes it. The test VS Code keeps its user settings between runs, so a value an
+ * earlier run left there would otherwise decide which PHP runs.
+ */
+export async function useTestPhp(): Promise<void> {
+  const php = process.env['TESTO_PHP'];
+  await vscode.workspace.getConfiguration('testo').update('php', php !== undefined && php !== '' ? php : undefined, vscode.ConfigurationTarget.Global);
+}
+
+/** Activates the extension with the PHP of {@link useTestPhp} and waits for the first discovery. */
+export async function activateTesto(): Promise<TestoExtensionApi> {
+  await useTestPhp();
   const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
   assert.ok(extension, 'the extension is installed');
   const api = await (await extension.activate()).api;

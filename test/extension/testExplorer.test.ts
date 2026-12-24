@@ -7,6 +7,7 @@ import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import { DebugRunLock } from '../../src/testo/debugRun';
 import type { RunObserver } from '../../src/testo/runObserver';
 import { TestRunner } from '../../src/vscode/testRunner';
+import { testPhp, useTestPhp } from './testItems';
 
 /** What the extension reported on a run, by test item label. */
 interface Reported {
@@ -86,10 +87,7 @@ describe('Testo in the Test Explorer', () => {
   let api: TestoExtensionApi;
 
   before(async () => {
-    const php = process.env['TESTO_PHP'];
-    if (php !== undefined && php !== '') {
-      await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
-    }
+    await useTestPhp();
     const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await (await extension.activate()).api;
@@ -443,8 +441,7 @@ describe('Testo in the Test Explorer', () => {
     const testo = vscode.workspace.getConfiguration('testo');
     const validate = vscode.workspace.getConfiguration('php.validate');
     const own = testo.inspect<string>('php')?.globalValue;
-    const fromEnvironment = process.env['TESTO_PHP'];
-    const php = fromEnvironment !== undefined && fromEnvironment !== '' ? fromEnvironment : 'php';
+    const php = testPhp();
     await testo.update('php', undefined, vscode.ConfigurationTarget.Global);
     await validate.update('executablePath', php, vscode.ConfigurationTarget.Global);
     try {

@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
-import { child } from './testItems';
+import { child, useTestPhp } from './testItems';
 
 /** The folder of the latest run, found from its HTML report in `p0/`. */
 function latestRunFolder(api: TestoExtensionApi): string {
@@ -22,10 +22,7 @@ describe('Testo history (S7.2-S7.4)', () => {
   let api: TestoExtensionApi;
 
   before(async () => {
-    const php = process.env['TESTO_PHP'];
-    if (php !== undefined && php !== '') {
-      await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
-    }
+    await useTestPhp();
     const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await (await extension.activate()).api;
