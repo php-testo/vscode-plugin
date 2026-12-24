@@ -39,7 +39,9 @@ describe('Testo reports', () => {
     const record = JSON.parse(fs.readFileSync(path.join(runFolder, 'run.json'), 'utf8')) as Record<string, unknown>;
     assert.deepEqual(
       { format: record['format'], profile: record['profile'], folders: record['folders'], label: record['label'], request: record['request'], retention: record['retention'], cancelled: record['cancelled'], reports: record['reports'] },
-      { format: 1, profile: 'run', folders: [vscode.workspace.workspaceFolders?.[0]?.uri.fsPath], label: 'All tests', request: 'all', retention: 'auto', cancelled: false, reports },
+      { format: 1, profile: 'run', folders: [vscode.workspace.workspaceFolders?.[0]?.uri.fsPath], label: 'All tests', request: 'all', retention: 'auto', cancelled: false,
+        // A report written into the run folder records its place there (S7 criterion 5, review of c03704d).
+        reports: reports.map((report) => ({ ...report, copy: report.format === 'html' ? 'p0/report.html' : 'p0/junit.xml' })) },
     );
     assert.equal(typeof record['endedAt'], 'number');
     // S7 criterion 2: the Testo version the fixture's composer.lock installs.

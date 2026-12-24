@@ -5,6 +5,7 @@ import { readManifestFile, recordOf } from './runFolderFiles';
 import type { RunManifest, WrittenReport } from './runManifest';
 import { readEventLog, type RecordedEvent } from './runArchive';
 import type { RunObserver } from './runObserver';
+import { normalizePath } from './locationHint';
 
 /** A clock that tells a set time while a replay runs and the real time otherwise (S7 criterion 13). */
 export class ReplayClock {
@@ -75,7 +76,11 @@ function dispatch(event: RecordedEvent, target: RunObserver): void {
  */
 export function replayReports(reports: readonly WrittenReport[], runFolder: string): RunReports {
   const decisions = new RunReports({ autoOpen: 'never', notify: false });
-  const located = reports.map((report) => (report.copy === undefined ? report : { ...report, path: path.join(runFolder, report.copy) }));
+  const located = reports.map((report) => {
+    const copy = report.copy === undefined ? undefined : path.join(runFolder, report.copy);
+    // A run replayed from its own folder keeps the recorded path, the one its live buttons showed.
+    return copy === undefined || normalizePath(copy) === normalizePath(report.path) ? report : { ...report, path: copy };
+  });
   for (const report of located) {
     decisions.announce(report);
   }

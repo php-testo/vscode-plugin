@@ -104,6 +104,12 @@ describe('replayReports (S7 criterion 15)', () => {
     ]);
     expect(reports.act(reports.buttons('Reveal')[0]?.path ?? '', 'press', 'tab')).toMatchObject({ kind: 'open', how: 'tab' });
   });
+
+  it('keeps the recorded path of a report in its own run folder, so the replay shows the button the live run showed', () => {
+    const report = { format: 'html', path: 'd:/proj/run/p0/report.html', name: 'HTML report', folder: 'd:/proj', copy: 'p0/report.html' };
+
+    expect(replayReports([report], 'D:\\proj\\run').buttons('Reveal').map((button) => button.path)).toEqual(['d:/proj/run/p0/report.html']);
+  });
 });
 
 describe('loadReplay (S7 criteria 14, 16)', () => {
