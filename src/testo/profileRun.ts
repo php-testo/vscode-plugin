@@ -2,6 +2,7 @@ import { filterOf, type ProcessArguments } from './commandLine';
 import { debugEnvironment } from './debugLaunch';
 import type { TestLocation } from './locationHint';
 import type { TestoProfile } from './profiles';
+import { stringRecord } from './jsonShape';
 
 /** The `--suite` and `--group` arguments of a profile (criterion 8); an excluded group gets one leading `!`. */
 export function filterArguments(filter: Pick<TestoProfile, 'suites' | 'groups' | 'excludeGroups'>): string[] {
@@ -47,7 +48,7 @@ export function profileSettings(
     if (key !== 'env') {
       return value;
     }
-    return mergeEnvironment(stringsOf(folder(key)), stringsOf(value), namesIgnoreCase);
+    return mergeEnvironment(stringRecord(folder(key)), stringRecord(value), namesIgnoreCase);
   };
 }
 
@@ -168,11 +169,5 @@ export function processLaunch(input: {
 
 function withoutTypes(parts: ProcessArguments): ProcessArguments {
   return Object.fromEntries(Object.entries(parts).filter(([key]) => key !== 'types')) as ProcessArguments;
-}
-
-function stringsOf(value: unknown): Record<string, string> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-    : {};
 }
 

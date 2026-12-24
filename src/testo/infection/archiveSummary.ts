@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { isRecord } from '../jsonShape';
+import { isRecord, stringRecord } from '../jsonShape';
 import type { MutantStatus, MutationRun } from './model';
 
 /** A mutation run's summary in its folder. */
@@ -155,13 +155,6 @@ function whole(value: unknown): number {
 
 function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
-}
-
-function stringRecord(value: unknown): Record<string, string> {
-  if (!isRecord(value)) {
-    return {};
-  }
-  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 }
 
 const STATUSES: ReadonlySet<string> = new Set<MutantStatus>([

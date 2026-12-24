@@ -2,6 +2,7 @@ import type { Verdict } from '../panel/model/runModel';
 import type { HistoryProfile, Retention } from './retention';
 import type { ContainerLaunch } from './runObserver';
 import type { RunScope } from './runScope';
+import { isRecord, isStringList } from './jsonShape';
 
 /** A report a run wrote, as `run.json` keeps it: [folder] is the workspace folder of the process that wrote it. */
 export interface WrittenReport {
@@ -86,7 +87,7 @@ export function readManifest(text: string): ManifestRead {
   } catch {
     return { kind: 'invalid' };
   }
-  if (!isObject(value) || typeof value['format'] !== 'number') {
+  if (!isRecord(value) || typeof value['format'] !== 'number') {
     return { kind: 'invalid' };
   }
   if (value['format'] > MANIFEST_FORMAT) {
@@ -100,14 +101,14 @@ function isManifest(v: Record<string, unknown>): v is Record<string, unknown> & 
   return (
     isProfile(v['profile']) &&
     optional(v['profileName'], (each) => typeof each === 'string') &&
-    isStrings(v['folders']) &&
+    isStringList(v['folders']) &&
     typeof v['label'] === 'string' &&
     typeof v['startedAt'] === 'number' &&
     isRequest(v['request']) &&
     isVersions(v['versions']) &&
     isRetention(v['retention']) &&
     optional(v['processes'], (each) => Array.isArray(each) && each.every(isProcess)) &&
-    optional(v['counts'], (each) => isObject(each) && Object.values(each).every((count) => typeof count === 'number')) &&
+    optional(v['counts'], (each) => isRecord(each) && Object.values(each).every((count) => typeof count === 'number')) &&
     optional(v['verdict'], (each) => each === 'success' || each === 'failure' || each === 'successCancelled' || each === 'failureCancelled') &&
     optional(v['reports'], (each) => Array.isArray(each) && each.every(isReport)) &&
     optional(v['cancelled'], (each) => typeof each === 'boolean') &&
@@ -117,14 +118,6 @@ function isManifest(v: Record<string, unknown>): v is Record<string, unknown> & 
 
 function optional(value: unknown, check: (value: unknown) => boolean): boolean {
   return value === undefined || check(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((each) => typeof each === 'string');
 }
 
 function isProfile(value: unknown): value is HistoryProfile {
@@ -138,18 +131,18 @@ function isRetention(value: unknown): value is Retention {
 function isRequest(value: unknown): value is RunRequest {
   return (
     value === 'all' ||
-    (isObject(value) && isStrings(value['include']) && isStrings(value['exclude'])) ||
-    (isObject(value) && typeof value['folder'] === 'string' && isScope(value['scope']))
+    (isRecord(value) && isStringList(value['include']) && isStringList(value['exclude'])) ||
+    (isRecord(value) && typeof value['folder'] === 'string' && isScope(value['scope']))
   );
 }
 
 function isScope(value: unknown): value is RunScope {
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   switch (value['kind']) {
     case 'group':
-      return isStrings(value['groups']);
+      return isStringList(value['groups']);
     case 'suite':
       return typeof value['config'] === 'string' && typeof value['suite'] === 'string';
     case 'config':
@@ -160,15 +153,15 @@ function isScope(value: unknown): value is RunScope {
 }
 
 function isVersions(value: unknown): boolean {
-  return isObject(value) && typeof value['extension'] === 'string' && optional(value['testo'], (each) => typeof each === 'string');
+  return isRecord(value) && typeof value['extension'] === 'string' && optional(value['testo'], (each) => typeof each === 'string');
 }
 
 function isProcess(value: unknown): boolean {
   return (
-    isObject(value) &&
+    isRecord(value) &&
     typeof value['folder'] === 'string' &&
     typeof value['cwd'] === 'string' &&
-    isStrings(value['command']) &&
+    isStringList(value['command']) &&
     (typeof value['exitCode'] === 'number' || value['exitCode'] === null) &&
     optional(value['container'], isContainerLaunch)
   );
@@ -177,10 +170,10 @@ function isProcess(value: unknown): boolean {
 /** Whether [value] is a {@link ContainerLaunch} as `run.json` and `output.log` keep it. */
 export function isContainerLaunch(value: unknown): value is ContainerLaunch {
   return (
-    isObject(value) &&
-    isStrings(value['prefix']) &&
+    isRecord(value) &&
+    isStringList(value['prefix']) &&
     Array.isArray(value['mappings']) &&
-    value['mappings'].every((mapping) => isObject(mapping) && typeof mapping['host'] === 'string' && typeof mapping['container'] === 'string') &&
+    value['mappings'].every((mapping) => isRecord(mapping) && typeof mapping['host'] === 'string' && typeof mapping['container'] === 'string') &&
     typeof value['echo'] === 'string' &&
     typeof value['cwd'] === 'string'
   );
@@ -188,7 +181,7 @@ export function isContainerLaunch(value: unknown): value is ContainerLaunch {
 
 function isReport(value: unknown): value is WrittenReport {
   return (
-    isObject(value) &&
+    isRecord(value) &&
     ['format', 'path', 'name', 'folder'].every((key) => typeof value[key] === 'string') &&
     optional(value['copy'], (each) => typeof each === 'string')
   );
