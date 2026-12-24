@@ -354,6 +354,19 @@ describe('RunFolders: the history (S7 criteria 8, 9, 11)', { timeout: 30_000 }, 
     expect(runIds()).toEqual([next]);
   });
 
+  it('leaves the discard run the panel shows on disk when another run ends, as clear() does', () => {
+    const first = folders.start(start());
+    const shown = folders.start(start());
+    folders.setRetention(shown.id, 'discard');
+    folders.end(shown.id, { ...ENDING, reports: [] }, 5, shown.id);
+
+    folders.end(first.id, { ...ENDING, reports: [] }, 5, shown.id);
+    expect(runIds()).toEqual([first.id, shown.id]);
+
+    finishedRun();
+    expect(runIds()).not.toContain(shown.id);
+  });
+
   it('Delete Unlocked leaves a locked run alone, also when the panel shows it or it is in progress', () => {
     const shown = finishedRun();
     folders.setRetention(shown, 'locked');

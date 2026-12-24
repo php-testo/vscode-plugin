@@ -55,7 +55,7 @@ export class ReportService implements vscode.Disposable {
   /** The latest started run: the one the panel shows, unless it shows [replay]. */
   private readonly current = new LatestRun<ReportRun>();
   /** The report buttons of the replay the panel shows, until a run starts (S7 criterion 15). */
-  private replay: RunReports | undefined;
+  private replay: { readonly id: string; readonly reports: RunReports } | undefined;
   private readonly archived = new vscode.EventEmitter<void>();
   /** Fires when a run is archived or the cleanup at its end deleted runs (S7 criterion 25). */
   readonly onDidArchive = this.archived.event;
@@ -82,9 +82,9 @@ export class ReportService implements vscode.Disposable {
     return this.current.get()?.id;
   }
 
-  /** The panel shows a replay with the report buttons of [reports] (S7 criterion 15). */
-  showReplay(reports: RunReports): void {
-    this.replay = reports;
+  /** The panel shows the replay of run [id] with the report buttons of [reports] (S7 criterion 15). */
+  showReplay(id: string, reports: RunReports): void {
+    this.replay = { id, reports };
     this.buttons(reports.buttons(REVEAL_LABEL));
   }
 
@@ -127,13 +127,13 @@ export class ReportService implements vscode.Disposable {
   private async perform(path: string, action: 'press' | ReportMenuAction): Promise<void> {
     const replay = this.replay;
     const openIn = readReportSettings(undefined).openIn;
-    const effect = replay === undefined ? this.current.get()?.act(path, action, openIn) : replay.act(path, action, openIn);
+    const effect = replay === undefined ? this.current.get()?.act(path, action, openIn) : replay.reports.act(path, action, openIn);
     if (replay !== undefined) {
-      this.buttons(replay.buttons(REVEAL_LABEL));
+      this.buttons(replay.reports.buttons(REVEAL_LABEL));
     }
     switch (effect?.kind) {
       case 'open':
-        await this.open(effect.report, effect.how, replay === undefined ? this.latestNumber : (report) => replay.nameNumber(report));
+        await this.open(effect.report, effect.how, replay === undefined ? this.latestNumber : (report) => replay.reports.nameNumber(report));
         return;
       case 'reveal':
         await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(effect.path));
@@ -175,7 +175,9 @@ export class ReportService implements vscode.Disposable {
 
   private ended(id: string, written: readonly WrittenReport[], number: NameNumber, cancelled: boolean, summary: RunSummary): RunEndActions {
     const keep = historyKeep(vscode.workspace.getConfiguration('testo.history').get<unknown>('keep'));
-    const failure = this.folders.end(id, { ...summary, reports: written, cancelled }, keep);
+    // The run the panel shows stays on disk, a `discard` one too, as Clear History spares it (S7 criterion 7).
+    const shown = this.replay?.id ?? this.current.get()?.id;
+    const failure = this.folders.end(id, { ...summary, reports: written, cancelled }, keep, shown);
     if (failure !== undefined) {
       this.log.error(failure);
     }
