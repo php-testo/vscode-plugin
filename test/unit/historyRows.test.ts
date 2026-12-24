@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { historyRow, runColour, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
+import type { RunManifest } from '../../src/testo/runManifest';
+
+/** A complete run of the Run profile; cases follow `KT:TestoRunHistoryPresentationTest.kt:13-58`. */
+function manifest(fields: Partial<RunManifest> = {}): RunManifest {
+  return {
+    format: 1,
+    profile: 'run',
+    folders: ['d:/proj'],
+    label: 'All tests',
+    startedAt: 1_700_000_000_000,
+    request: 'all',
+    versions: { extension: '0.1.0' },
+    retention: 'auto',
+    processes: [],
+    counts: {},
+    reports: [],
+    cancelled: false,
+    endedAt: 1_700_000_005_000,
+    ...fields,
+  };
+}
+
+const at = (ms: number): string => `T${String(ms)}`;
+
+describe('runSummary (S7 criterion 11)', () => {
+  it('counts failed, error and aborted as failures, and not risky or skipped', () => {
+    expect(runSummary({ passed: 100, failed: 40, error: 1, aborted: 1, risky: 2, skipped: 1 })).toBe('145 total, 42 failed');
+  });
+
+  it('says so for a clean run', () => {
+    expect(runSummary({ passed: 10, skipped: 2 })).toBe('12 total, all passed');
+  });
+
+  it('has no tally for a run that reported no tests', () => {
+    expect(runSummary({})).toBe('no tests');
+    expect(runSummary(undefined)).toBe('no tests');
+  });
+});
+
+describe('runColour (S7 criterion 11)', () => {
+  it('is grey for a cancelled run whatever its tests said', () => {
+    expect(runColour(manifest({ cancelled: true, verdict: 'failure', counts: { failed: 2 } }))).toBe('cancelled');
+    expect(runColour(manifest({ verdict: 'failureCancelled' }))).toBe('cancelled');
+    expect(runColour(manifest({ verdict: 'successCancelled' }))).toBe('cancelled');
+  });
+
+  it('follows the verdict', () => {
+    expect(runColour(manifest({ verdict: 'failure', counts: { passed: 3 } }))).toBe('failed');
+    expect(runColour(manifest({ verdict: 'success', counts: { passed: 3 } }))).toBe('passed');
+  });
+
+  it('judges a run without a verdict by its tests', () => {
+    expect(runColour(manifest({ counts: { passed: 3, error: 1 } }))).toBe('failed');
+    expect(runColour(manifest({ counts: { passed: 3, risky: 1 } }))).toBe('passed');
+  });
+});
+
+describe('historyRow (S7 criterion 11)', () => {
+  it('gives the label, the time and the summary, and the profile icon', () => {
+    const row = historyRow(manifest({ label: 'MathTest and 2 more', counts: { passed: 2, failed: 1 }, verdict: 'failure' }), { shown: false, formatTime: at });
+
+    expect(row).toEqual({ label: 'MathTest and 2 more', description: 'T1700000000000 · 3 total, 1 failed', icon: 'run', colour: 'failed' });
+  });
+
+  it('marks a locked run and the run the panel shows', () => {
+    const row = historyRow(manifest({ profile: 'coverage', retention: 'locked', verdict: 'success', counts: { passed: 1 } }), { shown: true, formatTime: at });
+
+    expect(row.description).toBe('T1700000000000 · 1 total, all passed · locked · shown');
+    expect(row.icon).toBe('coverage');
+  });
+});
+
+describe('the empty history (S7 criterion 12)', () => {
+  it('quotes IDEA', () => {
+    expect(HISTORY_EMPTY).toBe('No archived Testo runs yet — run some tests first');
+  });
+});
