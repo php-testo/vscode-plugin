@@ -108,6 +108,18 @@ describe('RunStaging', { timeout: 30_000 }, () => {
     expect(readFileSync(`${runFolder}/p0/report.html`, 'utf8')).toBe('html');
   });
 
+  it('keeps a file it could not copy, and its folders, without a removal warning', () => {
+    const staging = new RunStaging('r1', failing(['junit.xml'], []));
+    const paths = staging.prepare(cwd, 0);
+    mkdirSync(`${paths.process}/logs`);
+    writeFileSync(`${paths.process}/logs/junit.xml`, 'junit');
+    writeFileSync(paths.pidFile, '7');
+    expect(staging.cleanUp(cwd, 0, `${runFolder}/p0`)).toEqual(['Could not copy r1/p0/logs/junit.xml from .testo-staging: disk full.']);
+    expect(readFileSync(`${paths.process}/logs/junit.xml`, 'utf8')).toBe('junit');
+    expect(existsSync(paths.pidFile)).toBe(false);
+    expect(readdirSync(`${cwd}/.testo-staging`).sort()).toEqual(['.gitignore', 'r1']);
+  });
+
   it('leaves what it cannot remove and says so once per run (criterion 25)', () => {
     const staging = new RunStaging('r1', failing([], ['.pid']));
     for (const index of [0, 1]) {
