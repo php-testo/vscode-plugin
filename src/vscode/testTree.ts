@@ -6,7 +6,7 @@ import { itemsOf, type ItemSpec } from '../discovery/testItems';
 import { WorkspaceIndex } from '../discovery/workspaceIndex';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
-import { SuiteConfigs, type DiscoveryLog } from './suiteConfigs';
+import type { DiscoveryLog, SuiteConfigs } from './suiteConfigs';
 import { filesOf, isInScope, watchTree } from './treeWatch';
 
 /**
@@ -24,7 +24,6 @@ export class TestTree implements vscode.Disposable {
   private readonly created = new Map<string, CreatedItem[]>();
   /** The file items made for a result in a file with no test the tree found. */
   private readonly filesFromOutput = new Set<string>();
-  private readonly configs: SuiteConfigs;
   /** Every PHP file in scope, so a test is found through parents, traits and providers in other files. */
   private index: WorkspaceIndex;
 
@@ -32,8 +31,8 @@ export class TestTree implements vscode.Disposable {
     private readonly controller: vscode.TestController,
     private readonly parser: Parser,
     private readonly log: DiscoveryLog,
+    private readonly configs: SuiteConfigs,
   ) {
-    this.configs = new SuiteConfigs(parser, log);
     this.index = new WorkspaceIndex(parser);
   }
 

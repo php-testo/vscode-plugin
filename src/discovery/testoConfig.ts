@@ -256,7 +256,7 @@ function merge(suite: DiscoveryRules, root: DiscoveryRules): DiscoveryRules {
 }
 
 /** Whether [node] is `new <any namespace>\<className>(…)`. */
-function isNew(node: Node, className: string): boolean {
+export function isNew(node: Node, className: string): boolean {
   if (node.type !== 'object_creation_expression') {
     return false;
   }
