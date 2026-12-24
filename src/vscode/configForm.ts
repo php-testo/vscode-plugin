@@ -17,6 +17,7 @@ export class ConfigForm implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private model: FormModel | undefined;
   private saving = false;
+  private queue: Promise<void> = Promise.resolve();
   private groupsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -58,13 +59,26 @@ export class ConfigForm implements vscode.Disposable {
     return this.model;
   }
 
-  /** Hands [value] to the form as if its webview had posted it. */
+  /**
+   * Hands [value] to the form as if its webview had posted it. Messages run one at a time in their order, so an edit
+   * sent during a save applies to the saved drafts and a Run right after a Save finds that save done. The test run a
+   * Run starts does not hold the queue; the promise settles once it ends.
+   */
   async receive(value: unknown): Promise<void> {
-    const message = parseFormMessage(value);
-    if (message !== undefined && this.model !== undefined) {
-      await this.handle(this.model, message);
+    const handled = this.queue.then(async (): Promise<{ readonly running?: Promise<void> }> => {
+      const message = parseFormMessage(value);
+      if (message === undefined || this.model === undefined) {
+        return {};
+      }
+      const running = await this.handle(this.model, message);
       this.post();
-    }
+      return running === undefined ? {} : { running };
+    });
+    this.queue = handled.then(
+      () => undefined,
+      () => undefined,
+    );
+    await (await handled).running;
   }
 
   private createPanel(): vscode.WebviewPanel {
@@ -92,7 +106,8 @@ export class ConfigForm implements vscode.Disposable {
     return panel;
   }
 
-  private async handle(model: FormModel, message: FormWebviewMessage): Promise<void> {
+  /** Applies [message]; for a Run, the test run it started. */
+  private async handle(model: FormModel, message: FormWebviewMessage): Promise<Promise<void> | undefined> {
     switch (message.type) {
       case 'ready':
         return;
@@ -127,8 +142,7 @@ export class ConfigForm implements vscode.Disposable {
         await this.save(model);
         return;
       case 'run':
-        await this.run(model);
-        return;
+        return (await this.run(model))?.running;
     }
   }
 
@@ -162,27 +176,26 @@ export class ConfigForm implements vscode.Disposable {
   }
 
   /** Saves, then runs the shown profile's Run kind, or a folder's built-in Run profile over its tests (criterion 19). */
-  private async run(model: FormModel): Promise<void> {
+  private async run(model: FormModel): Promise<{ readonly running: Promise<void> } | undefined> {
     const target = model.runTarget();
     if ('disabled' in target || !(await this.save(model))) {
-      return;
+      return undefined;
     }
     let profile = this.runProfile;
     if (target.kind !== 'folder') {
       const found = await this.namedProfiles.whenFound(target.name, 'run');
       if (found === undefined) {
         void vscode.window.showWarningMessage(`Testo: «${target.name}» is saved, but its run profile is not ready yet. Run it from the Test Explorer.`);
-        return;
+        return undefined;
       }
       profile = found;
     }
     const include = target.kind === 'folder' ? this.tree.itemsUnder(vscode.Uri.parse(target.uri)) : undefined;
     const cancellation = new vscode.CancellationTokenSource();
-    try {
-      await profile.runHandler(new vscode.TestRunRequest(include, undefined, profile), cancellation.token);
-    } finally {
+    const running = Promise.resolve(profile.runHandler(new vscode.TestRunRequest(include, undefined, profile), cancellation.token)).finally(() => {
       cancellation.dispose();
-    }
+    });
+    return { running };
   }
 
   /** The tab closed: with edits, the question of criterion 22; Cancel reopens it with them. */

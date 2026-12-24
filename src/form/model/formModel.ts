@@ -219,6 +219,12 @@ export class FormModel {
 
   /** Settings changed outside the form: shown at once without edits, else offered by Reload (criterion 21). */
   settingsChanged(snapshot: SettingsSnapshot): void {
+    // The settings the form shows: the echo of its own save, or an outside change undone; the edits stay.
+    if (JSON.stringify(snapshot) === JSON.stringify(this.snapshot)) {
+      this.pending = undefined;
+      this.outsideChange = false;
+      return;
+    }
     if (this.isDirty()) {
       this.outsideChange = true;
       this.pending = snapshot;
@@ -300,7 +306,7 @@ export class FormModel {
     this.snapshot = snapshot;
     this.pending = undefined;
     this.outsideChange = false;
-    this.original = draftsOf(snapshot, () => this.nextId());
+    this.original = keepIds(this.drafts, draftsOf(snapshot, () => this.nextId()));
     this.drafts = this.original;
     const again = shown === undefined
       ? undefined
@@ -342,6 +348,26 @@ export class FormModel {
     this.ids += 1;
     return `profile:${String(this.ids)}`;
   }
+}
+
+/** [next] with each profile under the id of the draft in [previous] of the same source and name. */
+function keepIds(previous: readonly Draft[], next: readonly Draft[]): Draft[] {
+  const free = new Map<string, string>();
+  for (const draft of previous) {
+    const key = draft.kind === 'profile' ? `${draft.source}\n${draft.name.trim()}` : undefined;
+    if (key !== undefined && !free.has(key)) {
+      free.set(key, draft.id);
+    }
+  }
+  return next.map((draft) => {
+    if (draft.kind !== 'profile') {
+      return draft;
+    }
+    const key = `${draft.source}\n${draft.name}`;
+    const id = free.get(key);
+    free.delete(key);
+    return id === undefined ? draft : { ...draft, id };
+  });
 }
 
 /** Whether [value] has the shape of a field of [kind]. */

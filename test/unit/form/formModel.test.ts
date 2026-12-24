@@ -397,6 +397,37 @@ describe('saving, outside changes and closing (criteria 20–22)', () => {
     expect(model.view()).toMatchObject({ dirty: false, header: { name: 'Unnamed' } });
   });
 
+  // Review point 5: the host queues messages that arrive during a save, so they name the drafts of before the save.
+  it('keeps the ids of the profiles across a save, so an edit sent during the save still lands', () => {
+    const model = new FormModel(snapshot([{ name: 'Mine' }], [{ name: 'Db' }]));
+    const db = selectProfile(model, 'Db');
+    model.setName(db, 'Database');
+    model.saved(snapshot([{ name: 'Mine' }], [{ name: 'Database' }]));
+    model.setField(db, 'php', 'php9');
+    expect(field(model, 'php').value).toBe('php9');
+    expect(model.writes().profiles).toEqual({ workspace: [{ name: 'Database', settings: { php: 'php9' } }] });
+  });
+
+  it("takes the form's own write, reported after the save, for no outside change", () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const db = selectProfile(model, 'Db');
+    model.setField(db, 'php', 'php8');
+    model.saved(snapshot([], [{ name: 'Db', settings: { php: 'php8' } }]));
+    model.setField(db, 'php', 'php9');
+    model.settingsChanged(snapshot([], [{ name: 'Db', settings: { php: 'php8' } }]));
+    expect(model.view()).toMatchObject({ outsideChange: false, dirty: true, canSave: true });
+  });
+
+  it('drops the banner when an outside change is undone, and Reload shows the list as it is (review 50849e4, 1)', () => {
+    const model = new FormModel(snapshot([], [{ name: 'A' }]));
+    model.setField(selectProfile(model, 'A'), 'php', 'php9');
+    model.settingsChanged(snapshot([], [{ name: 'A' }, { name: 'B' }]));
+    model.settingsChanged(snapshot([], [{ name: 'A' }]));
+    expect(model.view()).toMatchObject({ outsideChange: false, canSave: true, dirty: true });
+    model.reload();
+    expect(model.view().entries.map((entry) => entry.label)).not.toContain('B');
+  });
+
   it('offers Save on closing only while every field is valid', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }]));
     expect(model.closeChoices()).toEqual(['Save', "Don't Save", 'Cancel']);
