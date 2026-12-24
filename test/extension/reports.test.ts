@@ -12,7 +12,7 @@ describe('Testo reports', () => {
     if (php !== undefined && php !== '') {
       await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
     }
-    const extension = vscode.extensions.getExtension<TestoExtensionApi>('xepozz.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await extension.activate();
     await api.discovered;

@@ -90,7 +90,7 @@ describe('Testo in the Test Explorer', () => {
     if (php !== undefined && php !== '') {
       await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
     }
-    const extension = vscode.extensions.getExtension<TestoExtensionApi>('xepozz.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await extension.activate();
     await api.discovered;
@@ -129,7 +129,7 @@ describe('Testo in the Test Explorer', () => {
   });
 
   it('puts Run and Debug of the file into the editor title run menu of Testo test files only', () => {
-    const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
+    const extension = vscode.extensions.getExtension('testo.testo-vscode');
     assert.ok(extension);
     const json = extension.packageJSON as {
       contributes: {
@@ -164,7 +164,7 @@ describe('Testo in the Test Explorer', () => {
   });
 
   it('puts a Testo view container with the Testo icon on the activity bar', async () => {
-    const extension = vscode.extensions.getExtension('xepozz.testo-vscode');
+    const extension = vscode.extensions.getExtension('testo.testo-vscode');
     assert.ok(extension);
     const icon = vscode.Uri.joinPath(extension.extensionUri, 'resources', 'icons', 'testo', 'activity.svg');
     assert.ok((await vscode.workspace.fs.stat(icon)).size > 0, 'the activity bar icon is packaged');

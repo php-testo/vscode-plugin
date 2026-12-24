@@ -5,7 +5,7 @@ import { normalizePath } from '../../src/testo/locationHint';
 
 describe('the Testo output channel', () => {
   it('logs the config file, the suite locations and the tests of each file discovery read', async () => {
-    const extension = vscode.extensions.getExtension<TestoExtensionApi>('xepozz.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     const api = await extension.activate();
     await api.discovered;
