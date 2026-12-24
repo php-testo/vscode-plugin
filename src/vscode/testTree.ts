@@ -1,15 +1,15 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
-import { configLines, errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
+import { errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
 import { inScope } from '../discovery/fileScope';
-import { findTests, type FoundChild, type FoundTest } from '../discovery/findTests';
-import { configFileOf, readTestoConfig, rulesForFile, type TestoSuites } from '../discovery/testoConfig';
+import type { DiscoveryRules } from '../discovery/findTests';
+import { itemsOf, type ItemSpec } from '../discovery/testItems';
+import { WorkspaceIndex } from '../discovery/workspaceIndex';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
-import { runPathsOf } from './runPaths';
 import { readSettings } from './settings';
+import { SuiteConfigs, type DiscoveryLog } from './suiteConfigs';
 
 /**
  * The Test Explorer tree: a file, its test classes with their methods, and its test functions; under a test, its
@@ -18,23 +18,34 @@ import { readSettings } from './settings';
  */
 export class TestTree implements vscode.Disposable {
   private readonly locations = new WeakMap<vscode.TestItem, TestLocation>();
+  /** For an item of an abstract class: the tests Testo runs for it in the subclasses (spec S2, criterion 23). */
+  private readonly copies = new WeakMap<vscode.TestItem, readonly TestLocation[]>();
   private readonly disposables: vscode.Disposable[] = [];
   /** Per file path, the items made from results, in the order they were made. */
   private readonly created = new Map<string, CreatedItem[]>();
   /** The file items made for a result in a file with no test the tree found. */
   private readonly filesFromOutput = new Set<string>();
-  /** Per workspace folder path, what its Testo config file says; read again when the config changes. */
-  private readonly configs = new Map<string, TestoSuites>();
+  private readonly configs: SuiteConfigs;
+  /** Every PHP file in scope, so a test is found through parents, traits and providers in other files. */
+  private index: WorkspaceIndex;
 
   constructor(
     private readonly controller: vscode.TestController,
     private readonly parser: Parser,
     private readonly log: DiscoveryLog,
-  ) {}
+  ) {
+    this.configs = new SuiteConfigs(parser, log);
+    this.index = new WorkspaceIndex(parser);
+  }
 
   /** The location an item stands for; undefined for an item this tree did not make. */
   locationOf(item: vscode.TestItem): TestLocation | undefined {
     return this.locations.get(item);
+  }
+
+  /** The tests Testo runs for an item of an abstract class, one per subclass; undefined for any other item. */
+  copiesOf(item: vscode.TestItem): readonly TestLocation[] | undefined {
+    return this.copies.get(item);
   }
 
   /** The item with [id], anywhere under the file item its id starts with. */
@@ -107,7 +118,7 @@ export class TestTree implements vscode.Disposable {
     const files = (
       await Promise.all(
         folders.map(async (folder) => {
-          this.configOf(folder);
+          this.configs.of(folder);
           const found = await filesOf(folder);
           this.log.info(scanLine(normalizePath(folder.uri.fsPath), found.length));
           return found;
@@ -127,7 +138,20 @@ export class TestTree implements vscode.Disposable {
         this.remove(vscode.Uri.file(path));
       }
     }
-    await Promise.all(files.map((uri) => this.updateFromDisk(uri)));
+    const sources = await Promise.all(files.map(async (uri) => ({ uri, source: await this.readSource(uri) })));
+    this.index = new WorkspaceIndex(this.parser);
+    for (const { uri, source } of sources) {
+      if (source !== undefined) {
+        this.index.set(normalizePath(uri.fsPath), source);
+      }
+    }
+    for (const { uri, source } of sources) {
+      if (source === undefined) {
+        this.remove(uri);
+      } else {
+        this.rebuild(uri, 'info');
+      }
+    }
   }
 
   /** Keeps the tree in step with saved files, documents being edited and the scope settings. */
@@ -137,7 +161,7 @@ export class TestTree implements vscode.Disposable {
     watcher.onDidChange((uri) => void this.changedOnDisk(uri), undefined, this.disposables);
     watcher.onDidDelete(
       (uri) => {
-        if (this.isConfigFile(uri)) {
+        if (this.configs.isConfigFile(uri)) {
           void this.discoverAll();
         } else {
           this.remove(uri);
@@ -176,38 +200,11 @@ export class TestTree implements vscode.Disposable {
 
   /** A saved PHP file: the Testo config file or a file it requires rebuilds the whole tree, any other file itself. */
   private async changedOnDisk(uri: vscode.Uri): Promise<void> {
-    if (this.isConfigFile(uri)) {
+    if (this.configs.isConfigFile(uri)) {
       await this.discoverAll();
     } else {
       await this.updateFromDisk(uri);
     }
-  }
-
-  /** Whether [uri] is a file the suites were read from, or a `testo.php` that may become the config file. */
-  private isConfigFile(uri: vscode.Uri): boolean {
-    const path = normalizePath(uri.fsPath);
-    return path.endsWith('/testo.php') || [...this.configs.values()].some((config) => config.files.includes(path));
-  }
-
-  /** What the Testo config of [folder] says, read once until the config changes. */
-  private configOf(folder: vscode.WorkspaceFolder): TestoSuites {
-    const known = this.configs.get(folder.uri.fsPath);
-    if (known !== undefined) {
-      return known;
-    }
-    const paths = runPathsOf(folder, readSettings(folder.uri));
-    const configFile = configFileOf({
-      runDirectory: paths.cwd,
-      ...(paths.config === undefined ? {} : { config: paths.config }),
-      exists: existsSync,
-    });
-    const config = readTestoConfig({ runDirectory: paths.cwd, configFile, readFile, parser: this.parser });
-    this.configs.set(folder.uri.fsPath, config);
-    const reading = { folder: normalizePath(folder.uri.fsPath), runDirectory: normalizePath(paths.cwd), configFile, config };
-    for (const line of configLines(reading)) {
-      this.log.info(line);
-    }
-    return config;
   }
 
   private async updateFromDisk(uri: vscode.Uri): Promise<void> {
@@ -215,12 +212,21 @@ export class TestTree implements vscode.Disposable {
       this.remove(uri);
       return;
     }
+    const source = await this.readSource(uri);
+    if (source === undefined) {
+      this.remove(uri);
+    } else {
+      this.update(uri, source, 'info');
+    }
+  }
+
+  /** The text of [uri] on disk; undefined, and logged, when it cannot be read. */
+  private async readSource(uri: vscode.Uri): Promise<string | undefined> {
     try {
-      const bytes = await vscode.workspace.fs.readFile(uri);
-      this.update(uri, new TextDecoder().decode(bytes), 'info');
+      return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
     } catch (error) {
       this.log.error(errorLine(`Cannot read ${normalizePath(uri.fsPath)}`, error));
-      this.remove(uri);
+      return undefined;
     }
   }
 
@@ -229,28 +235,25 @@ export class TestTree implements vscode.Disposable {
    * logged at [level] info, an edit at trace, so typing does not flood the log.
    */
   update(uri: vscode.Uri, source: string, level: 'info' | 'trace' = 'trace'): void {
+    this.index.set(normalizePath(uri.fsPath), source);
+    this.rebuild(uri, level);
+  }
+
+  /** Rebuilds the items of one file from the index. */
+  private rebuild(uri: vscode.Uri, level: 'info' | 'trace'): void {
     const path = normalizePath(uri.fsPath);
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    const rules = folder === undefined ? undefined : rulesForFile(path, this.configOf(folder));
+    const rulesFor = (file: string): DiscoveryRules | undefined => this.configs.rulesFor(file);
     // A file outside every suite location is never scanned by Testo (spec S2, assumption 6).
-    const found = rules === undefined ? { classes: [], functions: [] } : findTests(source, this.parser, rules);
-    this.log[level](fileLine(path, rules === undefined ? undefined : found));
-    if (found.classes.length === 0 && found.functions.length === 0 && !this.filesFromOutput.has(path)) {
-      this.remove(uri);
+    const rules = rulesFor(path);
+    const found = rules === undefined ? undefined : this.index.testsOf(path, rulesFor);
+    this.log[level](fileLine(path, found));
+    const specs = found === undefined ? [] : itemsOf(path, found);
+    if (specs.length === 0 && !this.filesFromOutput.has(path)) {
+      this.removeItems(path);
       return;
     }
     const file = this.item({ path }, vscode.workspace.asRelativePath(uri, false), uri);
-    file.children.replace([
-      ...found.classes.map((cls) => {
-        const location = cls.runType === undefined ? { path, symbol: cls.fqn } : { path, symbol: cls.fqn, runType: cls.runType };
-        const item = this.item(location, cls.name, uri, cls);
-        item.children.replace(
-          cls.methods.map((method) => this.testItem({ path, symbol: cls.fqn, member: method.name }, method.name, uri, method)),
-        );
-        return item;
-      }),
-      ...found.functions.map((fn) => this.testItem({ path, symbol: fn.fqn }, fn.name, uri, fn)),
-    ]);
+    file.children.replace(specs.map((spec) => this.specItem(spec)));
     this.controller.items.add(file);
     this.restoreCreated(path);
   }
@@ -267,31 +270,27 @@ export class TestTree implements vscode.Disposable {
     }
   }
 
+  /** A file deleted or out of the scope: it leaves the index and the tree. */
   private remove(uri: vscode.Uri): void {
     const path = normalizePath(uri.fsPath);
+    this.index.delete(path);
+    this.removeItems(path);
+  }
+
+  /** The file's items leave the tree; the file stays in the index, where it may hold a parent or a provider. */
+  private removeItems(path: string): void {
     this.created.delete(path);
     this.filesFromOutput.delete(path);
     this.controller.items.delete(testId({ path }));
   }
 
-  /** A method or function item with its tags, and the items under it with the same tags. */
-  private testItem(location: TestLocation, label: string, uri: vscode.Uri, test: FoundTest): vscode.TestItem {
-    const tags = test.tags.map((tag) => new vscode.TestTag(tag));
-    const item = this.item(location, label, uri, test);
-    item.tags = tags;
-    item.children.replace(test.children.map((child) => this.childItem(location, child, uri, tags)));
-    return item;
-  }
-
-  private childItem(test: TestLocation, child: FoundChild, uri: vscode.Uri, tags: vscode.TestTag[]): vscode.TestItem {
-    const location: TestLocation = {
-      ...test,
-      ...(child.coordinates === undefined ? {} : { coordinates: child.coordinates }),
-      ...(child.kind === undefined ? {} : { kind: child.kind }),
-    };
-    const item = this.item(location, child.label, uri, child);
-    item.tags = tags;
-    item.children.replace(child.children.map((grandchild) => this.childItem(test, grandchild, uri, tags)));
+  private specItem(spec: ItemSpec): vscode.TestItem {
+    const item = this.item(spec.location, spec.label, vscode.Uri.file(spec.file), spec);
+    item.tags = spec.tags.map((tag) => new vscode.TestTag(tag));
+    if (spec.runsIn !== undefined) {
+      this.copies.set(item, spec.runsIn);
+    }
+    item.children.replace(spec.children.map((child) => this.specItem(child)));
     return item;
   }
 
@@ -311,9 +310,6 @@ export class TestTree implements vscode.Disposable {
   }
 }
 
-/** Where the tree writes what discovery read and found: the Testo output channel. */
-export type DiscoveryLog = Pick<vscode.LogOutputChannel, 'info' | 'trace' | 'error'>;
-
 function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | undefined {
   if (item.id === id) {
     return item;
@@ -323,14 +319,6 @@ function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | un
     found ??= findDescendant(child, id);
   });
   return found;
-}
-
-function readFile(path: string): string | undefined {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return undefined;
-  }
 }
 
 async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {

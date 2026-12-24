@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Parser } from 'web-tree-sitter';
 import type { DiscoveryRules } from '../../src/discovery/findTests';
-import { loadPhpParser } from '../../src/discovery/phpParser';
-import { WorkspaceIndex } from '../../src/discovery/workspaceIndex';
+import type { WorkspaceIndex } from '../../src/discovery/workspaceIndex';
+import { fixtureIndex } from './fixtureIndex';
 import { renderTree } from './foundTree';
 
 /**
@@ -67,21 +65,10 @@ const PLUGINS: DiscoveryRules = {
   rectorFixtures: true,
 };
 
-const ROOT = 'test/fixtures/baseline';
-
 let index: WorkspaceIndex;
 
 beforeAll(async () => {
-  const parser: Parser = await loadPhpParser({
-    runtimeDirectory: 'node_modules/web-tree-sitter',
-    grammar: 'node_modules/tree-sitter-php/tree-sitter-php.wasm',
-  });
-  index = new WorkspaceIndex(parser);
-  for (const path of readdirSync(ROOT, { recursive: true, encoding: 'utf8' })) {
-    if (path.endsWith('.php')) {
-      index.set(path.replaceAll('\\', '/'), readFileSync(`${ROOT}/${path}`, 'utf8'));
-    }
-  }
+  index = await fixtureIndex('test/fixtures/baseline');
 });
 
 /** The items of [path] in an index of the whole project, every file under the same [rules]. */

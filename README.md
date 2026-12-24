@@ -39,8 +39,10 @@ VS Code allows.
   - `#[TestRectorFixtures]` classes, with `RectorTestingPlugin`.
 
   Only files under the suite locations of the Testo config file are searched. Under a test the view shows one child
-  per kind when a test has more than one, its providers, and the data sets when the provider's body fixes them. Lifecycle hooks and abstract classes
-  are left out. Attribute names are resolved through `use` imports. The list follows edits as you type.
+  per kind when a test has more than one, its providers, and the data sets when the provider's body fixes them.
+  Lifecycle hooks are left out. A test inherited from a parent class or a trait of the workspace is listed under the
+  concrete class and opens where it is declared; an abstract class is listed with the tests it has in its concrete
+  subclasses. Attribute names are resolved through `use` imports. The list follows edits as you type.
 - **Discovery log.** When a test is missing from the Testing view, open **View › Output** and pick **Testo**. It
   shows, per workspace folder, the run directory, the config file read (or none), the suite locations, how many PHP
   files were scanned, the tests found in each file, or that it has none or lies outside every suite location, and
