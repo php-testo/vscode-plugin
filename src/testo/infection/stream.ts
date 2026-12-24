@@ -1,5 +1,5 @@
 import { parseServiceMessage } from '../../teamcity/serviceMessage';
-import { parseInfectionLocation, statusFromMessage, type Mutant, type MutatedFile, type MutationRun } from './model';
+import { parseInfectionLocation, restartMutant, statusFromMessage, type Mutant, type MutatedFile, type MutationRun } from './model';
 
 /** What else a stream does besides filling its run. */
 export interface StreamOptions {
@@ -172,13 +172,7 @@ export class MutationStream {
       return false;
     }
     if (mutant.finished) {
-      if (mutant.status === undefined) {
-        delete mutant.previousStatus;
-      } else {
-        mutant.previousStatus = mutant.status;
-      }
-      delete mutant.status;
-      mutant.finished = false;
+      restartMutant(mutant);
     }
     const nodeId = attributes['nodeId'];
     if (nodeId !== undefined) {

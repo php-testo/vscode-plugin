@@ -1,13 +1,11 @@
-import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MutationArchive, newRunDir, readSummary, STREAM_FILE } from '../../../src/testo/infection/archive';
 import { mutationRunFate, startMutationRun, type MutationLaunchSpec } from '../../../src/testo/infection/launch';
 import { infectionContainer } from '../../../src/testo/infection/container';
-import type { ToolChild } from '../../../src/testo/infection/process';
+import { argument, FakeChild } from './fakeInfection';
 import { PathMapper } from '../../../src/testo/pathMapping';
 
 // Spec S9 criteria 6, 9, 12 and 26 end to end over a fake Infection process, with the fate rules of testo-plugin
@@ -23,18 +21,6 @@ const INDEX = `<?xml version="1.0"?>
   </project>
 </phpunit>
 `;
-
-class FakeChild extends EventEmitter implements ToolChild {
-  readonly stdout = new PassThrough();
-  readonly stderr = new PassThrough();
-  readonly pid = 7;
-
-  close(code: number | null): void {
-    this.stdout.end();
-    this.stderr.end();
-    setImmediate(() => this.emit('close', code));
-  }
-}
 
 const temporary: string[] = [];
 
@@ -85,10 +71,6 @@ function setup(child: FakeChild | Error, archive = new MutationArchive({ now: ()
       stopTimeoutMs: 20,
     },
   };
-}
-
-function argument(args: readonly string[], flag: string): string | undefined {
-  return args.find((each) => each.startsWith(`${flag}=`))?.slice(flag.length + 1);
 }
 
 describe('startMutationRun (spec S9, criteria 6, 26)', () => {

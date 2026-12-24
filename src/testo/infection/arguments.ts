@@ -90,7 +90,11 @@ export function coveredFilter(sourceFiles: readonly string[]): string | undefine
  * regex with every other character escaped, and commas, which Infection splits on, as `\x2C`.
  */
 export function pathFilter(relative: string, root: string | undefined): string {
-  const full = root === undefined ? `/${relative}` : `${root.replace(/\\/g, '/').replace(/\/+$/, '')}/${relative}`;
+  return pathFilterOf(root === undefined ? `/${relative}` : `${root.replace(/\\/g, '/').replace(/\/+$/, '')}/${relative}`);
+}
+
+/** [full], a file or folder as the interpreter names it, as a `--filter` naming only that path: a rerun of a whole file. */
+export function pathFilterOf(full: string): string {
   const escaped = full.replace(/\\/g, '/').replace(/[^\p{L}\p{N}/_]/gu, (char) => (char === ',' ? '\\x2C' : `\\${char}`));
   return `#${escaped}#`;
 }

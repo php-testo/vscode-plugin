@@ -77,6 +77,17 @@ export interface Mutant {
   previousStatus?: MutantStatus;
 }
 
+/** Sets [mutant] back to unjudged before a rerun, its status kept as the one before the rerun. */
+export function restartMutant(mutant: Mutant): void {
+  if (mutant.status === undefined) {
+    delete mutant.previousStatus;
+  } else {
+    mutant.previousStatus = mutant.status;
+  }
+  delete mutant.status;
+  mutant.finished = false;
+}
+
 /** Infection's metrics over some statuses (`KI:TestoMutationModel.kt:107-120`): percentages floored, undefined before anything counts. */
 export interface MutationScore {
   readonly counts: Readonly<Partial<Record<MutantStatus, number>>>;
