@@ -1,15 +1,19 @@
 name: Release
 
-# Runs only on a pushed version tag; nothing else publishes the extension.
+# release-please keeps a release pull request open on main: the version from the conventional commits, CHANGELOG.md
+# and package.json. Merging it is the release: a run then creates the GitHub release and its tag (the bare version,
+# no v), and only then checks, packages and publishes the tagged commit, which need not be the commit of the run: a
+# queued run that a later push replaced leaves the release to that later run. A release made with GITHUB_TOKEN starts
+# no other workflow, so publishing lives here.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 env:
@@ -18,43 +22,76 @@ env:
   OVSX_NAMESPACE: Testo
 
 jobs:
+  release-please:
+    name: Release PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   ci:
     name: CI
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.release-please.outputs.sha }}
 
-  release:
+  publish:
     name: Publish
-    needs: ci
+    needs: [release-please, ci]
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      SHA: ${{ needs.release-please.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          ref: ${{ needs.release-please.outputs.sha }}
 
-      - name: Check the tag against package.json and main
+      - name: Check the release against package.json and the changelog
         run: |
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            echo "::error::Checked out $(git rev-parse HEAD), not the release commit $SHA."
+            exit 1
+          fi
           version="$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version."
+          if [ "$version" != "$VERSION" ] || [ "$TAG" != "$VERSION" ]; then
+            echo "::error::Release $TAG ($VERSION) does not match package.json version $version."
             exit 1
           fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag $GITHUB_REF_NAME is not on main."
+          # The first entry is «## 0.1.0 (date)», later ones «## [0.2.0](compare link) (date)»; release-please finds
+          # the version headings with the same pattern, «## » or «### » and then a digit or «[».
+          awk -v v="$VERSION" '
+            /^###? [0-9[]/ { if (found) exit; h = $0; sub(/^###? /, "", h); if (index(h, v " ") == 1 || index(h, "[" v "]") == 1) { found = 1; next } }
+            found
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for $VERSION."
             exit 1
           fi
-          if ! grep -qxF "## $version" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no section «## $version»."
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      # The VSIX the CI package job built from this commit: the one artefact that goes to every store.
+      # The VSIX the CI package job built from the release commit: the one artefact that goes to every store.
       - uses: actions/download-artifact@v7
         with:
-          name: testo-vscode-${{ github.sha }}
+          name: testo-vscode-${{ needs.release-please.outputs.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -71,14 +108,12 @@ jobs:
           fi
           npx --yes "ovsx@$OVSX_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate
 
-      - name: Attach the VSIX to a GitHub release
+      # release-please wrote the release notes from the commits only; the changelog section also holds the text
+      # written by hand (all of it, for 0.1.0).
+      - name: Attach the VSIX and the changelog section to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          awk -v head="## $VERSION" '$0 == head { found = 1; next } found && /^## / { exit } found' CHANGELOG.md > notes.md
           cp testo-vscode.vsix "testo-vscode-$VERSION.vsix"
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "testo-vscode-$VERSION.vsix" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" "testo-vscode-$VERSION.vsix" --verify-tag --title "$VERSION" --notes-file notes.md
-          fi
+          gh release upload "$TAG" "testo-vscode-$VERSION.vsix" --clobber
+          gh release edit "$TAG" --notes-file notes.md

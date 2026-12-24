@@ -5,8 +5,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # release.yml runs these checks and takes the VSIX of the package job.
+  # release.yml runs these checks on the release commit and takes the VSIX of the package job.
   workflow_call:
+    inputs:
+      ref:
+        description: The commit to check and package; empty for the commit of the event.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -32,6 +37,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -75,6 +82,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -89,6 +98,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: testo-vscode-${{ github.sha }}
+          name: testo-vscode-${{ inputs.ref || github.sha }}
           path: testo-vscode.vsix
           if-no-files-found: error
