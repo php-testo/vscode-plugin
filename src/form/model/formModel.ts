@@ -1,46 +1,12 @@
 import { PROFILE_KINDS, type ProfileKind } from '../../testo/profiles';
-import { draftsOf, folderId, newProfileName, type Draft, type EnvRow, type FieldValue, type FolderDraft, type ProfileDraft, type SettingsSnapshot, type WiderVariable } from './drafts';
-import { FIELDS, SECTIONS, isFilterKey, type FieldKey, type FieldSpec, type FormSection, type SettingKey } from './fields';
+import { draftsOf, folderId, newProfileName, type Draft, type EnvRow, type FieldValue, type ProfileDraft, type SettingsSnapshot } from './drafts';
+import { FIELDS, isFilterKey, type FieldKey, type FieldSpec, type SettingKey } from './fields';
 import { validate, type FieldError } from './validation';
 import { writesOf, type FormWrites } from './writes';
-import { emptyOf, fieldView, type FieldView } from './fieldView';
+import { emptyOf } from './fieldView';
+import { formView, type FormView } from './formView';
 
-/** One entry of the form's left list (criterion 12). */
-export interface EntryView {
-  readonly id: string;
-  readonly label: string;
-  /** «Folder defaults», or the list a profile comes from: «User» or «Workspace». */
-  readonly detail: string;
-  readonly invalid: boolean;
-}
-
-/** The header of a named profile (criterion 12). */
-export interface HeaderView {
-  readonly name: string;
-  readonly kinds: readonly ProfileKind[];
-  readonly nameError?: string;
-  readonly kindsError?: string;
-  /** In a multi-root workspace: the folders whose values the unset fields can show, and the chosen one. */
-  readonly folders?: readonly { readonly uri: string; readonly name: string }[];
-  readonly folder?: string;
-}
-
-/** Everything the webview draws; the extension host holds the edits (criterion 22). */
-export interface FormView {
-  readonly entries: readonly EntryView[];
-  readonly selected: string;
-  readonly header?: HeaderView;
-  readonly sections: readonly { readonly title: FormSection; readonly fields: readonly FieldView[] }[];
-  /** The `#[Group]` names of the test tree (criterion 14). */
-  readonly groups: readonly string[];
-  readonly dirty: boolean;
-  readonly canSave: boolean;
-  /** Settings changed outside the form while it had edits (criterion 21). */
-  readonly outsideChange: boolean;
-  readonly saveError?: string;
-  /** Why Run is disabled; undefined while it is enabled (criteria 17, 19). */
-  readonly runDisabled?: string;
-}
+export type { EntryView, FormView, HeaderView } from './formView';
 
 /** What Run runs (criterion 19): a folder's built-in Run profile, or a named profile's Run kind. */
 export type RunTarget = { readonly kind: 'folder'; readonly uri: string } | { readonly kind: 'profile'; readonly name: string };
@@ -257,48 +223,20 @@ export class FormModel {
   }
 
   view(): FormView {
-    const errors = this.errors();
-    const shown = this.shown();
-    const folder = this.folderDraft(this.placeholderFolder);
-    const widerEnv = this.snapshot.folders.find((candidate) => candidate.uri === this.placeholderFolder)?.widerEnv ?? [];
-    const sections = SECTIONS.filter((section) => section !== 'Filter' || shown?.kind === 'profile').map((title) => ({
-      title,
-      fields: FIELDS.filter((field) => field.section === title).map((field) =>
-        fieldView(field, shown, folder, shown?.kind === 'folder' ? this.widerOf(shown.uri) : widerEnv, errors),
-      ),
-    }));
     const target = this.runTarget();
-    const errorOf = (key: string): string | undefined => errors.find((error) => error.entryId === shown?.id && error.key === key)?.reason;
-    const nameError = errorOf('name');
-    const kindsError = errorOf('kinds');
-    const header: HeaderView | undefined = shown?.kind !== 'profile'
-      ? undefined
-      : {
-          name: shown.name,
-          kinds: shown.kinds,
-          ...(nameError === undefined ? {} : { nameError }),
-          ...(kindsError === undefined ? {} : { kindsError }),
-          ...(this.snapshot.folders.length > 1
-            ? { folders: this.snapshot.folders.map(({ uri, name }) => ({ uri, name })), folder: this.placeholderFolder }
-            : {}),
-        };
-    return {
-      entries: this.drafts.map((draft) => ({
-        id: draft.id,
-        label: draft.name,
-        detail: draft.kind === 'folder' ? 'Folder defaults' : draft.source === 'user' ? 'User' : 'Workspace',
-        invalid: errors.some((error) => error.entryId === draft.id),
-      })),
+    return formView({
+      snapshot: this.snapshot,
+      drafts: this.drafts,
       selected: this.selected,
-      ...(header === undefined ? {} : { header }),
-      sections,
+      placeholderFolder: this.placeholderFolder,
+      errors: this.errors(),
       groups: this.groups,
       dirty: this.isDirty(),
       canSave: this.canSave(),
       outsideChange: this.outsideChange,
-      ...(this.saveError === undefined ? {} : { saveError: this.saveError }),
-      ...('disabled' in target ? { runDisabled: target.disabled } : {}),
-    };
+      saveError: this.saveError,
+      runDisabled: 'disabled' in target ? target.disabled : undefined,
+    });
   }
 
   private reset(snapshot: SettingsSnapshot): void {
@@ -321,14 +259,6 @@ export class FormModel {
 
   private shown(): Draft | undefined {
     return this.drafts.find((draft) => draft.id === this.selected);
-  }
-
-  private folderDraft(uri: string): FolderDraft | undefined {
-    return this.drafts.find((draft): draft is FolderDraft => draft.kind === 'folder' && draft.uri === uri);
-  }
-
-  private widerOf(uri: string): readonly WiderVariable[] {
-    return this.snapshot.folders.find((folder) => folder.uri === uri)?.widerEnv ?? [];
   }
 
   private names(): string[] {

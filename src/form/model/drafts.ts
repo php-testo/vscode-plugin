@@ -145,3 +145,38 @@ export function newProfileName(taken: readonly string[], copyOf?: string): strin
   }
   return `${base} ${String(number)}`;
 }
+
+/** The values of `testo.env` at each level, as `inspect` gives them for a folder. */
+export interface EnvLevels {
+  readonly globalValue?: unknown;
+  readonly workspaceValue?: unknown;
+  readonly workspaceFolderValue?: unknown;
+}
+
+/**
+ * A folder's own variables, the level a save writes (the folder's in a multi-root workspace, else the workspace's), and
+ * those of the wider levels, a narrower one hiding a wider one of its name (criterion 15).
+ */
+export function folderEnv(levels: EnvLevels, multiRoot: boolean): Pick<FolderSnapshot, 'ownEnv' | 'widerEnv'> {
+  const wider: [EnvLevel, unknown][] = multiRoot
+    ? [['User', levels.globalValue], ['Workspace', levels.workspaceValue]]
+    : [['User', levels.globalValue]];
+  const variables = new Map<string, WiderVariable>();
+  for (const [level, value] of wider) {
+    for (const [name, variable] of Object.entries(stringMap(value))) {
+      variables.set(name, { name, value: variable, level });
+    }
+  }
+  return { ownEnv: stringMap(multiRoot ? levels.workspaceFolderValue : levels.workspaceValue), widerEnv: [...variables.values()] };
+}
+
+/** The level a save writes a folder's keys to (criterion 16): the folder's in a multi-root workspace, else the workspace's. */
+export function folderWriteLevel(multiRoot: boolean): 'workspaceFolder' | 'workspace' {
+  return multiRoot ? 'workspaceFolder' : 'workspace';
+}
+
+function stringMap(value: unknown): Record<string, string> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    : {};
+}

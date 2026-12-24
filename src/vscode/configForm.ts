@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { FolderSnapshot, SettingsSnapshot, WiderVariable } from '../form/model/drafts';
+import { folderEnv, folderWriteLevel, type FolderSnapshot, type SettingsSnapshot } from '../form/model/drafts';
 import { SETTING_KEYS } from '../form/model/fields';
 import { FormModel } from '../form/model/formModel';
 import { parseFormMessage, type FormHostMessage, type FormWebviewMessage } from '../form/protocol';
@@ -8,6 +8,12 @@ import type { NamedProfiles } from './profiles';
 import type { TestTree } from './testTree';
 
 const TITLE = 'Testo Run Configurations';
+
+/** The configuration target of each level a save writes a folder's keys to. */
+const FOLDER_TARGET: Readonly<Record<ReturnType<typeof folderWriteLevel>, vscode.ConfigurationTarget>> = {
+  workspaceFolder: vscode.ConfigurationTarget.WorkspaceFolder,
+  workspace: vscode.ConfigurationTarget.Workspace,
+};
 
 /** Where the form opens: a named profile, or a folder's defaults (spec S11, criterion 11). */
 export type FormTarget = { readonly profile: string } | { readonly folder: string };
@@ -158,7 +164,7 @@ export class ConfigForm implements vscode.Disposable {
       for (const write of writes.folders) {
         await vscode.workspace
           .getConfiguration('testo', vscode.Uri.parse(write.uri))
-          .update(write.key, write.value, multiRoot ? vscode.ConfigurationTarget.WorkspaceFolder : vscode.ConfigurationTarget.Workspace);
+          .update(write.key, write.value, FOLDER_TARGET[folderWriteLevel(multiRoot)]);
       }
       for (const [source, list] of Object.entries(writes.profiles)) {
         await vscode.workspace
@@ -273,28 +279,12 @@ export function readSnapshot(): SettingsSnapshot {
 
 function folderSnapshot(folder: vscode.WorkspaceFolder, multiRoot: boolean): FolderSnapshot {
   const configuration = vscode.workspace.getConfiguration('testo', folder.uri);
-  const env = configuration.inspect<unknown>('env');
-  const own = stringMap(multiRoot ? env?.workspaceFolderValue : env?.workspaceValue);
-  const levels: [string, unknown][] = multiRoot ? [['User', env?.globalValue], ['Workspace', env?.workspaceValue]] : [['User', env?.globalValue]];
-  const wider = new Map<string, WiderVariable>();
-  for (const [level, value] of levels) {
-    for (const [name, variable] of Object.entries(stringMap(value))) {
-      wider.set(name, { name, value: variable, level: level as WiderVariable['level'] });
-    }
-  }
   return {
     uri: folder.uri.toString(),
     name: folder.name,
     values: Object.fromEntries(SETTING_KEYS.map((key) => [key, configuration.get<unknown>(key)])),
-    ownEnv: own,
-    widerEnv: [...wider.values()],
+    ...folderEnv(configuration.inspect<unknown>('env') ?? {}, multiRoot),
   };
-}
-
-function stringMap(value: unknown): Record<string, string> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-    : {};
 }
 
 /** The `#[Group]` names of the test tree: the tags of its items (spec S2, criteria 11, 25). */
