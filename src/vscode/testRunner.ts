@@ -299,6 +299,7 @@ export class TestRunner {
         processFolder,
         testoVersion,
         staged === undefined || processFolder === undefined ? undefined : outputFolder(processFolder, staged, mapper),
+        staged === undefined ? undefined : { cwd: mapper.toContainer(cwd), toHost: (file) => mapper.toHost(file) },
       );
       const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable, (processFolder) =>
         outputFolder(processFolder, staged, mapper),
