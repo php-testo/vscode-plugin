@@ -10,14 +10,53 @@ export interface Form {
 }
 
 export function createForm(container: HTMLElement, post: (message: FormWebviewMessage) => void): Form {
+  let composing = false;
+  let shown: string | undefined;
+  const draw = (message: FormHostMessage): void => {
+    const focus = focused(container);
+    const typed = message.view.selected === shown ? typedTags(container) : new Map<string, string>();
+    shown = message.view.selected;
+    container.replaceChildren(page(message.view, post));
+    restore(container, focus);
+    restoreTags(container, typed);
+  };
+  // A redraw replaces the input an input method composes in, which ends the composition: no view is drawn during one.
+  // A view that came then is older than the committed text, whose own reply draws next.
+  container.addEventListener('compositionstart', () => {
+    composing = true;
+  });
+  container.addEventListener('compositionend', () => {
+    composing = false;
+  });
   post({ type: 'ready' });
   return {
     receive: (message) => {
-      const focus = focused(container);
-      container.replaceChildren(page(message.view, post));
-      restore(container, focus);
+      if (!composing) {
+        draw(message);
+      }
     },
   };
+}
+
+/** The text typed but not entered in each tag box of the shown entry, by its focus key: the model does not hold it. */
+function typedTags(container: HTMLElement): Map<string, string> {
+  const typed = new Map<string, string>();
+  for (const input of container.querySelectorAll<HTMLInputElement>('input.tag-input')) {
+    const key = input.dataset['focus'];
+    if (key !== undefined && input.value !== '') {
+      typed.set(key, input.value);
+    }
+  }
+  return typed;
+}
+
+function restoreTags(container: HTMLElement, typed: ReadonlyMap<string, string>): void {
+  for (const input of container.querySelectorAll<HTMLInputElement>('input.tag-input')) {
+    const value = input.dataset['focus'] === undefined ? undefined : typed.get(input.dataset['focus']);
+    if (value !== undefined) {
+      input.value = value;
+    }
+  }
 }
 
 function page(view: FormView, post: (message: FormWebviewMessage) => void): HTMLElement {

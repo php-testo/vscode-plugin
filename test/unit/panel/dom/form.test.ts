@@ -147,6 +147,49 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     expect([...field('groups').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['db', 'slow']);
   });
 
+  it('keeps a tag typed but not entered across a redraw (review point 9)', () => {
+    selectDb();
+    const input = field('groups').querySelector<HTMLInputElement>('.tag-input');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = 'sl';
+    draw();
+    expect(field('groups').querySelector<HTMLInputElement>('.tag-input')?.value).toBe('sl');
+    container.querySelectorAll<HTMLElement>('.entry')[0]?.click();
+    settle();
+    selectDb();
+    expect(field('groups').querySelector<HTMLInputElement>('.tag-input')?.value).toBe('');
+  });
+
+  it('skips a redraw while an input method composes; the reply to the committed text draws next (review point 9)', () => {
+    selectDb();
+    const input = field('executable').querySelector<HTMLInputElement>('input');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    model.setField(model.view().selected, 'php', 'php9');
+    draw();
+    expect(field('executable').querySelector('input')).toBe(input);
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(field('executable').querySelector('input')).toBe(input);
+    draw();
+    expect(field('php').querySelector<HTMLInputElement>('input')?.value).toBe('php9');
+  });
+
+  it('adds no tag on the Enter that confirms an input method candidate (review 50849e4, 2)', () => {
+    selectDb();
+    const input = field('groups').querySelector<HTMLInputElement>('.tag-input');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = 'sl';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(posted).toEqual([]);
+    expect(input.value).toBe('sl');
+  });
+
   it('keeps the focus and the caret in a text field across a redraw', () => {
     selectDb();
     const input = field('executable').querySelector<HTMLInputElement>('input');
