@@ -106,9 +106,14 @@ function contentsOf(node: Node): string | undefined {
     return node.text.slice(node.text.indexOf(quote) + 1, -1);
   }
   if (node.type === 'heredoc' || node.type === 'nowdoc') {
-    // The body node holds the line breaks after the opening and before the closing marker; PHP's string does not.
-    const body = node.namedChildren.find((child) => child.type === 'heredoc_body' || child.type === 'nowdoc_body')?.text ?? '';
-    return body.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+    // The lines between the opening and the closing marker line; PHP 7.3+ strips the closing marker's indentation
+    // from each of them.
+    const lines = node.text.split(/\r?\n/);
+    const indent = /^[ \t]*/.exec(lines.at(-1) ?? '')?.[0] ?? '';
+    return lines
+      .slice(1, -1)
+      .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line))
+      .join('\n');
   }
   return undefined;
 }
