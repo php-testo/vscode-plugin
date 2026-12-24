@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CopyOutcomes, distinctTargets, runTargetsOf, worstOutcome } from '../../src/testo/abstractRuns';
+import { placeResult } from '../../src/testo/resultPlacement';
+import { RunReader } from '../../src/testo/runReader';
 
 const ABSTRACT = { path: 'tests/Base/AbstractBaseTest.php', symbol: '\\App\\Base\\AbstractBaseTest' };
 const IN_ONE = { path: 'tests/Base/OneTest.php', symbol: '\\App\\Base\\OneTest', member: 'inherited' };
@@ -50,6 +54,11 @@ describe('distinctTargets: each test once in a run', () => {
     expect(distinctTargets([IN_ONE, { ...IN_ONE, coordinates: '0:1' }])).toEqual([IN_ONE]);
   });
 
+  it('compares paths in one spelling', () => {
+    const copy = { path: 'D:\\w\\OneTest.php', symbol: IN_ONE.symbol, member: 'inherited' };
+    expect(distinctTargets([{ path: 'd:/w/OneTest.php' }, copy])).toEqual([{ path: 'd:/w/OneTest.php' }]);
+  });
+
   it('keeps a method of another class in the same file', () => {
     const other = { path: IN_ONE.path, symbol: '\\App\\Base\\OtherTest', member: 'inherited' };
     expect(distinctTargets([ONE_CLASS, other])).toEqual([ONE_CLASS, other]);
@@ -91,5 +100,38 @@ describe('CopyOutcomes', () => {
         ['abstract-method', 'passed'],
       ]),
     );
+  });
+
+  it('takes a copy with a data provider from its data sets: Testo reports only those as tests', () => {
+    // The real S2.1 run of one data set (test/fixtures/output/s2.1-one-data-set.txt), recorded as RunSession does.
+    const cls = '/w/tests/DataProviderTest.php::\\Fixture\\Tests\\DataProviderTest';
+    const outcomes = new CopyOutcomes(new Map([['abstract::doubles', [`${cls}::doubles`]]]));
+    const known = new Set([cls, `${cls}::doubles`]);
+    const nodes = new Map<string, string>();
+    const reader = new RunReader();
+    const output = readFileSync(join(__dirname, '../fixtures/output/s2.1-one-data-set.txt'), 'utf8');
+    for (const event of output.split(/\r?\n/).flatMap((line) => reader.readLine(line))) {
+      if (event.kind === 'started' && event.location !== undefined) {
+        const node = {
+          location: event.location,
+          name: event.name,
+          ...(event.testType === undefined ? {} : { testType: event.testType }),
+          ...(event.parentNodeId === undefined ? {} : { parentNodeId: event.parentNodeId }),
+        };
+        const placement = placeResult(node, { has: (id) => known.has(id), idOfNode: (nodeId) => nodes.get(nodeId) });
+        known.add(placement.id);
+        nodes.set(event.nodeId, placement.id);
+      } else if (event.kind === 'passed' || event.kind === 'skipped') {
+        outcomes.record(nodes.get(event.nodeId) ?? '', event.kind);
+      }
+    }
+    expect(outcomes.worst()).toEqual(new Map([['abstract::doubles', 'passed']]));
+  });
+
+  it('counts the copies a stopped run errored', () => {
+    const outcomes = new CopyOutcomes(new Map([['abstract', ['one::inherited', 'two::inherited']]]));
+    outcomes.record('one::inherited', 'passed');
+    outcomes.record('two::inherited', 'errored');
+    expect(outcomes.worst()).toEqual(new Map([['abstract', 'errored']]));
   });
 });
