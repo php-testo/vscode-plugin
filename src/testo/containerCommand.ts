@@ -64,7 +64,12 @@ export function processCommand(input: ProcessCommandInput): ProcessCommand {
 }
 
 function command(file: string, args: readonly string[]): ProcessCommand {
-  return { file, args, echo: [file, ...args].join(' ') };
+  return { file, args, echo: [file, ...args].map(shellQuote).join(' ') };
+}
+
+/** [argument] as a POSIX shell reads it back: bare when it holds no special character, else in single quotes. */
+export function shellQuote(argument: string): string {
+  return /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument.replaceAll("'", `'\\''`)}'`;
 }
 
 /** [elements] with every `${containerCwd}` replaced by [containerCwd]. */

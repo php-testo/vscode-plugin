@@ -53,7 +53,19 @@ describe('processCommand', () => {
 
   it('echoes the whole command, prefix and wrapper included', () => {
     expect(processCommand({ ...base, prefix: ['docker', 'exec', 'c1'] }).echo).toBe(
-      'docker exec c1 sh -c echo $$ > "$1"; shift; exec "$@" testo /app/.testo-staging/r1/p0.pid php /app/vendor/bin/testo run -q -n --teamcity --path tests/ATest.php',
+      `docker exec c1 sh -c 'echo $$ > "$1"; shift; exec "$@"' testo /app/.testo-staging/r1/p0.pid php /app/vendor/bin/testo run -q -n --teamcity --path tests/ATest.php`,
+    );
+  });
+
+  it('quotes each argument in the echo as a shell would read it', () => {
+    const command = processCommand({
+      ...base,
+      prefix: ['ssh', 'host', ''],
+      variables: { A: 'b c', B: "it's" },
+      testoArguments: ['--filter', 'a|b', '--path', 'tests/x-y_z.php'],
+    });
+    expect(command.echo).toBe(
+      `ssh host '' sh -c 'echo $$ > "$1"; shift; exec "$@"' testo /app/.testo-staging/r1/p0.pid env 'A=b c' 'B=it'\\''s' php /app/vendor/bin/testo --filter 'a|b' --path tests/x-y_z.php`,
     );
   });
 
