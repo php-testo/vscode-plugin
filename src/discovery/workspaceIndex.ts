@@ -1,6 +1,7 @@
 import type { Parser } from 'web-tree-sitter';
 import { readDeclarations, type DeclaredClass, type FileDeclarations } from './declarations';
 import { relatedFiles } from './dependants';
+import { FolderCounts } from './folderCounts';
 import { normalizePath } from '../testo/locationHint';
 import { testsOf, type FoundTests, type Subclass } from './findTests';
 import { inSlices, type SliceClock } from './timeSlices';
@@ -10,6 +11,7 @@ import type { DiscoveryRules } from './testoRules';
 /** The declarations of the workspace's PHP files, by path, and the tests they make. */
 export class WorkspaceIndex {
   private readonly files = new Map<string, FileDeclarations>();
+  private readonly folders = new FolderCounts();
   private symbols: SymbolTable | undefined;
   /** While {@link setAll} runs: the paths set or deleted since it began. */
   private touched: Set<string> | undefined;
@@ -25,6 +27,9 @@ export class WorkspaceIndex {
   }
 
   private store(path: string, source: string): void {
+    if (!this.files.has(path)) {
+      this.folders.add(path);
+    }
     this.files.set(path, readDeclarations(source, this.parser));
     this.symbols = undefined;
   }
@@ -66,14 +71,23 @@ export class WorkspaceIndex {
     }
     const before = relatedFiles(this.files, path);
     this.files.delete(path);
+    this.folders.delete(path);
     this.symbols = undefined;
     return sorted(before);
   }
 
   /** The indexed files under the folder [folder], in path order. */
   pathsUnder(folder: string): string[] {
+    if (!this.hasPathsUnder(folder)) {
+      return [];
+    }
     const prefix = `${normalizePath(folder).replace(/\/+$/, '')}/`;
     return sorted([...this.files.keys()].filter((path) => path.startsWith(prefix)));
+  }
+
+  /** Whether an indexed file lies under the folder [folder]: one lookup per segment of its path (#530). */
+  hasPathsUnder(folder: string): boolean {
+    return this.folders.has(normalizePath(folder));
   }
 
   /** The tests of [path]; [rulesFor] gives the rules of a file, undefined outside every suite. */
