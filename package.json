@@ -1074,7 +1074,7 @@
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "Count timed-out mutants as escaped (--with-timeouts)."
+          "description": "Pass --with-timeouts, so Infection's own result counts timed-out mutants as escaped. The Mutations view's MSI still counts them as killed, as the PhpStorm plugin does."
         },
         "testo.infection.mutators": {
           "type": "string",
@@ -1086,7 +1086,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "Infection's --static-analysis-tool, such as phpstan; empty: none."
+          "description": "Infection's --static-analysis-tool, such as phpstan; empty: the option is not passed."
         },
         "testo.infection.options": {
           "type": "array",
