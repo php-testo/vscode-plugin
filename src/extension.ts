@@ -135,7 +135,12 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const mutationArchive = new MutationArchive();
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);
-  }, (folder) => mutationArchive.busy(folder));
+  }, (folder) => mutationArchive.busy(folder), (folder) => {
+    if (!mutationArchive.deleteRunIfSafe(folder)) {
+      throw new Error('a mutation run of it may still be going');
+    }
+    mutations.runRemoved(folder);
+  });
   const inProgress = new RunsInProgress();
   const phpLocator = new PhpLocator(log);
   const runner = new TestRunner(controller, tree, fanOut([panel.session, inProgress.observer]), reports, undefined, phpLocator);
