@@ -149,7 +149,7 @@ export function readSummary(dir: string): MutationSummary | undefined {
     title: typeof value['title'] === 'string' ? value['title'] : '',
     startedAt: whole(value['startedAt']),
     finishedAt: whole(value['finishedAt']),
-    exitCode: Number.isInteger(value['exitCode']) ? (value['exitCode'] as number) : null,
+    exitCode: integerOrNull(value['exitCode']),
     stopped: value['stopped'] === true,
     rerunStopped: value['rerunStopped'] === true,
     ...(failureReason === undefined ? {} : { failureReason }),
@@ -157,7 +157,7 @@ export function readSummary(dir: string): MutationSummary | undefined {
     unconfirmedAt: whole(value['unconfirmedAt']),
     expected: whole(value['expected']),
     localPaths: stringRecord(value['localPaths']),
-    msi: Number.isInteger(value['msi']) ? (value['msi'] as number) : null,
+    msi: integerOrNull(value['msi']),
     escaped: whole(value['escaped']),
     mutants: whole(value['mutants']),
     fingerprints: stringRecord(value['fingerprints']),
@@ -295,7 +295,7 @@ export class MutationArchive {
       return;
     }
     const previous = readSummary(dir)?.scores ?? {};
-    const summary = summaryOf(run, info, (file) =>
+    const summary = summaryOf(run, info, this.now(), (file) =>
       rescored.has(file) ? this.now() : (previous[file]?.at ?? info.startedAt),
     );
     const temporary = path.join(dir, `.mutation-${randomBytes(6).toString('hex')}.tmp`);
@@ -354,26 +354,29 @@ export class MutationArchive {
   }
 }
 
-/** The summary of [run]; [scoredAt] says when each fully finished file was judged. */
-function summaryOf(run: MutationRun, info: MutationRunInfo, scoredAt: (file: string) => number): MutationSummary {
+/**
+ * The summary of [run] written at [now]; [scoredAt] says when each fully finished file was judged. The file scores are
+ * built with Object.fromEntries: a path as a plain key could be `__proto__` and set the prototype.
+ */
+function summaryOf(run: MutationRun, info: MutationRunInfo, now: number, scoredAt: (file: string) => number): MutationSummary {
   const score = run.score();
-  const scores: Record<string, FileScore> = {};
-  for (const file of run.files) {
-    if (file.mutants.length === 0 || !file.mutants.every((mutant) => mutant.finished && mutant.status !== undefined)) {
-      continue;
-    }
-    const counts: Partial<Record<MutantStatus, number>> = {};
-    for (const mutant of file.mutants) {
-      if (mutant.status !== undefined) {
-        counts[mutant.status] = (counts[mutant.status] ?? 0) + 1;
-      }
-    }
-    scores[file.path] = { counts, at: scoredAt(file.path) };
-  }
+  const scores = Object.fromEntries(
+    run.files
+      .filter((file) => file.mutants.length > 0 && file.mutants.every((mutant) => mutant.finished && mutant.status !== undefined))
+      .map((file): [string, FileScore] => {
+        const counts: Partial<Record<MutantStatus, number>> = {};
+        for (const mutant of file.mutants) {
+          if (mutant.status !== undefined) {
+            counts[mutant.status] = (counts[mutant.status] ?? 0) + 1;
+          }
+        }
+        return [file.path, { counts, at: scoredAt(file.path) }];
+      }),
+  );
   return {
     title: info.title,
     startedAt: info.startedAt,
-    finishedAt: info.finishedAt ?? Date.now(),
+    finishedAt: info.finishedAt ?? now,
     exitCode: info.exitCode,
     stopped: info.stopped,
     rerunStopped: info.rerunStopped,
@@ -497,6 +500,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function integerOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+}
+
 function whole(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
@@ -524,22 +531,26 @@ const STATUSES: ReadonlySet<string> = new Set<MutantStatus>([
   'ignored',
 ]);
 
+function isStatus(value: string): value is MutantStatus {
+  return STATUSES.has(value);
+}
+
+/** The file scores of a summary; Object.fromEntries keeps a `__proto__` key JSON.parse made an own entry. */
 function fileScores(value: unknown): Record<string, FileScore> {
   if (!isRecord(value)) {
     return {};
   }
-  const scores: Record<string, FileScore> = {};
-  for (const [file, score] of Object.entries(value)) {
-    if (!isRecord(score) || !isRecord(score['counts'])) {
-      continue;
-    }
-    const counts: Partial<Record<MutantStatus, number>> = {};
-    for (const [status, count] of Object.entries(score['counts'])) {
-      if (STATUSES.has(status) && typeof count === 'number' && Number.isInteger(count)) {
-        counts[status as MutantStatus] = count;
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([file, score]): [string, FileScore][] => {
+      if (!isRecord(score) || !isRecord(score['counts'])) {
+        return [];
       }
-    }
-    scores[file] = { counts, at: whole(score['at']) };
-  }
-  return scores;
+      const counts = Object.fromEntries(
+        Object.entries(score['counts']).filter(
+          (entry): entry is [MutantStatus, number] => isStatus(entry[0]) && typeof entry[1] === 'number' && Number.isInteger(entry[1]),
+        ),
+      );
+      return [[file, { counts, at: whole(score['at']) }]];
+    }),
+  );
 }
