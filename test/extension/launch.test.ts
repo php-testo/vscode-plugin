@@ -8,10 +8,11 @@ import { useTestPhp } from './testItems';
 interface LaunchedRun {
   readonly profile: string | undefined;
   readonly passed: string[];
+  readonly started: string[];
   readonly ended: Promise<void>;
 }
 
-/** Hands over the next test run [controller] creates: its profile, the items that pass, and its end. */
+/** Hands over the next test run [controller] creates: its profile, the items that start and pass, and its end. */
 function nextRun(controller: vscode.TestController): Promise<LaunchedRun> {
   const createTestRun = controller.createTestRun.bind(controller);
   return new Promise((resolve) => {
@@ -22,6 +23,7 @@ function nextRun(controller: vscode.TestController): Promise<LaunchedRun> {
       const launched: LaunchedRun = {
         profile: request.profile?.label,
         passed: [],
+        started: [],
         ended: new Promise((done) => {
           end = done;
         }),
@@ -34,8 +36,8 @@ function nextRun(controller: vscode.TestController): Promise<LaunchedRun> {
             return original;
           }
           return (...args: unknown[]) => {
-            if (property === 'passed') {
-              launched.passed.push((args[0] as vscode.TestItem).label);
+            if (property === 'passed' || property === 'started') {
+              launched[property].push((args[0] as vscode.TestItem).label);
             }
             const result = (original as (...values: unknown[]) => unknown).apply(target, args);
             if (property === 'end') {
@@ -118,5 +120,26 @@ describe('Testo in Run and Debug', () => {
         fs.rmSync(settingsFolder, { recursive: true, force: true });
       }
     }
+  });
+
+  it('runs the test at the line a path names, or its class between the tests', async () => {
+    const test = nextRun(api.controller);
+    await vscode.debug.startDebugging(
+      folder,
+      { type: 'testo', request: 'launch', name: 'Testo: current test', paths: ['tests/CalculatorTest.php:22'] },
+      { noDebug: true },
+    );
+    const atTest = await test;
+    await atTest.ended;
+    assert.deepEqual(atTest.started, ['failsOnPurpose']);
+    const between = nextRun(api.controller);
+    await vscode.debug.startDebugging(
+      folder,
+      { type: 'testo', request: 'launch', name: 'Testo: current test', paths: ['tests/CalculatorTest.php:18'] },
+      { noDebug: true },
+    );
+    const atClass = await between;
+    await atClass.ended;
+    assert.deepEqual([...atClass.started].sort(), ['adds', 'failsOnPurpose', 'skipped']);
   });
 });

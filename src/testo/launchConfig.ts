@@ -89,7 +89,8 @@ export function launchError(name: string, reason: string): string {
 }
 
 /**
- * The configurations Run and Debug offers without a launch.json: every test, the current file, and each named profile
+ * The configurations Run and Debug offers without a launch.json: every test, the current file, the current test, and
+ * each named profile
  * that has a kind a launch can start. A profile with both Run and Debug leaves the kind to F5 or «Run Without
  * Debugging»; another gets its first such kind.
  */
@@ -104,7 +105,44 @@ export function dynamicLaunches(profiles: readonly LaunchProfile[]): LaunchEntry
     const both = kinds.includes('run') && kinds.includes('debug');
     return [{ ...entry, name: `Testo: ${profile.name}`, profile: profile.name, ...(both ? {} : { kind: first }) }];
   });
-  return [{ ...entry, name: 'Testo: all tests' }, { ...entry, name: 'Testo: current file', paths: ['${file}'] }, ...named];
+  return [
+    { ...entry, name: 'Testo: all tests' },
+    { ...entry, name: 'Testo: current file', paths: ['${file}'] },
+    { ...entry, name: 'Testo: current test', paths: ['${file}:${lineNumber}'] },
+    ...named,
+  ];
+}
+
+/** A path of a launch and the zero-based row its `:<line>` suffix names; `${file}:${lineNumber}` is one. */
+export function splitLine(entry: string): { readonly path: string; readonly row?: number } {
+  const match = /^(.+):([1-9]\d*)$/.exec(entry);
+  return match?.[1] === undefined || match[2] === undefined ? { path: entry } : { path: match[1], row: Number(match[2]) - 1 };
+}
+
+/**
+ * The innermost of [items] and their children whose lines hold [row]: a test method or function, else its class;
+ * `undefined` outside them all. A child with the same lines as its parent (a data set without its own place) is
+ * not taken, so the whole test runs.
+ */
+export function innermostAt<T>(
+  items: readonly T[],
+  row: number,
+  lines: (item: T) => { readonly start: number; readonly end: number } | undefined,
+  children: (item: T) => readonly T[],
+): T | undefined {
+  const holder = items.find((item) => {
+    const place = lines(item);
+    return place !== undefined && place.start <= row && row <= place.end;
+  });
+  if (holder === undefined) {
+    return undefined;
+  }
+  const outer = lines(holder);
+  const narrower = children(holder).filter((child) => {
+    const place = lines(child);
+    return place !== undefined && (place.start !== outer?.start || place.end !== outer.end);
+  });
+  return innermostAt(narrower, row, lines, children) ?? holder;
 }
 
 function isLaunchKind(value: unknown): value is LaunchKind {
