@@ -734,7 +734,7 @@
           "type": "array",
           "default": [],
           "scope": "window",
-          "markdownDescription": "Named Testo run configurations. Each one appears in every kind it lists, under its name in the Test Explorer run menus, and runs with its filter and with its `settings` over the folder settings.",
+          "markdownDescription": "Named Testo run configurations. Each one appears under its name in the Test Explorer run menus of the kinds it lists that this version runs (run, debug, coverage; mutation comes with mutation testing), and runs with its filter and with its `settings` over the folder settings.",
           "items": {
             "type": "object",
             "required": [
@@ -762,7 +762,7 @@
                   "coverage",
                   "mutation"
                 ],
-                "description": "The kinds of run the profile offers."
+                "description": "The kinds of run the profile offers. mutation is kept for mutation testing, which this version does not run yet."
               },
               "types": {
                 "type": "array",

@@ -130,9 +130,20 @@ export function debugRefusal(prefixes: readonly (readonly string[])[]): string |
 
 /**
  * The module probe of S6 criterion 27 (criterion 12): under a prefix, the prefix with `${containerCwd}` replaced runs
- * `testo.php`; [leading] goes before `-m`.
+ * `testo.php`; [leading] goes before `-m`. PHP gets [phpOptions] as a run does, and under a prefix the [variables]
+ * of `testo.env` through `env` (spec S11, criterion 3); without one the caller passes them in the environment.
  */
-export function probeCommand(prefix: readonly string[], php: string, containerCwd: string): { file: string; leading: string[] } {
+export function probeCommand(
+  prefix: readonly string[],
+  php: string,
+  containerCwd: string,
+  phpOptions: readonly string[] = [],
+  variables: Readonly<Record<string, string>> = {},
+): { file: string; leading: string[] } {
   const [client, ...rest] = withContainerCwd(prefix, containerCwd);
-  return client === undefined ? { file: php, leading: [] } : { file: client, leading: [...rest, php] };
+  if (client === undefined) {
+    return { file: php, leading: [...phpOptions] };
+  }
+  const assignments = Object.entries(variables).map(([name, value]) => `${name}=${value}`);
+  return { file: client, leading: [...rest, ...(assignments.length === 0 ? [] : ['env', ...assignments]), php, ...phpOptions] };
 }

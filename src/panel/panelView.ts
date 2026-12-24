@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { hostFileOf } from '../testo/pathMapping';
 import { itemsToOpen } from '../testo/resultPlacement';
 import { locationOf } from '../testo/runReader';
-import { folderMappers, storeMinLogLevel } from '../vscode/settings';
+import { folderMappers, storeMinLogLevel, type ProfileValues } from '../vscode/settings';
 import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
 import { newNonce, panelHtml } from './html';
@@ -27,6 +27,8 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
     readonly report: (path: string, action: ReportAction) => void,
     /** The clock of the run model; a replay sets it to each event's recorded time (S7 criterion 13). */
     now: () => number = Date.now,
+    /** The named profile's run-time keys of the run shown, whose `pathMappings` may differ (spec S11, criterion 7). */
+    private readonly profileValues: () => ProfileValues | undefined = () => undefined,
   ) {
     this.session = new PanelSession(this, undefined, now);
   }
@@ -94,7 +96,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
 
   /** Opens the discovered test the hint names, or the hint's file at the top when none matches (criterion 20). */
   open(locationHint: string, testType: string | undefined): void {
-    const location = locationOf(locationHint, hostFile);
+    const location = locationOf(locationHint, (file) => this.hostFile(file));
     if (location === undefined) {
       return;
     }
@@ -106,17 +108,17 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
     void vscode.window.showTextDocument(uri, range === undefined ? {} : { selection: new vscode.Range(range.start, range.start) });
   }
 
+  /** A file Testo named, on the host: the panel shows a run's paths as Testo printed them (spec S10, criterion 15). */
+  private hostFile(file: string): string {
+    return hostFileOf(file, folderMappers(this.profileValues()), existsSync);
+  }
+
   openFile(path: string, line: number): void {
-    const uri = vscode.Uri.file(hostFile(path));
+    const uri = vscode.Uri.file(this.hostFile(path));
     const at = new vscode.Position(line - 1, 0);
     void Promise.resolve(vscode.workspace.fs.stat(uri)).then(
       () => vscode.window.showTextDocument(uri, { selection: new vscode.Range(at, at) }),
       () => undefined,
     );
   }
-}
-
-/** A file Testo named, on the host: the panel shows a run's paths as Testo printed them (spec S10, criterion 15). */
-function hostFile(file: string): string {
-  return hostFileOf(file, folderMappers(), existsSync);
 }

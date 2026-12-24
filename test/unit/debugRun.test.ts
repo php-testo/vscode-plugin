@@ -11,7 +11,10 @@ import {
   type DebugSessionHandle,
   type StopToken,
   type XdebugCheck,
+  type XdebugTarget,
 } from '../../src/testo/debugRun';
+
+const target = (php: string): XdebugTarget => ({ php, phpOptions: [], env: {} });
 
 /** A PHP Debug session the test drives by hand. */
 class FakeSession implements DebugSessionHandle {
@@ -90,7 +93,7 @@ class FakeHost implements DebugRunHost {
   port = 9003;
   lock = new DebugRunLock();
   phpDebug = true;
-  interpreters: readonly string[] = ['php'];
+  interpreters: readonly XdebugTarget[] = [target('php')];
   xdebug: Record<string, XdebugCheck> = {};
   readonly checked: string[] = [];
   /** Called when a process starts, so a test can act while it runs. */
@@ -111,7 +114,7 @@ class FakeHost implements DebugRunHost {
     return this.phpDebug;
   }
 
-  checkXdebug(php: string): Promise<XdebugCheck> {
+  checkXdebug({ php }: XdebugTarget): Promise<XdebugCheck> {
     this.checked.push(php);
     return Promise.resolve(this.xdebug[php] ?? 'loaded');
   }
@@ -352,7 +355,7 @@ describe('runDebug checks before a run', () => {
 
   it('checks Xdebug once per distinct interpreter before the session', async () => {
     const host = new FakeHost(new FakeSession(), 1);
-    host.interpreters = ['php', '/usr/bin/php8.4', 'php'];
+    host.interpreters = [target('php'), target('/usr/bin/php8.4'), target('php')];
     expect(await runDebug(host)).toBe('finished');
     expect(host.checked).toEqual(['php', '/usr/bin/php8.4']);
     expect(host.errors).toEqual([]);
@@ -360,7 +363,7 @@ describe('runDebug checks before a run', () => {
 
   it('names the interpreter without Xdebug and starts nothing', async () => {
     const host = new FakeHost(new FakeSession(), 1);
-    host.interpreters = ['php', 'C:\\php\\php.exe'];
+    host.interpreters = [target('php'), target('C:\\php\\php.exe')];
     host.xdebug = { 'C:\\php\\php.exe': 'missing' };
     expect(await runDebug(host)).toBe('checkFailed');
     expect(host.errors).toEqual([{ message: 'Xdebug is not loaded in C:\\php\\php.exe.', offersPhpDebug: false }]);
@@ -369,7 +372,7 @@ describe('runDebug checks before a run', () => {
 
   it('names an interpreter that cannot be started and starts nothing', async () => {
     const host = new FakeHost(new FakeSession(), 1);
-    host.interpreters = ['php8'];
+    host.interpreters = [target('php8')];
     host.xdebug = { php8: 'cannotStart' };
     expect(await runDebug(host)).toBe('checkFailed');
     expect(host.errors).toEqual([
@@ -434,13 +437,28 @@ describe('runDebug checks before a run', () => {
   });
 });
 
+describe('runDebug checks Xdebug as the run starts PHP (spec S11, criterion 3)', () => {
+  it('checks one binary once per distinct set of options and variables', async () => {
+    const host = new FakeHost(new FakeSession(), 1);
+    const loaded = { php: 'php', phpOptions: ['-dzend_extension=xdebug'], env: {} };
+    const seen: XdebugTarget[] = [];
+    host.interpreters = [target('php'), loaded, { ...loaded }];
+    host.checkXdebug = (checked) => {
+      seen.push(checked);
+      return Promise.resolve('loaded');
+    };
+    expect(await runDebug(host)).toBe('finished');
+    expect(seen).toEqual([target('php'), loaded]);
+  });
+});
+
 describe('runDebug cancelled during the checks', () => {
   it('starts no session when the user cancels while Xdebug is checked', async () => {
     const host = new FakeHost(new FakeSession(), 1);
     const check = host.checkXdebug.bind(host);
-    host.checkXdebug = (php) => {
+    host.checkXdebug = (checked) => {
       host.cancelSource.stop();
-      return check(php);
+      return check(checked);
     };
     expect(await runDebug(host)).toBe('cancelled');
     expect(host.log).toEqual(['begin']);

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { diffProfiles, profileLabel, type ProfileKind, type ProfileSlot, type TestoProfile } from '../testo/profiles';
+import { diffProfiles, profileLabel, runnableProfiles, type ProfileKind, type ProfileSlot, type TestoProfile } from '../testo/profiles';
 import { readProfilesSetting } from './settings';
 import type { TestRunner } from './testRunner';
 
@@ -33,10 +33,10 @@ export class NamedProfiles implements vscode.Disposable {
   /** Reads `testo.profiles` and applies it; shows each warning of the read once (criterion 4). */
   refresh(): void {
     const read = readProfilesSetting();
-    for (const warning of read.warnings) {
+    const { profiles: runnable, warnings } = runnableProfiles(read.profiles, RUNNABLE);
+    for (const warning of [...read.warnings, ...warnings]) {
       void vscode.window.showWarningMessage(warning);
     }
-    const runnable = read.profiles.map((profile) => ({ ...profile, kinds: profile.kinds.filter((kind) => RUNNABLE.has(kind)) }));
     const diff = diffProfiles(this.profiles, runnable);
     for (const slot of diff.remove) {
       this.created.get(keyOf(slot))?.dispose();

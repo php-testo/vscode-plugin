@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { buildInvocations, processArguments } from '../testo/commandLine';
-import { applyProfile, processEnvironment, type TestoProfile } from '../testo/profiles';
+import { applyProfile, baseEnvironment, processLaunch } from '../testo/profileRun';
+import type { TestoProfile } from '../testo/profiles';
 import { containerCwdWarning, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { HistoryProfile } from '../testo/retention';
@@ -28,7 +29,7 @@ import { RunSession } from './runSession';
 import { runProcess, stopInContainer, type ProcessSpec } from '../testo/testoProcess';
 import { fanOut, silentObserver, type RunObserver } from '../testo/runObserver';
 import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
-import { readDebugPort, readSettings, type TestoSettings } from './settings';
+import { readDebugPort, readSettings, type ProfileValues, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
 
 const WINDOWS_HOST = process.platform === 'win32';
@@ -38,6 +39,9 @@ export class TestRunner {
   private readonly settingNotices = new SettingNotices();
   /** The coverage of the runs of the Coverage profile, for VS Code's detailed coverage. */
   readonly coverageStore = new CoverageStore();
+
+  /** The run-time keys of the named profile of the latest run that began; the panel maps its paths with them. */
+  shownProfile: ProfileValues | undefined;
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -119,9 +123,15 @@ export class TestRunner {
           this.begin(job);
         },
         port,
-        interpreters: await Promise.all([...job.byFolder.keys()].map((folder) => this.phpLocator.binaryOf(folder, readSettings(folder.uri, job.profile?.settings)))),
+        interpreters: await Promise.all(
+          [...job.byFolder.keys()].map(async (folder) => {
+            const settings = readSettings(folder.uri, job.profile?.settings);
+            return { php: await this.phpLocator.binaryOf(folder, settings), phpOptions: settings.phpOptions, env: settings.env };
+          }),
+        ),
         phpDebugInstalled,
-        checkXdebug: (php) => checkXdebug(php),
+        checkXdebug: (target) =>
+          checkXdebug(target.php, target.phpOptions, Object.keys(target.env).length === 0 ? undefined : baseEnvironment(process.env, target.env, WINDOWS_HOST)),
         showError: (message, offersPhpDebug) => {
           job.run.appendOutput(`${message}\r\n`);
           showDebugError(message, offersPhpDebug);
@@ -165,12 +175,13 @@ export class TestRunner {
       profile: profileOf(job),
       folders,
       ...this.recordedRequest(job),
-      versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()]) },
+      versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()], job.profile?.settings) },
     });
     if (job.reports !== undefined) {
       job.staging = new RunStaging(job.reports.id, nodeStagingFs);
     }
     job.began = true;
+    this.shownProfile = job.profile?.settings;
     if (job.reports !== undefined) {
       job.listeners.push(job.reports.recording);
     }
@@ -297,11 +308,15 @@ export class TestRunner {
       void vscode.window.showErrorMessage(message);
       return;
     }
-    if (job.coverage !== undefined && !(await job.coverage.admit(folder, php, probeCommand(prefix, php, mapper.toContainer(cwd)), cwd, token))) {
+    const environment = baseEnvironment(process.env, settings.env, WINDOWS_HOST);
+    const probe = {
+      ...probeCommand(prefix, php, mapper.toContainer(cwd), settings.phpOptions, settings.env),
+      ...(prefix.length > 0 || Object.keys(settings.env).length === 0 ? {} : { environment }),
+    };
+    if (job.coverage !== undefined && !(await job.coverage.admit(folder, php, probe, cwd, token))) {
       return;
     }
     const testoVersion = job.coverage === undefined ? undefined : installedTestoVersion(executable);
-    const environment = { ...process.env, ...settings.env };
     for (const { parts, targets: processTargets } of profiled.processes) {
       if (token.isCancellationRequested) {
         return;
@@ -332,25 +347,27 @@ export class TestRunner {
         job.observer.notice(folder.uri.fsPath, report.notice, false);
       }
       const testo = processArguments({ ...parts, coverage: coverage?.testoArguments ?? [], reports: report?.flags ?? [] });
+      const launch = processLaunch({
+        inherited: process.env,
+        env: settings.env,
+        phpOptions: settings.phpOptions,
+        namesIgnoreCase: WINDOWS_HOST,
+        prefixed: prefix.length > 0,
+        ...(job.debugPort === undefined ? {} : { debugOptions: debugPhpOptions(job.debugPort) }),
+        ...(coverage === undefined ? {} : { coverage }),
+      });
       const command = processCommand({
         prefix,
         php,
-        phpOptions: [...settings.phpOptions, ...(job.debugPort === undefined ? (coverage?.phpArguments ?? []) : debugPhpOptions(job.debugPort))],
+        phpOptions: launch.phpOptions,
         script: executable,
         testoArguments: testo,
         mapper,
         cwd,
         pidFile: staged?.pidFile ?? '',
-        variables: { ...settings.env, ...coverage?.variables },
+        variables: launch.variables,
       });
-      const childEnvironment = processEnvironment({
-        inherited: process.env,
-        env: settings.env,
-        debug: job.debugPort !== undefined,
-        prefixed: prefix.length > 0,
-        namesIgnoreCase: WINDOWS_HOST,
-        ...(coverage === undefined ? {} : { coverage: () => coverage.environment }),
-      });
+      const childEnvironment = launch.environment;
       const toHost = (file: string): string => mapper.toHost(file);
       const reportContainer =
         staged === undefined ? undefined : { stagingFolder: mapper.toContainer(staged.process), processFolder, toHost };
@@ -437,9 +454,9 @@ export class TestRunner {
 const EXTENSION_VERSION = extensionVersion(vscode.extensions.getExtension('Testo.testo-vscode')?.packageJSON);
 
 /** The Testo version Composer installed for the run's first workspace folder, for `run.json` (S7 criterion 2). */
-function testoVersion(folders: readonly vscode.WorkspaceFolder[]): { testo?: string } {
+function testoVersion(folders: readonly vscode.WorkspaceFolder[], values: ProfileValues | undefined): { testo?: string } {
   const [first] = folders;
-  const version = first === undefined ? undefined : installedTestoVersion(runPathsOf(first, readSettings(first.uri)).executable);
+  const version = first === undefined ? undefined : installedTestoVersion(runPathsOf(first, readSettings(first.uri, values)).executable);
   return version === undefined ? {} : { testo: version };
 }
 

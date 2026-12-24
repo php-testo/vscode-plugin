@@ -3,7 +3,8 @@ import { toLogLevel, type LogLevel } from '../panel/model/logLevel';
 import { readCommandPrefix, type CommandPrefixSetting } from '../testo/containerCommand';
 import { debugPort } from '../testo/debugLaunch';
 import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo/pathMapping';
-import { profileSettings, readProfiles, type ProfilesRead } from '../testo/profiles';
+import { chosenPhp, profileSettings } from '../testo/profileRun';
+import { readProfiles, type ProfilesRead } from '../testo/profiles';
 
 /** A named profile's run-time keys without `testo.` (spec S11, criterion 7); absent for a built-in profile. */
 export type ProfileValues = Readonly<Record<string, unknown>>;
@@ -11,7 +12,7 @@ export type ProfileValues = Readonly<Record<string, unknown>>;
 /** Reads `testo.<key>` of [scope], the profile's [values] over the folder's. */
 export function settingReader(scope: vscode.Uri | undefined, values: ProfileValues = {}): (key: string) => unknown {
   const configuration = vscode.workspace.getConfiguration('testo', scope);
-  return profileSettings((key) => configuration.get(key), values);
+  return profileSettings((key) => configuration.get(key), values, process.platform === 'win32');
 }
 
 /** The `testo.*` settings of one workspace folder, checked once where they are read. */
@@ -55,7 +56,7 @@ export function readSettings(scope: vscode.Uri | undefined, values?: ProfileValu
   };
   const config = nonEmptyString(configuration.get('config'));
   const cwd = nonEmptyString(configuration.get('cwd'));
-  const php = nonEmptyString(values?.['php']) ?? nonEmptyString(setByUser(vscode.workspace.getConfiguration('testo', scope).inspect<unknown>('php')));
+  const php = chosenPhp(values?.['php'], setByUser(vscode.workspace.getConfiguration('testo', scope).inspect<unknown>('php')));
   return {
     ...settings,
     ...(php === undefined ? {} : { php }),
@@ -116,9 +117,12 @@ export function readDebugPort(): number {
   return debugPort(vscode.workspace.getConfiguration('testo').get<unknown>('debug.port'));
 }
 
-/** The `testo.pathMappings` of every workspace folder, for a path whose folder is not known (spec S10, criterion 15). */
-export function folderMappers(): PathMapper[] {
+/**
+ * The `testo.pathMappings` of every workspace folder, for a path whose folder is not known (spec S10, criterion 15),
+ * with a named profile's [values] over them (spec S11, criterion 7).
+ */
+export function folderMappers(values?: ProfileValues): PathMapper[] {
   return (vscode.workspace.workspaceFolders ?? []).map(
-    (folder) => new PathMapper(readSettings(folder.uri).pathMappings.mappings, process.platform === 'win32'),
+    (folder) => new PathMapper(readSettings(folder.uri, values).pathMappings.mappings, process.platform === 'win32'),
   );
 }

@@ -123,6 +123,8 @@ The extension is a preview: settings and views may still change between versions
 | `testo.config` | empty | The configuration file, passed as `--config`. Empty: Testo reads `testo.php` from the working directory. |
 | `testo.cwd` | empty | The directory Testo runs in. Empty: the directory of `testo.config` when it is named `testo.php`, else the nearest folder above the Testo script that holds `testo.php` or `composer.json`, else the workspace folder. |
 | `testo.runnerOptions` | `["-q", "-n", "--teamcity"]` | Options after `run`. `--teamcity` is always added. |
+| `testo.phpOptions` | `[]` | PHP's own options, before the extension's `-d` options and the Testo script, such as `-dmemory_limit=1G` or `-dextension=pcov`. The coverage and Xdebug checks run PHP with them too. |
+| `testo.env` | `{}` | Environment variables for every Testo process, over the inherited ones. The variables the extension sets for coverage and debug runs still win. |
 | `testo.include` | `**/*.php` | Files searched for tests. |
 | `testo.exclude` | `{**/vendor/**,**/node_modules/**,**/.git/**}` | Files never searched for tests. |
 | `testo.coverage.formats` | `["cobertura", "coverage-xml"]` | The reports a coverage run writes: `cobertura`, `clover`, `coverage-xml`. Empty: a bare `--coverage`. |
@@ -130,6 +132,7 @@ The extension is a preview: settings and views may still change between versions
 | `testo.coverage.engine` | `xdebug` | The extension a coverage run enables: `xdebug` (`XDEBUG_MODE=coverage`), `pcov` (`-dpcov.enabled=1`) or `none`. Testo picks the driver itself. |
 | `testo.coverage.options` | `["--type=!bench"]` | Options added to coverage runs only. `--type=!bench` is left out for a run of a benchmark. |
 | `testo.debug.port` | `9003` | The port a debug run listens on for Xdebug, one for the whole workspace. Change it when a debug listener of your own uses 9003. |
+| `testo.profiles` | `[]` | Named run configurations: `{ name, kinds, types, suites, groups, excludeGroups, settings }`. Each shows under its name in the Test Explorer run menus of its kinds (`run`, `debug`, `coverage`; `mutation` comes with mutation testing), adds `--type`, `--suite` and `--group` for its filter, and runs with its `settings` (the keys above without `testo.`) over the folder's. Read from user and workspace settings together; a workspace entry wins on a shared name. |
 
 ## Development
 

@@ -57,6 +57,7 @@ export function listPhpModules(
   cwd: string,
   leading: readonly string[] = [],
   cancel?: StopToken,
+  environment?: Readonly<Record<string, string | undefined>>,
 ): Promise<ProbeResult | undefined> {
   if (cancel?.isCancellationRequested === true) {
     return Promise.resolve(undefined);
@@ -65,7 +66,7 @@ export function listPhpModules(
     let child;
     try {
       // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
-      child = spawn(php, [...leading, '-m'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+      child = spawn(php, [...leading, '-m'], { cwd, stdio: ['ignore', 'pipe', 'ignore'], ...(environment === undefined ? {} : { env: environment }) });
     } catch (error) {
       resolve({ kind: 'cannotStart', reason: error instanceof Error ? error.message : String(error) });
       return;
