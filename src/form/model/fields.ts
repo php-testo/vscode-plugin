@@ -1,16 +1,18 @@
 /** A section of the form, in the order it shows them (spec S11, criterion 12). */
-export type FormSection = 'Test runner' | 'Command line' | 'Filter' | 'Reports';
+export type FormSection = 'Test runner' | 'Command line' | 'Filter' | 'Reports' | 'Coverage';
 
-export const SECTIONS: readonly FormSection[] = ['Test runner', 'Command line', 'Filter', 'Reports'];
+export const SECTIONS: readonly FormSection[] = ['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage'];
 
-/** How a field edits its value: one line, a list of strings, on or off, or environment variables. */
-export type FieldKind = 'text' | 'list' | 'boolean' | 'env';
+/** How a field edits its value: one line, a list of strings, on or off, environment variables, or one of [FieldSpec.options]. */
+export type FieldKind = 'text' | 'list' | 'boolean' | 'env' | 'choice';
 
 /** A key a field edits: a run-time key without `testo.`, or one of a named profile's own filter lists. */
 export type FieldKey = SettingKey | FilterKey;
 
-/** The run-time keys the form edits in S11.2 (criterion 12; Coverage and Mutation come with S11.3). */
-export type SettingKey = 'config' | 'runnerOptions' | 'php' | 'phpOptions' | 'executable' | 'cwd' | 'env' | 'reports.html' | 'reports.junit';
+/** The run-time keys the form edits (criterion 12; Mutation comes with the Mutation profile). */
+export type SettingKey =
+  | 'config' | 'runnerOptions' | 'php' | 'phpOptions' | 'executable' | 'cwd' | 'env' | 'reports.html' | 'reports.junit'
+  | 'coverage.engine' | 'coverage.level' | 'coverage.formats' | 'coverage.options';
 
 /** A named profile's filter lists (criterion 1); the folder defaults have none. */
 export type FilterKey = 'types' | 'suites' | 'groups' | 'excludeGroups';
@@ -25,9 +27,11 @@ export interface FieldSpec {
   readonly note: string;
   /** Groups and Excluded groups offer the `#[Group]` names of the test tree (criterion 14). */
   readonly offersGroups?: true;
+  /** A choice's values, or the only values a list takes; as package.json lists them. */
+  readonly options?: readonly string[];
 }
 
-/** Every field, in the order the form shows them; the hints of Filter and Reports are IDEA's (`ED:122-160`). */
+/** Every field, in the order the form shows them; the hints of Filter, Reports and Coverage are IDEA's (`ED:122-197`). */
 export const FIELDS: readonly FieldSpec[] = [
   {
     key: 'config',
@@ -109,6 +113,37 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'JUnit report',
     kind: 'boolean',
     note: '--log-junit into an extension-managed folder, kept in the run history; for external tooling',
+  },
+  {
+    key: 'coverage.engine',
+    section: 'Coverage',
+    label: 'Preferred engine',
+    kind: 'choice',
+    options: ['xdebug', 'pcov', 'none'],
+    note: 'Engine used to collect code coverage',
+  },
+  {
+    key: 'coverage.level',
+    section: 'Coverage',
+    label: 'Level',
+    kind: 'choice',
+    options: ['auto', 'line', 'branch', 'path'],
+    note: '--coverage-level=<line|branch|path>; auto leaves it to testo.php, or collects branches when Xdebug and Cobertura or Clover are on. Branch and path need Xdebug',
+  },
+  {
+    key: 'coverage.formats',
+    section: 'Coverage',
+    label: 'Reports',
+    kind: 'list',
+    options: ['cobertura', 'clover', 'coverage-xml'],
+    note: 'Reports a Coverage run requests: --coverage-clover / --coverage-cobertura / --coverage-xml; all are applied together',
+  },
+  {
+    key: 'coverage.options',
+    section: 'Coverage',
+    label: 'Additional options',
+    kind: 'list',
+    note: 'Arguments added to Coverage runs only, e.g. --coverage-level=branch. The default keeps benchmarks out of coverage',
   },
 ];
 

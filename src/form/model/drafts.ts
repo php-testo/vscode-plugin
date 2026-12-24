@@ -1,5 +1,5 @@
 import { PROFILE_KINDS, readProfiles, type ProfileKind, type ProfileSource } from '../../testo/profiles';
-import { SETTING_KEYS, type FilterKey, type SettingKey } from './fields';
+import { fieldOf, SETTING_KEYS, type FilterKey, type SettingKey } from './fields';
 
 /** The settings level a `testo.env` variable of a wider level comes from (criterion 16). */
 export type EnvLevel = 'User' | 'Workspace';
@@ -106,12 +106,10 @@ function rawIndexOf(raw: unknown, name: string): number | undefined {
 
 /** A setting's value in the shape of its field, falling back to an empty one for a value of the wrong type. */
 export function toFieldValue(key: SettingKey, value: unknown): FieldValue {
-  switch (key) {
-    case 'runnerOptions':
-    case 'phpOptions':
+  switch (fieldOf(key).kind) {
+    case 'list':
       return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-    case 'reports.html':
-    case 'reports.junit':
+    case 'boolean':
       return value === true;
     case 'env':
       return typeof value === 'object' && value !== null && !Array.isArray(value)
