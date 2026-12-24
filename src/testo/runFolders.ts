@@ -4,6 +4,7 @@ import { normalizePath } from './locationHint';
 import { copyReports } from './reportCopies';
 import { keptReportRuns, runsToDelete, type ArchivedRun, type Retention } from './retention';
 import { archivedRun, readManifestFile, reason, recordOf, runIdsIn, runStamp, writeAtomically } from './runFolderFiles';
+import { importRun, type ImportResult } from './runZip';
 import { endedManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
 
 /** What a run's `run.json` says when it starts, besides what [RunFolders] adds (S7 criterion 2). */
@@ -133,6 +134,11 @@ export class RunFolders {
     } catch (error) {
       return `Cannot write ${file}: ${reason(error)}`;
     }
+  }
+
+  /** Imports the exported run [zip], locked (S7 criteria 21, 22). */
+  importZip(zip: string): ImportResult {
+    return importRun(this.storage, zip, this.now);
   }
 
   /**

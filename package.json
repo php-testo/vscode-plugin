@@ -198,6 +198,23 @@
         "title": "Clear History",
         "category": "Testo",
         "icon": "$(clear-all)"
+      },
+      {
+        "command": "testo.history.export",
+        "title": "Export Run…",
+        "category": "Testo",
+        "icon": "$(export)"
+      },
+      {
+        "command": "testo.history.import",
+        "title": "Import Run…",
+        "category": "Testo",
+        "icon": "$(desktop-download)"
+      },
+      {
+        "command": "testo.history.reveal",
+        "title": "Reveal in File Explorer",
+        "category": "Testo"
       }
     ],
     "menus": {
@@ -233,9 +250,24 @@
           "group": "retention@3"
         },
         {
-          "command": "testo.history.clear",
+          "command": "testo.history.export",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete",
+          "group": "files@1"
+        },
+        {
+          "command": "testo.history.reveal",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run",
+          "group": "files@2"
+        },
+        {
+          "command": "testo.history.import",
           "when": "testo.enabled && view == testo.history",
           "group": "navigation@1"
+        },
+        {
+          "command": "testo.history.clear",
+          "when": "testo.enabled && view == testo.history",
+          "group": "navigation@2"
         }
       ],
       "editor/title/run": [
@@ -305,6 +337,18 @@
         {
           "command": "testo.history.lock",
           "when": "false"
+        },
+        {
+          "command": "testo.history.export",
+          "when": "false"
+        },
+        {
+          "command": "testo.history.reveal",
+          "when": "false"
+        },
+        {
+          "command": "testo.history.import",
+          "when": "testo.enabled"
         }
       ],
       "view/item/context": [
@@ -342,6 +386,16 @@
           "command": "testo.history.lock",
           "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "2_retention@3"
+        },
+        {
+          "command": "testo.history.export",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
+          "group": "3_files@1"
+        },
+        {
+          "command": "testo.history.reveal",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
+          "group": "3_files@2"
         }
       ]
     },
