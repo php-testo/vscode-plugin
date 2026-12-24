@@ -177,6 +177,35 @@ describe('export and import (S7 criteria 20–22, KT:TestoRunArchiveTest.kt:24,4
     expect(leftovers()).toEqual([]);
   });
 
+  it('refuses a zip that unpacks to more than the cap and leaves nothing behind', () => {
+    const zip = zipOf({ 'run.json': completeRecord(), 'output.log': 'x'.repeat(4_000) });
+
+    expect(importRun(storage, zip, () => START, { bytes: 4_000, entries: 10 })).toEqual({ kind: 'none' });
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('refuses a zip of more entries than the cap', () => {
+    const entries: Record<string, string> = { 'run.json': completeRecord() };
+    for (let n = 0; n < 3; n++) {
+      entries[`f/${String(n)}`] = '';
+    }
+
+    expect(importRun(storage, zipOf(entries), () => START, { bytes: 100_000, entries: 3 })).toEqual({ kind: 'none' });
+    expect(importRun(storage, zipOf(entries), () => START, { bytes: 100_000, entries: 4 }).kind).toBe('imported');
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('removes the staging folder an interrupted import left an hour ago or more, and keeps a newer one', () => {
+    const stale = path.join(storage, `import-${String(START - 3_600_000)}`);
+    const fresh = path.join(storage, `import-${String(START - 60_000)}`);
+    mkdirSync(stale, { recursive: true });
+    mkdirSync(fresh, { recursive: true });
+
+    importRun(storage, zipOf({ 'run.json': completeRecord() }), () => START);
+
+    expect(leftovers()).toEqual([path.basename(fresh)]);
+  });
+
   it('imports while another run is in progress', () => {
     const zip = zipOf({ 'run.json': completeRecord() });
     folders.start(RUN_START);
