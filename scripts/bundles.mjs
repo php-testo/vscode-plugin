@@ -33,4 +33,13 @@ export const bundles = [
     target: 'es2022',
     outfile: 'dist/panel.js',
   },
+  // The «Testo Run Configurations» form's webview script.
+  {
+    entryPoints: ['media/form/main.ts'],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    outfile: 'dist/form.js',
+  },
 ];

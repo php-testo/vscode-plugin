@@ -9,6 +9,7 @@ import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
+import { ConfigForm } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { registerEditorHelpers } from './vscode/editorHelpers';
@@ -70,6 +71,8 @@ export interface TestoExtensionApi {
   readonly namedProfiles: NamedProfiles;
   /** Fires when a run starts, before its first process. */
   readonly onDidStartRun: vscode.Event<void>;
+  /** The «Testo Run Configurations» form. */
+  readonly configForm: ConfigForm;
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -138,6 +141,11 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const coverageProfile = registerCoverageProfile(controller, runner);
   const namedProfiles = new NamedProfiles(controller, runner);
   namedProfiles.refresh();
+  const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
+  namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
+  for (const builtIn of [runProfile, debugProfile, coverageProfile]) {
+    builtIn.configureHandler = () => { configForm.open(); };
+  }
   const coveringTests = new CoveringTestsLens(parser);
   const history = new History(reports, panel, clock, tree, new Map([
     ['run', (request, token) => runner.run(request, token)],
@@ -179,6 +187,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
     namedProfiles,
+    configForm,
+    vscode.commands.registerCommand('testo.editRunConfigurations', () => { configForm.open(); }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (affectsMinLogLevel(event)) {
         panel.session.setMinLevel(readMinLogLevel());
@@ -231,6 +241,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     },
     namedProfiles,
     onDidStartRun: reports.onDidStartRun,
+    configForm,
   };
 }
 
