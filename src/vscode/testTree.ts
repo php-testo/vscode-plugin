@@ -144,7 +144,8 @@ export class TestTree implements vscode.Disposable {
       }
     }
     const sources = await Promise.all(files.map(async (uri) => ({ uri, source: await this.readSource(uri) })));
-    // Edits during the slices below go into the new index; the rebuild that follows covers them (#529).
+    // A file edited, saved or deleted during the slices below keeps that newer state: setAll does not read it again,
+    // and the rebuild that follows covers it (#529).
     this.index = new WorkspaceIndex(this.parser);
     await this.index.setAll(sources.flatMap(({ uri, source }) => (source === undefined ? [] : [[normalizePath(uri.fsPath), source] as const])));
     await inSlices(sources, ({ uri, source }) => {
