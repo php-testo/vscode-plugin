@@ -154,6 +154,38 @@ describe('WorkspaceIndex: abstract classes (spec S2, criterion 23)', () => {
 });
 
 describe('WorkspaceIndex: updates', () => {
+  const sourceOf = (file: string): string => readFileSync(`${FIXTURE}/${file}`, 'utf8');
+
+  it.each([
+    ['ProvidedBase.php', ['/ws/ProvidedChild.php']],
+    ['ProvidedChild.php', ['/ws/ProvidedBase.php']],
+    ['TaggedTrait.php', ['/ws/InheritedGroupTest.php']],
+    ['ExternalProviders.php', ['/ws/UsesExternalProviders.php']],
+    ['AbstractShared.php', ['/ws/SharedOne.php', '/ws/SharedTwo.php']],
+    ['UsesExternalProviders.php', []],
+  ])('gives the dependants of %s to rebuild with it (spec S2, criterion 27)', (file, dependants) => {
+    expect(fixtureIndex().update(`/ws/${file}`, sourceOf(file))).toEqual(dependants);
+  });
+
+  it('gives the files a changed file depended on before the change too', () => {
+    const index = fixtureIndex();
+    const detached = sourceOf('SharedOne.php').replace(/extends AbstractShared/, '');
+    expect(index.update('/ws/SharedOne.php', detached)).toEqual(['/ws/AbstractShared.php']);
+    expect(index.update('/ws/SharedOne.php', detached)).toEqual([]);
+  });
+
+  it('lists the files under a folder, not those of a folder whose name starts the same (spec S2, criterion 28)', () => {
+    const index = new WorkspaceIndex(parser);
+    for (const path of ['d:/ws/tests/Base/A.php', 'd:/ws/tests/Base/Deep/B.php', 'd:/ws/tests/BaseLine/C.php', 'd:/ws/D.php']) {
+      index.set(path, '<?php');
+    }
+    expect(index.pathsUnder('D:\\ws\\tests\\Base')).toEqual(['d:/ws/tests/Base/A.php', 'd:/ws/tests/Base/Deep/B.php']);
+  });
+
+  it('gives the dependants of a deleted file', () => {
+    expect(fixtureIndex().delete('/ws/InheritedNameBase.php')).toEqual(['/ws/InheritedNameChild.php']);
+  });
+
   it('forgets a deleted file: its class no longer parents an inherited test', () => {
     const index = fixtureIndex();
     index.delete('/ws/ProvidedBase.php');

@@ -1,5 +1,7 @@
 import type { Parser } from 'web-tree-sitter';
 import { readDeclarations, type DeclaredClass, type FileDeclarations } from './declarations';
+import { relatedFiles } from './dependants';
+import { normalizePath } from '../testo/locationHint';
 import { testsOf, type FoundTests, type Subclass } from './findTests';
 import { symbolsOf, type DuplicateClass, type SymbolTable } from './symbols';
 import type { DiscoveryRules } from './testoRules';
@@ -13,17 +15,34 @@ export class WorkspaceIndex {
 
   constructor(private readonly parser: Parser) {}
 
-  /** Reads [path] again from [source]. */
+  /** Reads [path] from [source], as discovery does for every file at once. */
   set(path: string, source: string): void {
     this.files.set(path, readDeclarations(source, this.parser));
     this.symbols = undefined;
   }
 
-  /** Forgets [path]: a file deleted or left out of the scope. */
-  delete(path: string): void {
-    if (this.files.delete(path)) {
-      this.symbols = undefined;
+  /** Reads [path] again from [source]; gives the other files to rebuild, those it was or is related to, in path order. */
+  update(path: string, source: string): string[] {
+    const before = this.files.has(path) ? relatedFiles(this.files, path) : new Set<string>();
+    this.set(path, source);
+    return sorted([...before, ...relatedFiles(this.files, path)]);
+  }
+
+  /** Forgets [path]: a file deleted or left out of the scope. Gives the other files to rebuild, in path order. */
+  delete(path: string): string[] {
+    if (!this.files.has(path)) {
+      return [];
     }
+    const before = relatedFiles(this.files, path);
+    this.files.delete(path);
+    this.symbols = undefined;
+    return sorted(before);
+  }
+
+  /** The indexed files under the folder [folder], in path order. */
+  pathsUnder(folder: string): string[] {
+    const prefix = `${normalizePath(folder).replace(/\/+$/, '')}/`;
+    return sorted([...this.files.keys()].filter((path) => path.startsWith(prefix)));
   }
 
   /** The tests of [path]; [rulesFor] gives the rules of a file, undefined outside every suite. */
@@ -69,6 +88,10 @@ export class WorkspaceIndex {
     this.symbols ??= symbolsOf(this.sortedFiles());
     return this.symbols;
   }
+}
+
+function sorted(paths: Iterable<string>): string[] {
+  return [...new Set(paths)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** Whether [ancestor] is a parent of [cls] at any depth, as the index resolves the names. */
