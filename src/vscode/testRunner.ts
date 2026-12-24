@@ -291,12 +291,14 @@ export class TestRunner {
       }
       const index = job.processes.next++;
       const staged = prefix.length === 0 ? undefined : job.staging.prepare(cwd, index);
+      const processFolder = job.reports?.processFolder(index);
       const coverage = job.coverage?.process(
         folder,
         cwd,
         invocations.targetLists[processNumber] ?? [],
-        job.reports?.processFolder(index),
+        processFolder,
         testoVersion,
+        staged === undefined || processFolder === undefined ? undefined : outputFolder(processFolder, staged, mapper),
       );
       const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable, (processFolder) =>
         outputFolder(processFolder, staged, mapper),

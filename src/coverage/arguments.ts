@@ -22,6 +22,8 @@ export interface CoveragePlan {
   readonly testoVersion: string | undefined;
   /** The process's own folder of the run, `<run folder>/p<N>`. */
   readonly processFolder: string;
+  /** Under testo.commandPrefix: the folder the process writes its outputs to, as the container names it (S10 criterion 18). */
+  readonly containerFolder?: string;
   /** Whether the process targets a bench item, which `--type=!bench` would leave with nothing to run. */
   readonly benchTarget: boolean;
 }
@@ -31,9 +33,10 @@ export interface CoveragePlan {
  * `--coverage`; the level; then the coverage options.
  */
 export function coverageArguments(plan: CoveragePlan): string[] {
-  const { settings, processFolder } = plan;
+  const { settings, processFolder, containerFolder } = plan;
   const reports = FLAGS.filter(({ format }) => settings.formats.includes(format)).map(
-    ({ flag, target }) => `${flag}=${path.join(processFolder, target)}`,
+    ({ flag, target }) =>
+      `${flag}=${containerFolder === undefined ? path.join(processFolder, target) : path.posix.join(containerFolder, target)}`,
   );
   const level = levelOf(plan);
   return [
