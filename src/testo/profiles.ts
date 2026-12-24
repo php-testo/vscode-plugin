@@ -221,6 +221,51 @@ export function diffProfiles(before: readonly TestoProfile[], after: readonly Te
   };
 }
 
+/** The `--suite` and `--group` arguments of a profile (criterion 8); an excluded group gets one leading `!`. */
+export function filterArguments(filter: Pick<TestoProfile, 'suites' | 'groups' | 'excludeGroups'>): string[] {
+  return [
+    ...filter.suites.flatMap((suite) => ['--suite', suite]),
+    ...filter.groups.flatMap((group) => ['--group', group]),
+    ...filter.excludeGroups.flatMap((group) => ['--group', group.startsWith('!') ? group : `!${group}`]),
+  ];
+}
+
+/**
+ * The `--type` values of a process under a profile's [types] (criterion 9): all of them for a process without a type of
+ * its own; its [own] type when the profile allows it; undefined when the profile leaves the process out.
+ */
+export function processTypes(types: readonly string[], own: string | undefined): readonly string[] | undefined {
+  if (own === undefined) {
+    return types;
+  }
+  const positive = types.filter((type) => !type.startsWith('!'));
+  const allowed = (positive.length === 0 || positive.includes(own)) && !types.includes(`!${own}`);
+  return allowed ? [own] : undefined;
+}
+
+/** The notice for an [item] that profile [name] leaves out by its type (criterion 9). */
+export function skippedTypeNotice(item: string, name: string, type: string): string {
+  return `Skipped ${item}: profile ${name} leaves out type ${type}.`;
+}
+
+/**
+ * Reads a run-time key as a run under a profile with [settings] does (criterion 7): the profile's value over the
+ * folder's from [folder]; `env` merged by variable name, the profile's winning.
+ */
+export function profileSettings(folder: (key: string) => unknown, settings: Readonly<Record<string, unknown>>): (key: string) => unknown {
+  return (key) => {
+    if (!Object.hasOwn(settings, key)) {
+      return folder(key);
+    }
+    const value = settings[key];
+    if (key !== 'env') {
+      return value;
+    }
+    const inherited = folder(key);
+    return { ...(isObject(inherited) ? inherited : {}), ...(isObject(value) ? value : {}) };
+  };
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
