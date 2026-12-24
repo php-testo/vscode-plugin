@@ -7,7 +7,10 @@ export interface ImportScope {
   readonly imports: ReadonlyMap<string, ClassImport>;
   /** Lower-case short names of the classes, interfaces, traits and enums declared in the namespace. */
   readonly declared: ReadonlySet<string>;
-  /** Where a new `use` goes: after the last `use`, else after the namespace statement or `{`, else after `<?php`. */
+  /**
+   * Where a new `use` goes: after the last `use`, else after the namespace statement or `{`, else after the leading
+   * `declare` statements and file docblock, else after `<?php`.
+   */
   readonly insertAt: number;
   /** Whether [insertAt] follows a `use`; a new `use` then needs no blank line before it. */
   readonly afterUse: boolean;
@@ -29,8 +32,7 @@ export function importScopeAt(source: string, parser: Parser, offset: number): I
 }
 
 function scopeOf(root: Node, offset: number): ImportScope {
-  const opening = root.namedChildren.find((child) => child.type === 'php_tag');
-  let insertAt = opening?.endIndex ?? 0;
+  let insertAt = fileHeaderEnd(root);
   let statements = root.namedChildren;
   let afterUse = false;
   for (const child of root.namedChildren) {
@@ -71,4 +73,33 @@ function scopeOf(root: Node, offset: number): ImportScope {
     }
   }
   return { imports, declared, insertAt, afterUse };
+}
+
+/**
+ * The end of `<?php`, the `declare` statements after it and the comments among them: `declare(strict_types=1)` must
+ * stay the first statement. A comment right above the next statement, with no blank line between, documents that
+ * statement and stays with it.
+ */
+function fileHeaderEnd(root: Node): number {
+  const children = root.namedChildren;
+  const opening = children.findIndex((child) => child.type === 'php_tag');
+  let end = children[opening]?.endIndex ?? 0;
+  for (const [index, child] of children.entries()) {
+    if (index <= opening) {
+      continue;
+    }
+    if (child.type === 'comment' && !documentsNext(child, children[index + 1])) {
+      end = child.endIndex;
+    } else if (child.type === 'declare_statement') {
+      end = child.endIndex;
+    } else {
+      break;
+    }
+  }
+  return end;
+}
+
+/** Whether [comment] sits right above [next], a statement that is not a comment or `declare`. */
+function documentsNext(comment: Node, next: Node | undefined): boolean {
+  return next !== undefined && next.type !== 'comment' && next.type !== 'declare_statement' && next.startPosition.row - comment.endPosition.row <= 1;
 }
