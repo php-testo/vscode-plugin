@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import { normalizePath } from '../locationHint';
 
@@ -22,7 +22,30 @@ export function runFilePath(local: string, roots: readonly string[]): string | u
     const folder = path.posix.normalize(normalizePath(root)).replace(/\/+$/, '');
     return !folder.startsWith('//') && compared.startsWith(`${windows ? folder.toLowerCase() : folder}/`);
   });
-  return inside ? clean : undefined;
+  return inside && isInsideReally(clean, roots) ? clean : undefined;
+}
+
+/**
+ * Whether [file], with every link on its way resolved, still lies inside one of [roots] resolved the same way (#564; IDEA
+ * resolves `canonicalFile` first): a link in a workspace folder may point anywhere, and Apply or Ignore would write there.
+ */
+function isInsideReally(file: string, roots: readonly string[]): boolean {
+  // A drive path on a POSIX host names no file here: the check as written stands.
+  if (!path.isAbsolute(file)) {
+    return true;
+  }
+  const real = realOf(file);
+  return roots.some((root) => path.isAbsolute(root) && isUnder(real, realOf(root)));
+}
+
+/** [file] with its links resolved; a missing file or folder is joined as written to its nearest existing parent's real path. */
+function realOf(file: string): string {
+  try {
+    return realpathSync.native(file);
+  } catch {
+    const parent = path.dirname(file);
+    return parent === file ? file : path.join(realOf(parent), path.basename(file));
+  }
 }
 
 /** The bytes of the regular file at [file], or undefined when it is missing, not a regular file or over [limit]. */
