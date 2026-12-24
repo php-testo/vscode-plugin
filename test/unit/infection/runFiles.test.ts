@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -34,6 +34,50 @@ describe('runFilePath', () => {
     expect(runFilePath('D:\\git\\app-old\\a.php', roots)).toBeUndefined();
     expect(runFilePath('D:\\git\\app\\..\\other\\a.php', roots)).toBeUndefined();
     expect(runFilePath('/etc/passwd', roots)).toBeUndefined();
+  });
+});
+
+// #564 (point 14 of the S9.4 review): IDEA resolves `canonicalFile` first, so a link inside a workspace folder that
+// points outside it is not written through by Apply or Ignore. A directory junction needs no privilege on Windows.
+describe('runFilePath through a symbolic link', () => {
+  const temporary: string[] = [];
+
+  afterEach(() => {
+    for (const dir of temporary.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function layout(): { readonly workspace: string; readonly outside: string } {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'testo-run-links-'));
+    temporary.push(root);
+    const workspace = path.join(root, 'workspace');
+    const outside = path.join(root, 'outside');
+    mkdirSync(workspace);
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, 'a.php'), '<?php\n');
+    writeFileSync(path.join(workspace, 'b.php'), '<?php\n');
+    symlinkSync(outside, path.join(workspace, 'link'), 'junction');
+    return { workspace, outside };
+  }
+
+  it('refuses a file reached through a link that leaves the workspace folder, a missing one under it too', () => {
+    const { workspace } = layout();
+    expect(runFilePath(path.join(workspace, 'link', 'a.php'), [workspace])).toBeUndefined();
+    expect(runFilePath(path.join(workspace, 'link', 'new.php'), [workspace])).toBeUndefined();
+  });
+
+  it('accepts a real file of the folder and a missing one', () => {
+    const { workspace } = layout();
+    expect(runFilePath(path.join(workspace, 'b.php'), [workspace])).toMatch(/\/workspace\/b\.php$/);
+    expect(runFilePath(path.join(workspace, 'gone.php'), [workspace])).toBeDefined();
+  });
+
+  it('accepts a file of a workspace folder that is itself opened through a link', () => {
+    const { workspace } = layout();
+    const linkedRoot = path.join(path.dirname(workspace), 'linked-workspace');
+    symlinkSync(workspace, linkedRoot, 'junction');
+    expect(runFilePath(path.join(linkedRoot, 'b.php'), [linkedRoot])).toBeDefined();
   });
 });
 
