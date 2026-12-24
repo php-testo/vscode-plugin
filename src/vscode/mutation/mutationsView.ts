@@ -5,7 +5,7 @@ import { changedFiles } from '../../testo/infection/changed';
 import { mutantDiff } from '../../testo/infection/diff';
 import type { Mutant } from '../../testo/infection/model';
 import { mutantLine } from '../../testo/infection/mutantLine';
-import { killingTests } from '../../testo/infection/mutantTests';
+import { CoveringTestIndex, killingTests, sourceCoverageXml } from '../../testo/infection/mutantTests';
 import { readRunFile, runFilePath } from '../../testo/infection/runFiles';
 import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
 import { mutationChildren, mutationRoots, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
@@ -23,6 +23,8 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   private readonly changedTree = new vscode.EventEmitter<undefined>();
   readonly onDidChangeTreeData = this.changedTree.event;
   private shownRun: ShownMutationRun | undefined;
+  /** The covering tests of the shown run's source process, read once per run (criterion 16). */
+  private coveringIndex: { readonly dir: string; readonly index: CoveringTestIndex } | undefined;
   private grouping: MutationGrouping;
   private escapedOnly = false;
   private hiddenMutators = new Set<string>();
@@ -213,6 +215,14 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     return this.shownRun === undefined ? undefined : viewMessage(this.shownRun, this.now());
   }
 
+  private covering(): CoveringTestIndex {
+    const dir = this.shownRun?.dir ?? '';
+    if (this.coveringIndex?.dir !== dir) {
+      this.coveringIndex = { dir, index: new CoveringTestIndex(sourceCoverageXml(dir)) };
+    }
+    return this.coveringIndex.index;
+  }
+
   private tooltip(mutant: Mutant): string {
     const line = mutantLine(mutant, this.content(mutant.file));
     return mutantTooltip(mutant, {
@@ -220,8 +230,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       ...(line === undefined ? {} : { line }),
       applied: false,
       changed: this.changed.has(mutant.file),
-      // Covering tests need the run's coverage index: spec S9 0.4 moves them to S9.3.
-      tests: { killing: killingTests(mutant.output), covering: [] },
+      tests: { killing: killingTests(mutant.output), covering: mutant.lines === undefined ? [] : this.covering().covering(mutant.file, mutant.lines) },
     });
   }
 
