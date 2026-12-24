@@ -8,7 +8,7 @@ import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import { nodeWithKey } from './testo/historyIndex';
 import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
-import { registerCoverageProfile } from './vscode/coverage';
+import { registerCoverageProfile, testItemsByKey } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
 import { ConfigForm, defaultFolder } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
@@ -28,6 +28,7 @@ import { latestReport, mutationCatalog } from './testo/infection/catalog';
 import { MutationEdits } from './vscode/mutation/mutationEdits';
 import { MutationReruns } from './vscode/mutation/mutationReruns';
 import { MutationStarter } from './vscode/mutation/mutationStarter';
+import { MutationTests } from './vscode/mutation/mutationTests';
 import { MutationsView } from './vscode/mutation/mutationsView';
 import type { MutationViewRow } from './testo/infection/view';
 import { HistoryLens } from './vscode/historyLens';
@@ -200,6 +201,9 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const mutationReruns = new MutationReruns(mutations, mutationStarter);
   mutationCommands.stopRerun = (dir) => mutationReruns.stop(dir);
   const mutationEdits = new MutationEdits(mutations, (mutant) => mutations.localPath(mutant.file), parser);
+  const mutationTests = new MutationTests(mutations, coverageProfile, () =>
+    testItemsByKey(tree, new Set((vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
+  );
   mutationStarter.namedProfiles = () => namedProfiles.list;
   runner.mutationRunEnded = (runFolder, values) => void mutationStarter.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
@@ -253,6 +257,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...mutationCommands.register(),
     ...mutationReruns.register(),
     ...mutationEdits.register(),
+    ...mutationTests.register(),
     vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
       const runFolder = history.runFolderOf(row);
       return runFolder === undefined ? undefined : mutationStarter.start(runFolder, false);

@@ -75,6 +75,12 @@ export interface MutantTest {
   readonly method: string;
 }
 
+/** The tests of one mutant: those whose failure killed it and those that ran over its lines (criterion 16). */
+export interface MutantTests {
+  readonly killing: readonly MutantTest[];
+  readonly covering: readonly MutantTest[];
+}
+
 /** What a mutant's tooltip needs beside the mutant. */
 export interface MutantTooltipContext {
   readonly fileName: string;
@@ -82,7 +88,7 @@ export interface MutantTooltipContext {
   readonly line?: number;
   readonly applied: boolean;
   readonly changed: boolean;
-  readonly tests?: { readonly killing: readonly MutantTest[]; readonly covering: readonly MutantTest[] };
+  readonly tests?: MutantTests;
 }
 
 /** `B:222`. */

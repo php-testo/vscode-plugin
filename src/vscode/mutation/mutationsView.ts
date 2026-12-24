@@ -10,7 +10,7 @@ import { CoveringTestIndex, killingTests, sourceCoverageXml } from '../../testo/
 import { isUnder, readRunFile, runFilePath } from '../../testo/infection/runFiles';
 import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
 import { mutationChildren, mutationRoots, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
-import { mutantTooltip } from '../../testo/infection/viewText';
+import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText';
 import type { MutationDocuments } from './mutationDocuments';
 
 export const MUTATIONS_VIEW_ID = 'testo.mutations';
@@ -265,8 +265,13 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       ...(line === undefined ? {} : { line }),
       applied: false,
       changed: this.changed.has(mutant.file),
-      tests: { killing: killingTests(mutant.output), covering: mutant.lines === undefined ? [] : this.covering().covering(mutant.file, mutant.lines) },
+      tests: this.testsOf(mutant),
     });
+  }
+
+  /** The tests that killed [mutant] and those that ran over its lines (criteria 16, 22). */
+  testsOf(mutant: Mutant): MutantTests {
+    return { killing: killingTests(mutant.output), covering: mutant.lines === undefined ? [] : this.covering().covering(mutant.file, mutant.lines) };
   }
 
   private icon(row: MutationViewRow): vscode.ThemeIcon | { readonly light: vscode.Uri; readonly dark: vscode.Uri } {
