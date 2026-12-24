@@ -5,8 +5,8 @@ import type { TestTree } from './testTree';
 
 /** What Testo runs for [item]: an item of an abstract class runs as its copies in the subclasses (spec S2, 23). */
 export function runTargets(tree: TestTree, item: vscode.TestItem, location: TestLocation): TestLocation[] {
-  const childCopies = tree.childrenOf(item).flatMap((child) => tree.copiesOf(child) ?? []);
-  return runTargetsOf(location, tree.copiesOf(item), [childCopies]);
+  const childCopies = tree.childrenOf(item).map((child) => tree.copiesOf(child));
+  return runTargetsOf(location, tree.copiesOf(item), childCopies);
 }
 
 /** Collects the outcomes of the copies of the abstract items in [items] or under them. */

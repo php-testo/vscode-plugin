@@ -183,6 +183,20 @@ describe('buildInvocations', () => {
     const files = Array.from({ length: 1000 }, (_, i) => ({ path: `/p/tests/Feature/Billing/Invoices/Invoice${String(i)}Test.php` }));
     expect(buildInvocations([...files, { path: '/p' }], '/p', OPTIONS).argumentLists).toEqual([BASE]);
   });
+
+  it('runs an abstract test as one --path and one --filter per subclass (spec S2, criterion 23)', () => {
+    // The command recorded in test/fixtures/output/s2.3/README.md.
+    const copies = ['OneTest', 'TwoTest'].map((name) => ({
+      path: `/w/tests/Base/${name}.php`,
+      symbol: `\\Fixture\\Tests\\Base\\${name}`,
+      member: 'inherited',
+    }));
+    expect(buildInvocations(copies, '/w', { runnerOptions: ['--teamcity'] }).argumentLists).toEqual([
+      'run --teamcity --path tests/Base/OneTest.php --path tests/Base/TwoTest.php --filter Fixture\\Tests\\Base\\OneTest::inherited --filter Fixture\\Tests\\Base\\TwoTest::inherited'.split(
+        ' ',
+      ),
+    ]);
+  });
 });
 
 // S2 criterion 18: the type comes from the item's kind alone.

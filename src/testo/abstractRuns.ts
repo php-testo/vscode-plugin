@@ -1,4 +1,4 @@
-import type { TestLocation } from './locationHint';
+import { testId, type TestLocation } from './locationHint';
 
 /** How a test ended. */
 export type Outcome = 'passed' | 'failed' | 'errored' | 'skipped';
@@ -8,15 +8,44 @@ const SEVERITY: Record<Outcome, number> = { failed: 3, errored: 2, passed: 1, sk
 
 /**
  * What Testo runs for a requested item at [location] (spec S2, criterion 23). An item of an abstract class runs as its
- * [copies] in the subclasses, since Testo scans only the `--path` files; a file also runs [childCopies], the copies of
- * the abstract classes it declares.
+ * [copies] in the subclasses, since Testo scans only the `--path` files. [childCopies] holds, per child of the item, the
+ * copies of an abstract class or undefined for any other child: the item runs itself and those copies, and only the
+ * copies when every child is abstract, since Testo then finds no test in the file and fails the run.
  */
 export function runTargetsOf(
   location: TestLocation,
   copies: readonly TestLocation[] | undefined,
-  childCopies: readonly (readonly TestLocation[])[],
+  childCopies: readonly (readonly TestLocation[] | undefined)[],
 ): TestLocation[] {
-  return copies === undefined ? [location, ...childCopies.flat()] : [...copies];
+  if (copies !== undefined) {
+    return [...copies];
+  }
+  const abstract = childCopies.filter((child) => child !== undefined);
+  const onlyAbstract = childCopies.length > 0 && abstract.length === childCopies.length;
+  return [...(onlyAbstract ? [] : [location]), ...abstract.flat()];
+}
+
+/**
+ * [targets] without a repeat and without one that another target already runs (its file, its class, its method): a
+ * second selector of a test would start a process of its own and run the test twice.
+ */
+export function distinctTargets(targets: readonly TestLocation[]): TestLocation[] {
+  const unique = [...new Map(targets.map((target) => [testId(target), target])).values()];
+  return unique.filter((target) => !unique.some((other) => other !== target && covers(other, target)));
+}
+
+/** Whether running [outer], another target than [inner], also runs it: it is the file, class or method of [inner]. */
+function covers(outer: TestLocation, inner: TestLocation): boolean {
+  if (outer.path !== inner.path || outer.coordinates !== undefined || outer.kind !== undefined) {
+    return false;
+  }
+  if (outer.symbol === undefined) {
+    return true;
+  }
+  if (outer.symbol !== inner.symbol) {
+    return false;
+  }
+  return outer.member === undefined || outer.member === inner.member;
 }
 
 /** The worst of [outcomes]; undefined when there is none. */
@@ -41,12 +70,13 @@ export class CopyOutcomes {
     this.recorded.set(id, outcome);
   }
 
-  /** Per abstract item with at least one copy that ran, the worst outcome among them. */
+  /** Per abstract item whose every copy reported, the worst outcome among them; a stopped run judges no other. */
   worst(): Map<string, Outcome> {
     const worst = new Map<string, Outcome>();
     for (const [item, copyIds] of this.copies) {
-      const outcome = worstOutcome(copyIds.flatMap((id) => this.recorded.get(id) ?? []));
-      if (outcome !== undefined) {
+      const outcomes = copyIds.flatMap((id) => this.recorded.get(id) ?? []);
+      const outcome = worstOutcome(outcomes);
+      if (outcome !== undefined && outcomes.length === copyIds.length) {
         worst.set(item, outcome);
       }
     }
