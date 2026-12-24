@@ -87,6 +87,12 @@ describe('menus that need one mutant or an escaped one (spec S9, criteria 18, 20
     }
   });
 
+  // #564, point 6: Apply stays on a row whose statement is already ignored; Ignore does not.
+  it('offers Apply on an ignored statement and Ignore only on one that is not', () => {
+    expect(rowEntries('testo.mutations.apply').map((entry) => entry.when)).toEqual([expect.stringMatching(/viewItem =~ \/\^testoMutant\\.apply\//)]);
+    expect(rowEntries('testo.mutations.ignore').map((entry) => entry.when)).toEqual([expect.stringMatching(/viewItem == testoMutant\.apply &&/)]);
+  });
+
   it('offers Rerun Escaped Mutants only with an escaped mutant shown', () => {
     const entries = Object.values(menus).flat().filter((entry) => entry.command === 'testo.mutations.rerunEscaped' && entry.when !== 'false');
     expect(entries.length).toBeGreaterThan(0);

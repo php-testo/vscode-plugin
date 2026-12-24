@@ -194,6 +194,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const statusIcons = vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons');
   const workspaceRoots = (): string[] => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
   const mutations = new MutationsView(context.workspaceState, statusIcons, workspaceRoots);
+  mutations.parser = parser;
   const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list(), (row) => history.runFolderOf(row));
   mutationCommands.runEnded = () => { history.mutationRunEnded(); };
   history.namedRunner = (name, kind) => {
