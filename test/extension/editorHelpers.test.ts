@@ -110,10 +110,10 @@ describe('Testo editor helpers (spec S8)', () => {
     after(async () => {
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       for (const file of created) {
-        fs.rmSync(fixture(file).fsPath, { force: true });
+        fs.rmSync(fixture(file).fsPath, { force: true, maxRetries: 10, retryDelay: 100 });
       }
-      fs.rmSync(fixture('tests/Gen').fsPath, { recursive: true, force: true });
-      fs.rmSync(fixture('src/Gen').fsPath, { recursive: true, force: true });
+      fs.rmSync(fixture('tests/Gen').fsPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      fs.rmSync(fixture('src/Gen').fsPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
     it('creates the test with the namespace of its folder, opens it, and refuses an existing file', async () => {
