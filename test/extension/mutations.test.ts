@@ -41,6 +41,10 @@ describe('the Mutations view (S9.2)', () => {
     for (const id of ['selectRun', 'stop', 'pin', 'unpin', 'showOnlyEscaped', 'showAll', 'groupByFile', 'groupByMutator', 'groupByStatus', 'filterByMutator', 'showDiff', 'showOutput', 'editSource']) {
       assert.ok(commands.has(`testo.mutations.${id}`), id);
     }
+    // The run actions of S9.3 (criterion 2).
+    for (const id of ['testo.mutate', 'testo.mutationRuns', 'testo.openMutationReport']) {
+      assert.ok(commands.has(id), id);
+    }
   });
 
   // Criteria 13, 14: rows by file and by status, the summary message, «Show Only Escaped».

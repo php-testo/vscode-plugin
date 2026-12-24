@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { errorLine } from './discovery/discoveryLog';
@@ -20,6 +21,8 @@ import { History } from './vscode/history';
 import { MutationArchive } from './testo/infection/archive';
 import { MutationCommands, type StartedMutationRun } from './vscode/mutation/mutationCommands';
 import { MutationDocuments } from './vscode/mutation/mutationDocuments';
+import type { ListedRun } from './testo/runFolders';
+import { latestReport, mutationCatalog } from './testo/infection/catalog';
 import { MutationStarter } from './vscode/mutation/mutationStarter';
 import { MutationsView } from './vscode/mutation/mutationsView';
 import type { MutationViewRow } from './testo/infection/view';
@@ -158,7 +161,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
     ['mutation', (request, token) => runner.mutation(request, token)],
-  ]), (folder, scope) => runner.runScope(folder, scope), () => inProgress.any);
+  ]), (folder, scope) => runner.runScope(folder, scope), () => inProgress.any, (run) =>
+    latestReport(mutationCatalog([run], mutationArchive), run.id, existsSync) !== undefined);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;
     const node = keys.map((key) => nodeWithKey(nodes, key, folders)).find((each) => each !== undefined);
@@ -170,9 +174,10 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const mutations = new MutationsView(context.workspaceState, mutationDocuments, vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons'), () =>
     (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
   );
-  const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list());
+  const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list(), (row) => history.runFolderOf(row));
+  mutationCommands.runEnded = () => { history.mutationRunEnded(); };
   const mutationStarter = new MutationStarter(mutationArchive, mutationCommands, phpLocator);
-  runner.mutationRunEnded = (runFolder) => void mutationStarter.start(runFolder, true);
+  runner.mutationRunEnded = (runFolder, values) => void mutationStarter.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
@@ -218,6 +223,10 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     mutations,
     ...mutations.register(),
     ...mutationCommands.register(),
+    vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
+      const runFolder = history.runFolderOf(row);
+      return runFolder === undefined ? undefined : mutationStarter.start(runFolder, false);
+    }),
     historyLens,
     ...historyLens.register(),
     runner.coverageStore.onDidAddPerTest(({ run, startedAt, files }) => {

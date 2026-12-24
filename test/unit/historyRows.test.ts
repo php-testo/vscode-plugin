@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyRow, panelRunContext, runColour, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
+import { historyRow, panelRunContext, runColour, runContextValue, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
 import type { RunManifest } from '../../src/testo/runManifest';
 
 /** A complete run of the Run profile; cases follow `KT:TestoRunHistoryPresentationTest.kt:13-58`. */
@@ -87,5 +87,13 @@ describe('panelRunContext (S7 criterion 19)', () => {
   it('offers no run actions with no run shown, or when its run.json is gone', () => {
     expect(panelRunContext(undefined, undefined)).toEqual({ run: false, replay: false, retention: 'auto' });
     expect(panelRunContext({ replay: true }, undefined)).toEqual({ run: false, replay: false, retention: 'auto' });
+  });
+});
+
+describe('runContextValue (S9 criterion 2: the run actions on a complete run, the report once one exists)', () => {
+  it('names the retention, then whether the run is complete, then whether it has a mutation report', () => {
+    expect(runContextValue({ retention: 'locked' }, false)).toBe('testoRun-locked');
+    expect(runContextValue(manifest({ retention: 'auto', endedAt: 5 }), false)).toBe('testoRun-auto-complete');
+    expect(runContextValue(manifest({ retention: 'discard', endedAt: 5 }), true)).toBe('testoRun-discard-complete-report');
   });
 });

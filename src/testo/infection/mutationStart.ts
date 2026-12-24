@@ -10,6 +10,8 @@ export interface StartRequest {
   readonly processIndex: number;
   /** The Testo script on the host; Infection is looked for next to it first. */
   readonly testoExecutable: string;
+  /** The directory Testo runs in for the process's workspace folder now; undefined when that folder is not open. */
+  readonly cwd: string | undefined;
   /** Whether a mutation run of this process is in progress. */
   readonly busy: boolean;
   /** The start follows a run of the Mutation profile, whose cancelled end shows nothing. */
@@ -37,8 +39,14 @@ export function mutationStart(request: StartRequest): StartDecision {
     }
     return { kind: 'notice', severity: 'info', text: `Mutation testing: ${manifest?.label ?? ''}. ${missingHint(ready.missing)}.` };
   }
-  // readiness() is ready only for a process the manifest holds.
-  const cwd = manifest?.processes?.[processIndex]?.cwd ?? '';
+  // readiness() is ready only for a process the manifest holds. An imported run may name any directory: Infection
+  // starts only where Testo runs here.
+  const recorded = manifest?.processes?.[processIndex]?.cwd ?? '';
+  const cwd = request.cwd;
+  if (cwd === undefined || !sameDirectory(recorded, cwd)) {
+    const here = cwd === undefined ? 'its workspace folder is not open' : `Testo runs in ${cwd} here`;
+    return { kind: 'notice', severity: 'error', text: `Mutation testing: ${manifest?.label ?? ''}. The run was made in ${recorded}, and ${here}. Run the tests here first.` };
+  }
   const infection = findInfection(request.testoExecutable, cwd, request.isFile);
   if (infection === undefined) {
     return { kind: 'notice', severity: 'error', text: notFoundMessage(infectionCandidates(request.testoExecutable, cwd)) };
@@ -46,13 +54,43 @@ export function mutationStart(request: StartRequest): StartDecision {
   return { kind: 'start', reports: { coverageXml: ready.coverageXml, junit: ready.junit }, infection, cwd };
 }
 
+function sameDirectory(left: string, right: string): boolean {
+  const key = (dir: string): string => {
+    const slashed = path.posix.normalize(dir.replace(/\\/g, '/')).replace(/\/+$/, '');
+    return /^[A-Za-z]:\//.test(slashed) ? slashed.toLowerCase() : slashed;
+  };
+  return key(left) === key(right);
+}
+
 /** The mutation runs in progress, one per process of a Testo run (criterion 5). */
 export class LiveMutationRuns<T> {
   private readonly runs = new Map<string, T>();
+  private readonly starting = new Set<string>();
+
+  /** Whether process [index] of [runFolder] has a run in progress or a start under way. */
+  busy(runFolder: string, index: number): boolean {
+    const key = keyOf(runFolder, index);
+    return this.runs.has(key) || this.starting.has(key);
+  }
+
+  /** Marks a start of process [index] as under way, before its first await; false when the process is busy. */
+  reserve(runFolder: string, index: number): boolean {
+    if (this.busy(runFolder, index)) {
+      return false;
+    }
+    this.starting.add(keyOf(runFolder, index));
+    return true;
+  }
+
+  /** Ends a reservation whose start made no run. */
+  unreserve(runFolder: string, index: number): void {
+    this.starting.delete(keyOf(runFolder, index));
+  }
 
   /** Holds [run] of process [index] of [runFolder] until [finished] settles. */
   add(runFolder: string, index: number, run: T, finished: Promise<unknown>): void {
     const key = keyOf(runFolder, index);
+    this.starting.delete(key);
     this.runs.set(key, run);
     const release = (): void => {
       if (this.runs.get(key) === run) {

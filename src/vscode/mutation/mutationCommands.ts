@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { MutationArchive } from '../../testo/infection/archive';
-import { mutationCatalog } from '../../testo/infection/catalog';
+import { latestReport, mutationCatalog, runEntries } from '../../testo/infection/catalog';
 import { HTML_REPORT, type MutationLaunch } from '../../testo/infection/launch';
 import { endNotice } from '../../testo/infection/runEnd';
 import { endedRun, hiddenMutators, mutatorsOf, shownFromArchive, type ShownMutationRun } from '../../testo/infection/shownRun';
@@ -27,7 +27,12 @@ export class MutationCommands {
     private readonly archive: MutationArchive,
     /** The Testo runs of the history. */
     private readonly history: () => readonly ListedRun[],
+    /** The folder of a history row, or of the run the panel shows when there is no row. */
+    private readonly runFolderOf: (row: ListedRun | undefined) => string | undefined = () => undefined,
   ) {}
+
+  /** Hears that a followed mutation run ended, its report written or not. */
+  runEnded: (() => void) | undefined;
 
   register(): vscode.Disposable[] {
     const view = this.view;
@@ -42,6 +47,8 @@ export class MutationCommands {
       command('testo.mutations.showAll', () => { view.setEscapedOnly(false); }),
       command('testo.mutations.filterByMutator', () => this.filterByMutator()),
       command('testo.mutations.selectRun', () => this.selectRun()),
+      vscode.commands.registerCommand('testo.mutationRuns', (row?: ListedRun) => this.selectRun(this.testoRunIdOf(row))),
+      vscode.commands.registerCommand('testo.openMutationReport', (row?: ListedRun) => this.openReport(this.testoRunIdOf(row))),
       command('testo.mutations.pin', () => { view.setPinned(true); }),
       command('testo.mutations.unpin', () => { view.setPinned(false); }),
       command('testo.mutations.stop', () => view.shown?.stop?.()),
@@ -93,6 +100,7 @@ export class MutationCommands {
       clearInterval(timer);
       this.followed.delete(launch.dir);
     });
+    this.runEnded?.();
     const notice = endNotice(result, title);
     const ended = endedRun(launch.dir, result, notice, () => launch.stop(), Date.now);
     if (this.view.shown?.dir === launch.dir) {
@@ -136,10 +144,33 @@ export class MutationCommands {
     }
   }
 
-  /** «Select Mutation Run…» (criterion 15): pinned runs first, then the others, newest first. */
-  private async selectRun(): Promise<void> {
+  /** The id of the Testo run of [row], or of the panel's. */
+  private testoRunIdOf(row: ListedRun | undefined): string | undefined {
+    const folder = this.runFolderOf(row);
+    return folder === undefined ? undefined : path.basename(folder);
+  }
+
+  /** «Open Mutation Report» of a Testo run (criterion 2): the report of its newest mutation run that wrote one. */
+  private async openReport(testoRunId: string | undefined): Promise<void> {
+    if (testoRunId === undefined) {
+      return;
+    }
+    const report = latestReport(mutationCatalog(this.history(), this.archive), testoRunId, existsSync);
+    if (report === undefined) {
+      void vscode.window.showInformationMessage('No mutation report for this run yet.');
+      return;
+    }
+    await vscode.env.openExternal(vscode.Uri.file(report));
+  }
+
+  /**
+   * «Select Mutation Run…» (criterion 15): pinned runs first, then the others, newest first; only those of
+   * [testoRunId] for «Mutation Runs…» of a run (criterion 2).
+   */
+  private async selectRun(testoRunId?: string): Promise<void> {
     const pinned = this.view.pinned();
-    const entries = pickerOrder(mutationCatalog(this.history(), this.archive), pinned);
+    const catalog = mutationCatalog(this.history(), this.archive);
+    const entries = pickerOrder(testoRunId === undefined ? catalog : runEntries(catalog, testoRunId), pinned);
     const picked = await vscode.window.showQuickPick(
       entries.map((entry) => ({
         label: `${pinned.has(entry.dir) ? '$(pinned) ' : ''}${pickerText(entry.picker)}`,

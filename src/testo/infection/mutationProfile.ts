@@ -1,4 +1,5 @@
-import type { CoverageFormat } from '../../coverage/settings';
+import type { CoverageFormat, CoverageSettings } from '../../coverage/settings';
+import type { RunManifest } from '../runManifest';
 
 /** Why a run of the Mutation profile, or «Mutate» on a run, does not start (spec S9, criterion 1; Q2). */
 export const ONE_PROCESS_PER_FOLDER = 'Mutation testing needs a selection that runs as one Testo process per workspace folder.';
@@ -36,4 +37,18 @@ export function mutationRunnerOptions(options: readonly string[]): string[] {
 /** The coverage formats of a Mutation-profile run: the user's, with coverage-xml, which Infection reads. */
 export function mutationCoverageFormats(formats: readonly CoverageFormat[]): CoverageFormat[] {
   return formats.includes('coverage-xml') ? [...formats] : [...formats, 'coverage-xml'];
+}
+
+/** The coverage settings of a Mutation-profile run: coverage-xml forced, the user's report flags dropped from the options. */
+export function mutationCoverageSettings(settings: CoverageSettings): CoverageSettings {
+  return { ...settings, formats: mutationCoverageFormats(settings.formats), options: mutationRunnerOptions(settings.options) };
+}
+
+/** {@link ONE_PROCESS_PER_FOLDER} for «Mutate» on a run whose workspace folder had more than one process (criterion 2). */
+export function manifestRefusal(manifest: Pick<RunManifest, 'processes'>): string | undefined {
+  const counts = new Map<string, number>();
+  for (const process of manifest.processes ?? []) {
+    counts.set(process.folder, (counts.get(process.folder) ?? 0) + 1);
+  }
+  return planRefusal([...counts.values()]);
 }

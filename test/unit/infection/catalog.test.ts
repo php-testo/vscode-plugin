@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DISCARDED_FILE, MutationArchive, type MutationRunInfo } from '../../../src/testo/infection/archive';
-import { mutationCatalog } from '../../../src/testo/infection/catalog';
+import { latestReport, mutationCatalog, runEntries, type CatalogEntry } from '../../../src/testo/infection/catalog';
 import { MutationRun } from '../../../src/testo/infection/model';
 import { MutationStream } from '../../../src/testo/infection/stream';
 import { startManifest, type RunEnding, type RunManifest } from '../../../src/testo/runManifest';
@@ -111,5 +111,26 @@ describe('the mutation runs of the history (spec S9, criterion 15)', () => {
     writeFileSync(path.join(dir, 'mutation.json'), JSON.stringify({ title: 'retry', startedAt: 1_000, finishedAt: 0, mutants: 0, escaped: 0, msi: null }));
     const catalog = mutationCatalog([{ id: 'a', path: folder, manifest: manifest('All tests') }], archive);
     expect(catalog[0]?.picker).toEqual({ testoRun: 'All tests', verdict: 'Passed', finished: 0, mutants: 0, escaped: 0, elapsedMs: 0 });
+  });
+});
+
+describe('runEntries and latestReport (criterion 2: «Mutation Runs…» and «Open Mutation Report» of one run)', () => {
+  const entry = (dir: string, testoRunId: string, startedAt: number): CatalogEntry => ({
+    dir,
+    testoRunId,
+    processIndex: 0,
+    startedAt,
+    picker: { testoRun: testoRunId, verdict: 'Passed', finished: 0, mutants: 0, escaped: 0, elapsedMs: 0 },
+  });
+  const entries = [entry('/a/1', 'a', 1), entry('/b/2', 'b', 2), entry('/a/3', 'a', 3), entry('/a/4', 'a', 4)];
+
+  it('keeps the mutation runs of one Testo run', () => {
+    expect(runEntries(entries, 'a').map((each) => each.dir)).toEqual(['/a/1', '/a/3', '/a/4']);
+  });
+
+  it('gives the report of the newest mutation run of the Testo run that wrote one', () => {
+    const written = new Set([path.join('/a/1', 'report.html'), path.join('/a/3', 'report.html')]);
+    expect(latestReport(entries, 'a', (file) => written.has(file))).toBe(path.join('/a/3', 'report.html'));
+    expect(latestReport(entries, 'b', (file) => written.has(file))).toBeUndefined();
   });
 });

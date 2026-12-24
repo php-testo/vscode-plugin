@@ -33,6 +33,7 @@ function request(overrides: Partial<StartRequest> = {}): StartRequest {
     runFolder: RUN,
     processIndex: 0,
     testoExecutable: '/ws/vendor/bin/testo',
+    cwd: '/ws',
     busy: false,
     afterProfileRun: false,
     isFile: (file) => ALL_FILES.has(file),
@@ -48,6 +49,25 @@ describe('mutationStart (spec S9, criteria 3–5)', () => {
       infection: '/ws/vendor/bin/infection',
       cwd: '/ws',
     });
+  });
+
+  it('refuses a run recorded in another directory than this workspace runs in, as an imported run may be', () => {
+    const foreign = manifest({ processes: [{ folder: 'ws', cwd: '/home/colleague/app', command: [], exitCode: 0 }] });
+    expect(mutationStart(request({ manifest: foreign }))).toEqual({
+      kind: 'notice',
+      severity: 'error',
+      text: 'Mutation testing: MathTest. The run was made in /home/colleague/app, and Testo runs in /ws here. Run the tests here first.',
+    });
+  });
+
+  it('refuses when the workspace folder of the run is not open', () => {
+    expect(mutationStart(request({ cwd: undefined }))).toMatchObject({ kind: 'notice', severity: 'error' });
+  });
+
+  it('takes a recorded Windows directory that differs from this one only in case and slashes', () => {
+    const windows = manifest({ processes: [{ folder: 'ws', cwd: 'D:\\Git\\App', command: [], exitCode: 0 }] });
+    const files = (file: string): boolean => ALL_FILES.has(file) || file === path.join('d:/git/app', 'vendor/bin/infection');
+    expect(mutationStart(request({ manifest: windows, cwd: 'd:/git/app/', isFile: files }))).toMatchObject({ kind: 'start', cwd: 'd:/git/app/' });
   });
 
   it('shows the run in progress on a second start (criterion 5)', () => {
@@ -93,5 +113,24 @@ describe('LiveMutationRuns (criterion 5)', () => {
     await finished;
     await Promise.resolve();
     expect(runs.get(RUN, 0)).toBeUndefined();
+  });
+
+  it('holds a process from the reservation before the first await, so a second start sees it busy (review finding 5)', () => {
+    const runs = new LiveMutationRuns<string>();
+    expect(runs.reserve(RUN, 0)).toBe(true);
+    expect(runs.busy(RUN, 0)).toBe(true);
+    expect(runs.reserve(RUN, 0)).toBe(false);
+    expect(runs.get(RUN, 0)).toBeUndefined();
+    runs.add(RUN, 0, 'live', new Promise<void>(() => undefined));
+    expect(runs.reserve(RUN, 0)).toBe(false);
+    expect(runs.get(RUN, 0)).toBe('live');
+  });
+
+  it('frees a reservation whose start ended without a run', () => {
+    const runs = new LiveMutationRuns<string>();
+    runs.reserve(RUN, 0);
+    runs.unreserve(RUN, 0);
+    expect(runs.busy(RUN, 0)).toBe(false);
+    expect(runs.reserve(RUN, 0)).toBe(true);
   });
 });
