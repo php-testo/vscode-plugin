@@ -20,6 +20,14 @@ export interface CoverageProcess {
   readonly engine: CoverageEngine;
   /** Whether every target of the process is a bench item. */
   readonly benchOnly: boolean;
+  /** The reports it announced through `testoReport` (criterion 18). */
+  readonly announced?: readonly AnnouncedReport[];
+}
+
+/** A report a process announced: its format and the paths it may have been written at, in order. */
+export interface AnnouncedReport {
+  readonly format: string;
+  readonly candidates: readonly string[];
 }
 
 /** The file system as the end of a coverage run reads it. */
@@ -62,12 +70,12 @@ export async function collectCoverage(run: EndingCoverageRun, files: CoverageFil
   let parsed = 0;
   let executed = false;
   for (const process of run.processes) {
-    for (const report of process.reports) {
+    for (const candidate of reportsToRead(process)) {
       if (run.cancelled()) {
         return undefined;
       }
-      const at = await files.modifiedAt(report.path);
-      if (at === undefined || at < since) {
+      const report = await freshReport(candidate, since, files);
+      if (report === undefined) {
         continue;
       }
       foldersWithReport.add(process.folder);
@@ -91,6 +99,34 @@ export async function collectCoverage(run: EndingCoverageRun, files: CoverageFil
     warnings.push("Testo's coverage reports have no executed lines. If PCOV is loaded, Testo uses it even when pcov.enabled is off.");
   }
   return { files: mergeReports(shown), output, warnings };
+}
+
+/** The flag reports of [process], then each announced report of a format that has a reader and no flag report. */
+function reportsToRead(process: CoverageProcess): { format: CoverageFormat; candidates: readonly string[] }[] {
+  const flagged = new Set(process.reports.map((report) => report.format));
+  const announced = (process.announced ?? []).flatMap(({ format, candidates }) =>
+    isFormat(format) && !flagged.has(format) ? [{ format, candidates }] : [],
+  );
+  return [...process.reports.map((report) => ({ format: report.format, candidates: [report.path] })), ...announced];
+}
+
+function isFormat(format: string): format is CoverageFormat {
+  return Object.hasOwn(READERS, format);
+}
+
+/** The first of [report]'s paths modified at or after [since] (criterion 7). */
+async function freshReport(
+  report: { format: CoverageFormat; candidates: readonly string[] },
+  since: number,
+  files: CoverageFiles,
+): Promise<FlagReport | undefined> {
+  for (const candidate of report.candidates) {
+    const at = await files.modifiedAt(candidate);
+    if (at !== undefined && at >= since) {
+      return { format: report.format, path: candidate };
+    }
+  }
+  return undefined;
 }
 
 /** The warning of criterion 21 for each folder whose processes all ran Testo with a report flag and wrote no report. */

@@ -125,6 +125,31 @@ describe('collectCoverage (criteria 7, 13, 21-24)', () => {
     expect(collected?.warnings).toEqual([]);
   });
 
+  it('reads a report announced by testo.php for a format with no flag report, and not one the flags already write (18)', async () => {
+    const fake = files({
+      '/runs/1/p0/cobertura.xml': { text: cobertura('<line number="1" hits="1"/>') },
+      '/w/build/cobertura.xml': { text: cobertura('<line number="9" hits="1"/>') },
+      '/w/build/clover.xml': { text: '<coverage><project><file name="/w/src/m.php"><line num="5" type="stmt" count="1"/></file></project></coverage>' },
+    });
+    const announced = [
+      { format: 'cobertura', candidates: ['/w/build/cobertura.xml'] },
+      { format: 'clover', candidates: ['/elsewhere/clover.xml', '/w/build/clover.xml'] },
+      { format: 'html', candidates: ['/w/build/html/index.html'] },
+    ];
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [testo(0, { announced })], cancelled: notCancelled }, fake);
+    expect([...(collected?.files[0]?.lines.keys() ?? [])]).toEqual([1, 5]);
+    expect(fake.reads).toEqual(['/runs/1/p0/cobertura.xml', '/w/build/clover.xml']);
+  });
+
+  it('counts an announced report as written for a folder without report flags', async () => {
+    const fake = files({ '/w/build/cobertura.xml': { text: cobertura('<line number="2" hits="1"/>') } });
+    const announced = [{ format: 'cobertura', candidates: ['/w/build/cobertura.xml'] }];
+    const process = testo(0, { reports: [], announced });
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [process], cancelled: notCancelled }, fake);
+    expect([...(collected?.files[0]?.lines.keys() ?? [])]).toEqual([2]);
+    expect(collected?.warnings).toEqual([]);
+  });
+
   it('warns once when every report has no executed line, with xdebug and a target that is no bench', async () => {
     const empty = cobertura('<line number="1" hits="0"/>');
     const fake = files({ '/runs/1/p0/cobertura.xml': { text: empty }, '/runs/1/p1/cobertura.xml': { text: empty } });

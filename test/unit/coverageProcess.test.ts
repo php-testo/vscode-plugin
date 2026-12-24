@@ -46,6 +46,7 @@ describe('coverageProcess', () => {
       ran: true,
       engine: 'xdebug',
       benchOnly: false,
+      announced: [],
     });
   });
 
@@ -76,5 +77,15 @@ describe('coverageProcess', () => {
     expect(pcov.phpArguments).toEqual(['-dpcov.enabled=1']);
     expect(pcov.environment).toBeUndefined();
     expect(coverageProcess(input({ settings: { ...DEFAULTS, engine: 'none' } })).environment).toBeUndefined();
+  });
+
+  it('records the reports the process announced, with the path relative to its working directory as a second choice', () => {
+    const started = coverageProcess(input());
+    started.announce({ format: 'clover', path: '/tmp/build/clover.xml', relativePath: 'build/clover.xml' });
+    started.announce({ format: 'cobertura', path: '/app/build/cobertura.xml' });
+    expect(started.exited(true).announced).toEqual([
+      { format: 'clover', candidates: ['/tmp/build/clover.xml', path.join('/app', 'build/clover.xml')] },
+      { format: 'cobertura', candidates: ['/app/build/cobertura.xml'] },
+    ]);
   });
 });

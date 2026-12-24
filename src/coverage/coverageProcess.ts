@@ -1,6 +1,7 @@
 import type { TestLocation } from '../testo/locationHint';
 import { coverageArguments, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from './arguments';
-import type { CoverageProcess } from './coverageRun';
+import * as path from 'node:path';
+import type { AnnouncedReport, CoverageProcess } from './coverageRun';
 import type { CoverageSettings } from './settings';
 
 /** One Testo process of a coverage run, before it starts. */
@@ -30,6 +31,8 @@ export interface CoverageProcessStart {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   /** Lines for the run output before the process starts. */
   readonly notes: readonly string[];
+  /** The process announced a report through `testoReport` (criterion 18). */
+  announce(report: { readonly format: string; readonly path: string; readonly relativePath?: string }): void;
   /** The process as the end of the run sees it; [ran] is false when PHP could not start. */
   exited(ran: boolean): CoverageProcess;
 }
@@ -53,11 +56,16 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
     processFolder === undefined
       ? [`The run folder could not be made, so Testo writes no coverage report for ${input.folder} and no coverage is shown.`]
       : [];
+  const announced: AnnouncedReport[] = [];
   return {
     testoArguments,
     phpArguments: enginePhpArguments(settings.engine),
     ...(environment === undefined ? {} : { environment }),
     notes,
+    announce: (report) => {
+      const relative = report.relativePath === undefined ? [] : [path.join(cwd, report.relativePath)];
+      announced.push({ format: report.format, candidates: [report.path, ...relative] });
+    },
     exited: (ran) => ({
       folder: input.folder,
       cwd,
@@ -65,6 +73,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
       ran,
       engine: settings.engine,
       benchOnly: benches.length > 0 && !benches.includes(false),
+      announced,
     }),
   };
 }
