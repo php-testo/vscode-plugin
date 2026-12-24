@@ -47,7 +47,7 @@ export function runsToDelete(
 }
 
 /** For each workspace folder, the newest complete coverage or mutation run that lists a report of it (criterion 10). */
-function keptReportRuns(newestFirst: readonly ArchivedRun[]): string[] {
+export function keptReportRuns(newestFirst: readonly ArchivedRun[]): string[] {
   const kept = new Map<string, string>();
   for (const run of newestFirst) {
     if (!run.complete || (run.profile !== 'coverage' && run.profile !== 'mutation')) {
