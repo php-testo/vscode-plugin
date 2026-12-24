@@ -265,7 +265,10 @@ export class TestRunner {
           this.tree,
           job.started,
           job.copies,
-          (announced) => job.reports?.announce(index, cwd, folder.uri.fsPath, announced),
+          (announced) => {
+            job.reports?.announce(index, cwd, folder.uri.fsPath, announced);
+            coverage?.announce(announced);
+          },
           toHost,
         ),
         command,
