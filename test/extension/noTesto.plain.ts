@@ -6,7 +6,7 @@ import type { TestoExports } from '../../src/extension';
 describe('Testo in a PHP project without Testo', () => {
   it('builds no Testo UI, then starts once a testo.php appears', async function () {
     this.timeout(60000);
-    const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     const exports = await extension.activate();
     assert.equal(exports.enabled(), false);
