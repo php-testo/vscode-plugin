@@ -14,13 +14,16 @@ export function debugPort(value: unknown): number {
 
 /** The arguments after the PHP interpreter of a debugged Testo process: Xdebug settings, the script, Testo's arguments. */
 export function debugPhpArguments(port: number, script: string, testoArguments: readonly string[]): string[] {
+  return [...debugPhpOptions(port), script, ...testoArguments];
+}
+
+/** The Xdebug settings a debugged Testo process gets before its script. */
+export function debugPhpOptions(port: number): string[] {
   return [
     '-dxdebug.mode=debug',
     '-dxdebug.start_with_request=yes',
     `-dxdebug.client_host=${DEBUG_HOST}`,
     `-dxdebug.client_port=${String(port)}`,
-    script,
-    ...testoArguments,
   ];
 }
 
