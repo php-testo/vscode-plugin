@@ -40,7 +40,7 @@ export type ProcessEnd = 'closed' | 'failed' | 'abandoned';
 export function runProcess(spec: ProcessSpec, token: StopToken): Promise<ProcessEnd> {
   const { session, command, observer, index } = spec;
   session.output(`> ${command.echo}`);
-  observer.processStarted(index, spec.folder);
+  observer.processStarted(index, spec.folder, { command: [command.file, ...command.args], cwd: spec.cwd });
   let exited = false;
   const exit = (code: number | null): void => {
     if (!exited) {
