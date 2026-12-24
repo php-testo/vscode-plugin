@@ -1,9 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import { normalizePath } from './locationHint';
 import { copyReports } from './reportCopies';
-import { runsToDelete, type ArchivedRun } from './retention';
-import { endedManifest, readManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
+import { keptReportRuns, runsToDelete, type ArchivedRun, type Retention } from './retention';
+import { archivedRun, readManifestFile, reason, recordOf, runIdsIn, writeAtomically } from './runFolderFiles';
+import { endedManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
 
 /** What a run's `run.json` says when it starts, besides what [RunFolders] adds (S7 criterion 2). */
 export type RunStart = Omit<RunManifest, 'format' | 'retention' | 'startedAt' | keyof RunEnding>;
@@ -18,10 +19,15 @@ export interface RunFolder {
   processFolder(index: number): string;
 }
 
-const RECORD = 'run.json';
+/** A complete run the history lists (criterion 11). */
+export interface ListedRun {
+  readonly id: string;
+  readonly path: string;
+  readonly manifest: RunManifest;
+}
 
-/** A run id: a UTC time stamp to the millisecond, maybe with `-NN` for runs of one millisecond and `-N` for an import. */
-const RUN_ID = /^\d{8}T\d{9}Z(-\d+)*$/;
+/** What «Clear History» deletes: the unlocked complete runs, or the locked ones too (criterion 9). */
+export type ClearMode = 'unlocked' | 'all';
 
 /**
  * The run folders under [storage]: one per run and its `run.json` (S5 criterion 5, S7 criteria 2, 3), and the cleanup
@@ -45,7 +51,7 @@ export class RunFolders {
     const id = this.nextId(startedAt);
     const folder = this.folderOf(id);
     mkdirSync(folder, { recursive: true });
-    writeAtomically(path.join(folder, RECORD), startManifest({ ...fields, startedAt }));
+    writeAtomically(recordOf(folder), startManifest({ ...fields, startedAt }));
     this.inProgress.add(id);
     return { id, path: folder, startedAt, processFolder: (index) => path.join(folder, `p${String(index)}`) };
   }
@@ -59,7 +65,7 @@ export class RunFolders {
   end(id: string, ending: Omit<RunEnding, 'endedAt'>, keep: number): string | undefined {
     this.inProgress.delete(id);
     const copied = copyReports(this.folderOf(id), ending.reports);
-    const file = path.join(this.folderOf(id), RECORD);
+    const file = recordOf(this.folderOf(id));
     const read = readManifestFile(file);
     let failure = copied.failure;
     if (read.kind === 'manifest') {
@@ -74,8 +80,80 @@ export class RunFolders {
     return failures.length === 0 ? undefined : failures.join('\n');
   }
 
+  /** The complete runs that are not `discard`, newest start first (criterion 11); none when `runs/` cannot be read. */
+  list(): ListedRun[] {
+    return this.readAll()
+      .flatMap(({ id, read }) =>
+        read.kind === 'manifest' && read.complete && read.manifest.retention !== 'discard' ? [{ id, path: this.folderOf(id), manifest: read.manifest }] : [],
+      )
+      .sort((a, b) => b.manifest.startedAt - a.manifest.startedAt);
+  }
+
+  /**
+   * Sets the retention of run [id] in its `run.json` (criterion 8); a run in progress keeps it through its end, which
+   * completes the same file. Returns why it could not be set.
+   */
+  setRetention(id: string, retention: Retention): string | undefined {
+    const file = recordOf(this.folderOf(id));
+    const read = readManifestFile(file);
+    if (read.kind !== 'manifest') {
+      return `Cannot read the Testo run ${id}.`;
+    }
+    try {
+      writeAtomically(file, { ...read.manifest, retention });
+      return undefined;
+    } catch (error) {
+      return `Cannot write ${file}: ${reason(error)}`;
+    }
+  }
+
+  /**
+   * «Clear History» (criterion 9): deletes the complete runs [mode] names, except that a run in progress or one in
+   * [shown] becomes `discard`, and a workspace folder's kept coverage or mutation run (criterion 10) stays. Returns why
+   * a run could not be deleted or marked, going on with the others.
+   */
+  clear(mode: ClearMode, shown: ReadonlySet<string>): string[] {
+    const runs = this.readAll();
+    const archived = runs.flatMap(({ id, read }) => archivedRun(id, read) ?? []);
+    const kept = new Set(keptReportRuns([...archived].sort((a, b) => b.startedAt - a.startedAt)));
+    return archived.flatMap((run): string[] => {
+      if (this.inProgress.has(run.id) || (run.complete && shown.has(run.id) && !kept.has(run.id))) {
+        return this.discard(run);
+      }
+      if (!run.complete || kept.has(run.id) || (mode === 'unlocked' && run.retention === 'locked')) {
+        return [];
+      }
+      return this.delete(run.id);
+    });
+  }
+
+  private discard(run: ArchivedRun): string[] {
+    const failure = run.retention === 'discard' ? undefined : this.setRetention(run.id, 'discard');
+    return failure === undefined ? [] : [failure];
+  }
+
+  private delete(id: string): string[] {
+    try {
+      this.remove(this.folderOf(id));
+      return [];
+    } catch (error) {
+      return [`Cannot delete the Testo run folder ${this.folderOf(id)}: ${reason(error)}`];
+    }
+  }
+
   private folderOf(id: string): string {
     return path.join(this.storage, 'runs', id);
+  }
+
+  /** Each run folder with its read `run.json`; none when `runs/` cannot be read. */
+  private readAll(): { readonly id: string; readonly read: ReturnType<typeof readManifestFile> }[] {
+    let ids: string[];
+    try {
+      ids = runIdsIn(path.join(this.storage, 'runs'));
+    } catch {
+      return [];
+    }
+    return ids.map((id) => ({ id, read: readManifestFile(recordOf(this.folderOf(id))) }));
   }
 
   /** A UTC time stamp to the millisecond, with `-01`, `-02` … for runs started within the same one. */
@@ -94,24 +172,12 @@ export class RunFolders {
     const folder = path.join(this.storage, 'runs');
     let ids: string[];
     try {
-      ids = readdirSync(folder, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && RUN_ID.test(entry.name))
-        .map((entry) => entry.name);
+      ids = runIdsIn(folder);
     } catch (error) {
       return [`Cannot clean up the Testo runs in ${folder}: ${reason(error)}`];
     }
-    const runs = ids.flatMap((id) => {
-      const run = archivedRun(id, readManifestFile(path.join(this.folderOf(id), RECORD)));
-      return run === undefined ? [] : [run];
-    });
-    return runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress }).flatMap((id) => {
-      try {
-        this.remove(this.folderOf(id));
-        return [];
-      } catch (error) {
-        return [`Cannot delete the Testo run folder ${this.folderOf(id)}: ${reason(error)}`];
-      }
-    });
+    const runs = ids.flatMap((id) => archivedRun(id, readManifestFile(recordOf(this.folderOf(id)))) ?? []);
+    return runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress }).flatMap((id) => this.delete(id));
   }
 }
 
@@ -171,56 +237,4 @@ function modifiedAt(file: string): number {
   } catch {
     return -Infinity;
   }
-}
-
-/** Writes [value] as JSON to [file] through a temporary file, so a reader never sees half of it. */
-function writeAtomically(file: string, value: unknown): void {
-  const temporary = `${file}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(value));
-    renameSync(temporary, file);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
-}
-
-function reason(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function readManifestFile(file: string): ReturnType<typeof readManifest> {
-  try {
-    return readManifest(readFileSync(file, 'utf8'));
-  } catch {
-    return { kind: 'invalid' };
-  }
-}
-
-/**
- * Run [id] as retention sees it: undefined for a newer format, which this extension leaves alone; an unreadable
- * `run.json` makes an incomplete run started at the time its id names.
- */
-function archivedRun(id: string, read: ReturnType<typeof readManifest>): ArchivedRun | undefined {
-  switch (read.kind) {
-    case 'newer':
-      return undefined;
-    case 'invalid':
-      return { id, startedAt: idTime(id), profile: 'run', complete: false, retention: 'auto', reportFolders: [] };
-    case 'manifest': {
-      const { manifest } = read;
-      const reportFolders = (manifest.reports ?? []).map((report) => report.folder);
-      return { id, startedAt: manifest.startedAt, profile: manifest.profile, complete: read.complete, retention: manifest.retention, reportFolders };
-    }
-  }
-}
-
-/** The start time run id [id] names, or 0 when it names none. */
-function idTime(id: string): number {
-  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(id);
-  if (match === null) {
-    return 0;
-  }
-  const [year, month, day, hour, minute, second, ms] = match.slice(1).map(Number) as [number, number, number, number, number, number, number];
-  return Date.UTC(year, month - 1, day, hour, minute, second, ms);
 }

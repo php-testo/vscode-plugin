@@ -280,3 +280,72 @@ describe('reportCandidates (S5 criterion 7, S10 criterion 16)', () => {
     expect(reportCandidates({ path: '/app/runtime/r.html' }, '/w', container)).toEqual(['/w/runtime/r.html', '/app/runtime/r.html']);
   });
 });
+
+describe('RunFolders: the history (S7 criteria 8, 9, 11)', { timeout: 30_000 }, () => {
+  const listed = (): string[] => folders.list().map((run) => run.id);
+
+  it('lists the complete runs that are not discard, newest start first, with their run.json', () => {
+    const [first, second] = [finishedRun(), finishedRun('coverage')];
+    folders.start(start());
+    const discarded = finishedRun();
+    folders.setRetention(discarded, 'discard');
+
+    const runs = folders.list();
+    expect(runs.map((run) => run.id)).toEqual([second, first]);
+    expect(runs[0]).toMatchObject({ path: path.join(storage, 'runs', second), manifest: { profile: 'coverage', label: 'All tests' } });
+  });
+
+  it('sets the retention of an ended run in its run.json, leaving no temporary file', () => {
+    const id = finishedRun();
+    folders.setRetention(id, 'locked');
+
+    expect(readRecord(id)).toMatchObject({ retention: 'locked', endedAt: expect.any(Number) as number });
+    expect(folders.list()[0]?.manifest.retention).toBe('locked');
+    expect(readdirSync(path.join(storage, 'runs', id))).toEqual(['run.json']);
+  });
+
+  it('keeps the retention of a run in progress through its end', () => {
+    const run = folders.start(start());
+    folders.setRetention(run.id, 'locked');
+    folders.end(run.id, { ...ENDING, reports: [] }, 5);
+
+    expect(readRecord(run.id)).toMatchObject({ retention: 'locked' });
+  });
+
+  it('returns why the retention could not be set', () => {
+    expect(folders.setRetention('20200101T000000000Z', 'locked')).toMatch(/20200101T000000000Z/);
+  });
+
+  it('Delete Unlocked deletes the complete unlocked runs; Delete All the locked ones too', () => {
+    const locked = finishedRun();
+    folders.setRetention(locked, 'locked');
+    finishedRun();
+    finishedRun();
+
+    expect(folders.clear('unlocked', new Set())).toEqual([]);
+    expect(runIds()).toEqual([locked]);
+
+    folders.clear('all', new Set());
+    expect(runIds()).toEqual([]);
+  });
+
+  it('makes the run the panel shows and a run in progress discard instead of deleting them', () => {
+    const shown = finishedRun();
+    const running = folders.start(start());
+    folders.clear('all', new Set([shown]));
+
+    expect(runIds()).toEqual([shown, running.id]);
+    expect(listed()).toEqual([]);
+    folders.end(running.id, { ...ENDING, reports: [] }, 5);
+    expect(runIds()).toEqual([]);
+  });
+
+  it("leaves a workspace folder's kept coverage run on disk and in the history", () => {
+    const coverage = finishedRun('coverage', [{ folder: '/w' }]);
+    finishedRun();
+    folders.clear('all', new Set());
+
+    expect(runIds()).toEqual([coverage]);
+    expect(listed()).toEqual([coverage]);
+  });
+});
