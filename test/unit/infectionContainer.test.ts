@@ -77,24 +77,33 @@ describe('infectionContainer', () => {
   describe('staging', () => {
     const temp = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'testo-infection-')).replaceAll('\\', '/');
 
-    it('writes into the run folder itself when the container reaches it', () => {
+    const containerFor = (project: string): ReturnType<typeof infectionContainer> =>
+      infectionContainer({ ...base, cwd: project, mapper: new PathMapper([{ host: project, container: '/app' }], true) });
+    const pidFile = (project: string): string => `${project}/.testo-staging/r1/p0/infection.pid`;
+
+    it('writes into the run folder itself when the container reaches it, and leaves no staging folder behind', () => {
       const project = temp();
-      const staging = infectionContainer({ ...base, cwd: project, mapper: new PathMapper([{ host: project, container: '/app' }], true) }).staging;
+      const staging = containerFor(project).staging;
       const runDir = `${project}/runs/r1/p0/infection/5`;
       expect(staging?.outputDir(runDir, 5)).toBe(runDir);
+      expect(fs.readFileSync(`${project}/.testo-staging/.gitignore`, 'utf8')).toBe('*\n');
+      fs.writeFileSync(pidFile(project), '42\n');
+
       expect(staging?.collect(runDir, runDir)).toEqual([]);
-      expect(fs.existsSync(`${project}/.testo-staging/r1/p0`)).toBe(true);
+      expect(fs.existsSync(`${project}/.testo-staging`)).toBe(false);
     });
 
-    it('stages Infection under .testo-staging when the run folder is under no mapping, then copies the report and log back', () => {
+    it('stages Infection under .testo-staging, ignored by Git, when the run folder is under no mapping, then copies the report and log back', () => {
       const project = temp();
       const storage = temp();
-      const staging = infectionContainer({ ...base, cwd: project, mapper: new PathMapper([{ host: project, container: '/app' }], true) }).staging;
+      const staging = containerFor(project).staging;
       const runDir = `${storage}/runs/r1/p0/infection/5`;
       fs.mkdirSync(runDir, { recursive: true });
 
       const outputDir = staging?.outputDir(runDir, 5) ?? '';
       expect(outputDir.toLowerCase()).toBe(`${project}/.testo-staging/r1/p0/infection/5`.toLowerCase());
+      expect(fs.readFileSync(`${project}/.testo-staging/.gitignore`, 'utf8')).toBe('*\n');
+      fs.writeFileSync(pidFile(project), '42\n');
       fs.mkdirSync(`${outputDir}/coverage`, { recursive: true });
       fs.writeFileSync(`${outputDir}/coverage/junit.xml`, '<testsuites/>');
       fs.writeFileSync(`${outputDir}/report.html`, '<html/>');
@@ -104,12 +113,12 @@ describe('infectionContainer', () => {
       expect(fs.readFileSync(`${runDir}/report.html`, 'utf8')).toBe('<html/>');
       expect(fs.readFileSync(`${runDir}/mutations.log`, 'utf8')).toBe('Escaped mutants:');
       expect(fs.existsSync(`${runDir}/coverage`)).toBe(false);
-      expect(fs.existsSync(outputDir)).toBe(false);
+      expect(fs.existsSync(`${project}/.testo-staging`)).toBe(false);
     });
 
-    it('copies back only the outputs Infection wrote, and still deletes the staged folder', () => {
+    it('copies back only the outputs Infection wrote', () => {
       const project = temp();
-      const staging = infectionContainer({ ...base, cwd: project, mapper: new PathMapper([{ host: project, container: '/app' }], true) }).staging;
+      const staging = containerFor(project).staging;
       const runDir = `${temp()}/infection/5`;
       fs.mkdirSync(runDir, { recursive: true });
       const outputDir = staging?.outputDir(runDir, 5) ?? '';
@@ -118,6 +127,34 @@ describe('infectionContainer', () => {
       expect(staging?.collect(runDir, outputDir)).toEqual([]);
       expect(fs.existsSync(`${runDir}/report.html`)).toBe(false);
       expect(fs.existsSync(`${runDir}/mutations.log`)).toBe(true);
+      expect(fs.existsSync(`${project}/.testo-staging`)).toBe(false);
+    });
+
+    // Criterion 20: a file that cannot be copied is named and stays, with the folders that hold it.
+    it('names a staged output it cannot copy back and keeps it', () => {
+      const project = temp();
+      const staging = containerFor(project).staging;
+      const runDir = `${temp()}/gone/infection/5`;
+      const outputDir = staging?.outputDir(runDir, 5) ?? '';
+      fs.writeFileSync(`${outputDir}/report.html`, '<html/>');
+
+      const warnings = staging?.collect(runDir, outputDir) ?? [];
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/^Could not copy r1\/p0\/infection\/5\/report\.html from \.testo-staging: .+\.$/);
+      expect(fs.existsSync(`${outputDir}/report.html`)).toBe(true);
+    });
+
+    it('leaves the staged files of another mutation run of the same process alone', () => {
+      const project = temp();
+      const staging = containerFor(project).staging;
+      const runDir = `${temp()}/infection/5`;
+      fs.mkdirSync(runDir, { recursive: true });
+      const other = staging?.outputDir(`${temp()}/infection/6`, 6) ?? '';
+      fs.writeFileSync(`${other}/mutations.log`, 'still running');
+      const outputDir = staging?.outputDir(runDir, 5) ?? '';
+
+      staging?.collect(runDir, outputDir);
+      expect(fs.readFileSync(`${other}/mutations.log`, 'utf8')).toBe('still running');
       expect(fs.existsSync(outputDir)).toBe(false);
     });
   });

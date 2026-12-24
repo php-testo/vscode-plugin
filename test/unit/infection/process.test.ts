@@ -213,6 +213,39 @@ describe('startInfection (spec S9, criterion 6)', () => {
     expect(test.kills).toEqual([]);
   });
 
+  // Spec S10, criteria 14, 21: without the pid nothing in the container was told to stop, so the copy must stay.
+  it('leaves the stop unconfirmed and the client and copy alone while the container pid is unknown', async () => {
+    const child = new FakeChild();
+    const pids: (string | undefined)[] = [undefined, '77'];
+    const test = harness(child, {
+      command: {
+        file: 'docker',
+        args: ['exec', 'app', 'php', 'vendor/bin/infection'],
+        echo: 'docker exec app php vendor/bin/infection',
+        container: { prefix: ['docker', 'exec', 'app'], mappings: [], echo: 'php vendor/bin/infection', cwd: '/app' },
+      },
+      stopInContainer: () => Promise.resolve(pids.shift()),
+      killTree: (pid) => {
+        test.kills.push(pid);
+        child.close(137);
+        return Promise.resolve(undefined);
+      },
+    });
+    const infection = startInfection(test.spec);
+
+    const first = await infection.stop();
+    expect(first).toEqual({ kind: 'unconfirmed', reason: "Infection's process id in the container is not known yet" });
+    expect(test.kills).toEqual([]);
+    expect(infection.holdsProcess).toBe(true);
+    expect(existsSync(test.coverage)).toBe(true);
+    expect(test.released).toBe(0);
+
+    expect(await infection.stop()).toEqual({ kind: 'stopped', exitCode: 137 });
+    expect(test.kills).toEqual([4242]);
+    expect(existsSync(test.coverage)).toBe(false);
+    expect(test.released).toBe(1);
+  });
+
   it("tells a start that fails with the child's error event", async () => {
     const child = new FakeChild(undefined);
     const test = harness(child);

@@ -65,6 +65,9 @@ export interface InfectionProcess {
 
 const STOP_TIMEOUT_MS = 10_000;
 
+/** Why a stop under a prefix is not confirmed: the wrapper has not written Infection's pid in the container yet. */
+export const PID_UNKNOWN = "Infection's process id in the container is not known yet";
+
 /**
  * Why a command under `testo.commandPrefix` without a container stop is not run: a stop would kill only the local
  * client, while Infection in the container kept running and reading the copy deleted under it.
@@ -168,6 +171,15 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     });
   });
 
+  /** The process may still run and read its inputs: they stay until it closes or a later stop confirms it (criterion 9). */
+  const leftRunning = (reason: string): ToolOutcome => {
+    unconfirmed = true;
+    reading = false;
+    const outcome: ToolOutcome = { kind: 'unconfirmed', reason };
+    settle(outcome);
+    return outcome;
+  };
+
   const stop = async (): Promise<ToolOutcome> => {
     if (closedCode !== undefined) {
       // After an unconfirmed stop the process closed by itself: its id may belong to another process now.
@@ -175,11 +187,15 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     }
     stopping = true;
     if (spec.stopInContainer !== undefined) {
-      await spec.stopInContainer(closed.then(() => undefined));
+      const containerPid = await spec.stopInContainer(closed.then(() => undefined));
       // Closed while the container was told to stop: the local id may belong to another process now.
       const closedMeanwhile = closedNow();
       if (closedMeanwhile !== undefined) {
         return { kind: 'stopped', exitCode: closedMeanwhile.code };
+      }
+      if (containerPid === undefined) {
+        // Ending the local client now would leave Infection running in the container on a copy its close deletes.
+        return leftRunning(PID_UNKNOWN);
       }
     }
     const pid = child.pid;
@@ -193,14 +209,7 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     if (code !== undefined) {
       return { kind: 'stopped', exitCode: code.code };
     }
-    unconfirmed = true;
-    reading = false;
-    const outcome: ToolOutcome = {
-      kind: 'unconfirmed',
-      reason: reason ?? `Infection did not exit within ${String(stopTimeout / 1000)} s after it was told to stop`,
-    };
-    settle(outcome);
-    return outcome;
+    return leftRunning(reason ?? `Infection did not exit within ${String(stopTimeout / 1000)} s after it was told to stop`);
   };
 
   return {
