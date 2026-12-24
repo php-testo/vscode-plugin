@@ -7,6 +7,20 @@ export interface StopToken {
   onCancellationRequested(listener: () => void): { dispose(): void };
 }
 
+/** A stop requested once any of [tokens] is: the caller's cancel and the Test Results one (S7 criterion 18). */
+export function eitherStop(...tokens: readonly StopToken[]): StopToken {
+  const either = new StopSource();
+  for (const token of tokens) {
+    token.onCancellationRequested(() => {
+      either.stop();
+    });
+    if (token.isCancellationRequested) {
+      either.stop();
+    }
+  }
+  return either.token;
+}
+
 /** A stop that can be requested once; a listener added after it is told at once. */
 export class StopSource {
   private requested = false;

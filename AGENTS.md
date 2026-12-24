@@ -28,6 +28,7 @@ npm run test:extension   # a real VS Code on test/fixtures/workspace
 | `src/panel/model/` | the Testo panel's run model: tree, statuses, counters, verdict, timings | no |
 | `src/panel/` | the panel's session, message protocol and page; `panelView.ts` is its webview view | only `panelView.ts` |
 | `media/panel/` | the panel's webview: script (bundled to `dist/panel.js`), style sheet, status SVGs | no (runs in the webview) |
+| `src/coalesce.ts` | a small generic helper: one run for many requests | no |
 | `src/extension.ts` | activation | yes |
 | `test/unit/` | vitest tests of the modules that do not import `vscode`; `test/unit/panel/dom/` runs the webview in happy-dom | |
 | `test/extension/` | mocha tests that run inside VS Code | |

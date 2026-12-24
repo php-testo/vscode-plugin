@@ -9,7 +9,7 @@ import type { WrittenReport } from './testo/runManifest';
 import { registerCoverageProfile } from './vscode/coverage';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
-import { EditorRun } from './vscode/editorRun';
+import { EditorRun, startRequest } from './vscode/editorRun';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
@@ -113,7 +113,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     debugProfile,
     coverageProfile,
     discovered,
-    run: (request) => runRequest(runner, request),
+    run: (request) => startRequest(runner, request),
     panelState: () => panel.session.state(),
     panelMessage: (message) => { panel.receive(message); },
     discoveryLog: () => log.lines(),
@@ -129,17 +129,7 @@ async function runPaths(runner: TestRunner, tree: TestTree, uris: readonly vscod
     void vscode.window.showInformationMessage('No Testo tests found there.');
     return;
   }
-  await runRequest(runner, new vscode.TestRunRequest(items));
-}
-
-/** Runs a request started outside the Test Explorer's own buttons. */
-async function runRequest(runner: TestRunner, request: vscode.TestRunRequest): Promise<void> {
-  const cancellation = new vscode.CancellationTokenSource();
-  try {
-    await runner.run(request, cancellation.token);
-  } finally {
-    cancellation.dispose();
-  }
+  await startRequest(runner, new vscode.TestRunRequest(items));
 }
 
 /** The Testo side bar view shows only its welcome text, which links to the Test Explorer. */

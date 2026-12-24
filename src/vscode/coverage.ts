@@ -219,7 +219,7 @@ export class CoverageJob {
   }
 
   /** The last process has exited: reads the reports and adds their coverage, unless [token] cancelled the run. */
-  async finish(token: vscode.CancellationToken): Promise<void> {
+  async finish(token: StopToken): Promise<void> {
     const collected = await collectCoverage(
       { startedAt: this.startedAt, processes: this.processes, cancelled: () => token.isCancellationRequested },
       DISK,
