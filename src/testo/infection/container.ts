@@ -33,7 +33,7 @@ export interface InfectionContainerInput {
 export interface MutationStaging {
   /** The folder Infection writes to on the host: [runDir] when the container reaches it, else a staging folder. */
   outputDir(runDir: string, startedAt: number): string;
-  /** Copies the staged outputs back to [runDir] and deletes the staged coverage copy; gives what could not be done. */
+  /** Copies the staged outputs Infection wrote back to [runDir] and deletes the staged folder; gives what could not be done. */
   collect(runDir: string, outputDir: string): string[];
 }
 
@@ -114,7 +114,7 @@ function staging(input: InfectionContainerInput): MutationStaging {
       for (const name of KEPT_OUTPUTS) {
         const from = `${outputDir}/${name}`;
         if (!existsSync(from)) {
-          problems.push(`Infection wrote no ${from}`);
+          // Infection stopped or failed before it: the run reads the output's absence as it does without a container.
           continue;
         }
         try {
