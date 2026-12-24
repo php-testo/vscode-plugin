@@ -28,6 +28,15 @@ describe('history index (S7 criteria 24, 26)', () => {
     expect(index.runsWith([METHOD])).toEqual(['new', 'mid', 'old']);
   });
 
+  it('matches a key only at a :: or @ boundary of a recorded key', () => {
+    const bounded = new HistoryIndex([{ id: 'r', startedAt: 1, keys: [`${METHOD}:1`, 'app/tests/a@b.php::\\A'] }]);
+
+    expect(bounded.runsWith([METHOD])).toEqual([]);
+    expect(bounded.runsWith(['app/tests/a'])).toEqual(['r']);
+    expect(bounded.runsWith(['app/tests/a@b.php'])).toEqual(['r']);
+    expect(bounded.runsWith(['app/tests/a@b'])).toEqual([]);
+  });
+
   it('keeps two folders with the same relative path apart', () => {
     expect(index.runsWith(['lib/tests/MathTest.php::\\App\\MathTest::testSum'])).toEqual(['other']);
   });

@@ -41,17 +41,26 @@ function holds(recorded: string, key: string): boolean {
   return recorded === key || recorded.startsWith(`${key}::`) || recorded.startsWith(`${key}@`);
 }
 
+/** Every key [recorded] [holds]: itself and each part of it that ends before a `::` or an `@`. */
+function heldKeys(recorded: string): string[] {
+  const held = [recorded];
+  for (const boundary of recorded.matchAll(/::|@/g)) {
+    held.push(recorded.slice(0, boundary.index));
+  }
+  return held;
+}
+
 /** Which archived runs hold which tests (criteria 24, 26). */
 export class HistoryIndex {
-  private readonly runs: readonly IndexedRun[];
+  private readonly runs: readonly { readonly id: string; readonly held: ReadonlySet<string> }[];
 
   constructor(runs: readonly IndexedRun[]) {
-    this.runs = [...runs].sort((a, b) => b.startedAt - a.startedAt);
+    this.runs = [...runs].sort((a, b) => b.startedAt - a.startedAt).map((run) => ({ id: run.id, held: new Set(run.keys.flatMap(heldKeys)) }));
   }
 
   /** The ids of the runs that hold any of [keys], newest start first. */
   runsWith(keys: readonly string[]): string[] {
-    return this.runs.filter((run) => run.keys.some((recorded) => keys.some((key) => holds(recorded, key)))).map((run) => run.id);
+    return this.runs.filter((run) => keys.some((key) => run.held.has(key))).map((run) => run.id);
   }
 }
 
