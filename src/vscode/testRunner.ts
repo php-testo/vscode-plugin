@@ -4,7 +4,9 @@ import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
 import { containerCwdWarning, debugRefusal, prefixStartError, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
-import type { ProfileKind } from '../testo/runFolders';
+import type { HistoryProfile } from '../testo/retention';
+import { locationKey, runLabel } from '../testo/runArchive';
+import type { RunRequest } from '../testo/runManifest';
 import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
@@ -121,6 +123,7 @@ export class TestRunner {
   private startJob(request: vscode.TestRunRequest, debugPort: number | undefined): RunJob {
     const items = this.itemsToRun(request);
     return {
+      request,
       run: this.controller.createTestRun(request),
       byFolder: this.targetsByFolder(items),
       started: new StartedTests(),
@@ -136,12 +139,32 @@ export class TestRunner {
   /** The run begins: its reports folder is made and the views hear of it. */
   private begin(job: RunJob): void {
     const folders = [...job.byFolder.keys()].map((folder) => folder.uri.fsPath);
-    job.reports = this.reports?.startRun(profileOf(job), folders);
+    job.reports = this.reports?.startRun({
+      profile: profileOf(job),
+      folders,
+      label: runLabel(job.request.include?.map((item) => item.label)),
+      request: this.requestKeys(job.request),
+      versions: { extension: EXTENSION_VERSION },
+    });
     if (job.reports !== undefined) {
       job.staging = new RunStaging(job.reports.id, nodeStagingFs);
     }
     job.began = true;
     this.observer.runStarted(folders);
+  }
+
+  /** The location keys of the items [request] includes and excludes (S7 criteria 2, 4). */
+  private requestKeys(request: vscode.TestRunRequest): RunRequest {
+    if (request.include === undefined && (request.exclude ?? []).length === 0) {
+      return 'all';
+    }
+    const keys = (items: readonly vscode.TestItem[]): string[] =>
+      items.flatMap((item) => {
+        const location = this.tree.locationOf(item);
+        const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
+        return location === undefined || folder === undefined ? [] : [locationKey(folder.name, folder.uri.fsPath, location)];
+      });
+    return { include: keys(request.include ?? []), exclude: keys(request.exclude ?? []) };
   }
 
   private endJob(job: RunJob, stopped: boolean): void {
@@ -350,8 +373,17 @@ export class TestRunner {
   }
 }
 
+/** This extension's version, for `run.json` (S7 criterion 2). */
+const EXTENSION_VERSION = extensionVersion(vscode.extensions.getExtension('xepozz.testo-vscode')?.packageJSON);
+
+function extensionVersion(packageJson: unknown): string {
+  const version = typeof packageJson === 'object' && packageJson !== null ? (packageJson as Record<string, unknown>)['version'] : undefined;
+  return typeof version === 'string' ? version : 'unknown';
+}
+
 /** One run of a request: its targets by folder; `processes` numbers its processes across its folders. */
 interface RunJob {
+  readonly request: vscode.TestRunRequest;
   readonly run: vscode.TestRun;
   readonly byFolder: Map<vscode.WorkspaceFolder, TestLocation[] | undefined>;
   readonly started: StartedTests<vscode.TestItem>;
@@ -371,7 +403,7 @@ interface RunJob {
   readonly scope?: RunScope;
 }
 
-function profileOf(job: RunJob): ProfileKind {
+function profileOf(job: RunJob): HistoryProfile {
   if (job.coverage !== undefined) {
     return 'coverage';
   }

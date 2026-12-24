@@ -1,8 +1,7 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
-
-/** The test profile a run was started with. */
-export type ProfileKind = 'run' | 'debug' | 'coverage';
+import { runsToDelete, type ArchivedRun } from './retention';
+import { endedManifest, readManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
 
 /** A report a run wrote, as `run.json` keeps it: [folder] is the workspace folder of the process that wrote it. */
 export interface WrittenReport {
@@ -12,12 +11,8 @@ export interface WrittenReport {
   readonly folder: string;
 }
 
-/** What `run.json` holds: the profile, the workspace folders, and the written reports once the run ended. */
-export interface RunRecord {
-  readonly profile: ProfileKind;
-  readonly folders: readonly string[];
-  readonly reports?: readonly WrittenReport[];
-}
+/** What a run's `run.json` says when it starts, besides what [RunFolders] adds (S7 criterion 2). */
+export type RunStart = Omit<RunManifest, 'format' | 'retention' | 'startedAt' | keyof RunEnding>;
 
 /** The folder of one run: `runs/<id>/` under the storage folder. */
 export interface RunFolder {
@@ -29,13 +24,11 @@ export interface RunFolder {
   processFolder(index: number): string;
 }
 
-/** The run folders kept besides the runs in progress, counting the new one (criterion 5). */
-const KEPT_RUNS = 5;
 const RECORD = 'run.json';
 
 /**
- * The run folders under [storage]: one per run, its `run.json`, and the pruning of old ones when a run starts
- * (S5 criterion 5). [now] is the clock.
+ * The run folders under [storage]: one per run and its `run.json` (S5 criterion 5, S7 criteria 2, 3), and the cleanup
+ * at the end of each run (S7 criterion 7). [now] is the clock.
  */
 export class RunFolders {
   private readonly inProgress = new Set<string>();
@@ -46,35 +39,36 @@ export class RunFolders {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Creates the folder and `run.json` of a new run, then deletes the run folders no longer kept. */
-  start(record: Omit<RunRecord, 'reports'>): RunFolder {
+  /** Creates the folder and `run.json` of a new run. */
+  start(fields: RunStart): RunFolder {
     const startedAt = this.now();
     const id = this.nextId(startedAt);
     const folder = this.folderOf(id);
     mkdirSync(folder, { recursive: true });
-    writeFileSync(path.join(folder, RECORD), JSON.stringify(record));
+    writeAtomically(path.join(folder, RECORD), startManifest({ ...fields, startedAt }));
     this.inProgress.add(id);
-    this.prune();
     return { id, path: folder, startedAt, processFolder: (index) => path.join(folder, `p${String(index)}`) };
   }
 
   /**
-   * Records the written [reports] of run [id] in its `run.json`; the run no longer counts as in progress. Returns why
-   * `run.json` could not be written, so a full disk or a removed storage folder does not keep the run from ending.
+   * Completes `run.json` of run [id] with its [ending], then deletes the runs no longer kept, with [keep] the newest
+   * runs kept. Returns why `run.json` could not be written, so a full disk or a removed storage folder does not keep
+   * the run from ending.
    */
-  end(id: string, reports: readonly WrittenReport[]): string | undefined {
+  end(id: string, ending: Omit<RunEnding, 'endedAt'>, keep: number): string | undefined {
     this.inProgress.delete(id);
     const file = path.join(this.folderOf(id), RECORD);
-    const record = readRecord(file);
-    if (record === undefined) {
-      return undefined;
+    const read = readManifestFile(file);
+    let failure: string | undefined;
+    if (read.kind === 'manifest') {
+      try {
+        writeAtomically(file, endedManifest(read.manifest, { ...ending, endedAt: this.now() }));
+      } catch (error) {
+        failure = `Cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`;
+      }
     }
-    try {
-      writeFileSync(file, JSON.stringify({ ...record, reports }));
-      return undefined;
-    } catch (error) {
-      return `Cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`;
-    }
+    this.prune(keep);
+    return failure;
   }
 
   private folderOf(id: string): string {
@@ -92,14 +86,13 @@ export class RunFolders {
     return id;
   }
 
-  private prune(): void {
-    const ids = readdirSync(path.join(this.storage, 'runs')).sort().reverse();
-    const records = new Map(ids.map((id) => [id, readRecord(path.join(this.folderOf(id), RECORD))]));
-    const kept = new Set([...this.inProgress, ...ids.slice(0, KEPT_RUNS), ...latestCoverageRuns(ids, records)]);
-    for (const id of ids) {
-      if (!kept.has(id)) {
-        rmSync(this.folderOf(id), { recursive: true, force: true });
-      }
+  private prune(keep: number): void {
+    const runs = readdirSync(path.join(this.storage, 'runs')).flatMap((id) => {
+      const run = archivedRun(id, readManifestFile(path.join(this.folderOf(id), RECORD)));
+      return run === undefined ? [] : [run];
+    });
+    for (const id of runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress })) {
+      rmSync(this.folderOf(id), { recursive: true, force: true });
     }
   }
 }
@@ -126,51 +119,50 @@ function modifiedAt(file: string): number {
   }
 }
 
-/** For each workspace folder, the latest coverage run among [ids] (newest first) that lists a report of it (S6). */
-function latestCoverageRuns(ids: readonly string[], records: ReadonlyMap<string, RunRecord | undefined>): string[] {
-  const latest = new Map<string, string>();
-  for (const id of ids) {
-    const record = records.get(id);
-    if (record?.profile !== 'coverage') {
-      continue;
-    }
-    for (const report of record.reports ?? []) {
-      if (!latest.has(report.folder)) {
-        latest.set(report.folder, id);
-      }
-    }
-  }
-  return [...latest.values()];
-}
-
-/** The `run.json` at [file], or undefined when it is missing or not of that shape. */
-function readRecord(file: string): RunRecord | undefined {
-  let parsed: unknown;
+/** Writes [value] as JSON to [file] through a temporary file, so a reader never sees half of it. */
+function writeAtomically(file: string, value: unknown): void {
+  const temporary = `${file}.tmp`;
+  writeFileSync(temporary, JSON.stringify(value));
   try {
-    parsed = JSON.parse(readFileSync(file, 'utf8'));
+    renameSync(temporary, file);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+function readManifestFile(file: string): ReturnType<typeof readManifest> {
+  try {
+    return readManifest(readFileSync(file, 'utf8'));
   } catch {
-    return undefined;
+    return { kind: 'invalid' };
   }
-  if (!isRecord(parsed) || !isProfile(parsed['profile']) || !isStringArray(parsed['folders'])) {
-    return undefined;
+}
+
+/**
+ * Run [id] as retention sees it: undefined for a newer format, which this extension leaves alone; an unreadable
+ * `run.json` makes an incomplete run started at the time its id names.
+ */
+function archivedRun(id: string, read: ReturnType<typeof readManifest>): ArchivedRun | undefined {
+  switch (read.kind) {
+    case 'newer':
+      return undefined;
+    case 'invalid':
+      return { id, startedAt: idTime(id), profile: 'run', complete: false, retention: 'auto', reportFolders: [] };
+    case 'manifest': {
+      const { manifest } = read;
+      const reportFolders = (manifest.reports ?? []).map((report) => report.folder);
+      return { id, startedAt: manifest.startedAt, profile: manifest.profile, complete: read.complete, retention: manifest.retention, reportFolders };
+    }
   }
-  const reports = parsed['reports'];
-  const base = { profile: parsed['profile'], folders: parsed['folders'] };
-  return Array.isArray(reports) ? { ...base, reports: reports.filter(isWrittenReport) } : base;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isProfile(value: unknown): value is ProfileKind {
-  return value === 'run' || value === 'debug' || value === 'coverage';
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((each) => typeof each === 'string');
-}
-
-function isWrittenReport(value: unknown): value is WrittenReport {
-  return isRecord(value) && ['format', 'path', 'name', 'folder'].every((key) => typeof value[key] === 'string');
+/** The start time run id [id] names, or 0 when it names none. */
+function idTime(id: string): number {
+  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(id);
+  if (match === null) {
+    return 0;
+  }
+  const [year, month, day, hour, minute, second, ms] = match.slice(1).map(Number) as [number, number, number, number, number, number, number];
+  return Date.UTC(year, month - 1, day, hour, minute, second, ms);
 }

@@ -19,7 +19,8 @@ import {
   type ReportMenuAction,
   type ReportSettings,
 } from '../testo/reports';
-import { RunFolders, type ProfileKind, type RunFolder, type WrittenReport } from '../testo/runFolders';
+import { historyKeep } from '../testo/runArchive';
+import { RunFolders, type RunFolder, type RunStart, type WrittenReport } from '../testo/runFolders';
 import type { RunEvent } from '../testo/runReader';
 
 type ReportEvent = Extract<RunEvent, { kind: 'report' }>;
@@ -60,10 +61,10 @@ export class ReportService implements vscode.Disposable {
     this.folders = new RunFolders(storage.fsPath);
   }
 
-  /** Starts the reports of a run over the workspace [folders] (criterion 5); undefined when its folder cannot be made. */
-  startRun(profile: ProfileKind, folders: readonly string[]): ReportRun | undefined {
+  /** Starts the reports of a run that [start] describes (criterion 5; S7 criterion 2); undefined when its folder cannot be made. */
+  startRun(start: RunStart): ReportRun | undefined {
     try {
-      return this.current.start(() => this.newRun(this.folders.start({ profile, folders })));
+      return this.current.start(() => this.newRun(this.folders.start(start)));
     } catch (error) {
       this.log.error(`Cannot create the Testo run folder, so this run writes no report: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
@@ -74,7 +75,7 @@ export class ReportService implements vscode.Disposable {
     const run: ReportRun = new ReportRun(
       folder,
       new RunReports(readReportSettings(undefined)),
-      (id, written, number) => this.ended(id, written, number),
+      (id, written, number, cancelled) => this.ended(id, written, number, cancelled),
       (buttons) => {
         if (this.current.is(run)) {
           this.buttons(buttons);
@@ -131,8 +132,9 @@ export class ReportService implements vscode.Disposable {
     }
   }
 
-  private ended(id: string, written: readonly WrittenReport[], number: NameNumber): RunEndActions {
-    const failure = this.folders.end(id, written);
+  private ended(id: string, written: readonly WrittenReport[], number: NameNumber, cancelled: boolean): RunEndActions {
+    const keep = historyKeep(vscode.workspace.getConfiguration('testo.history').get<unknown>('keep'));
+    const failure = this.folders.end(id, { processes: [], counts: {}, reports: written, cancelled }, keep);
     if (failure !== undefined) {
       this.log.error(failure);
     }
@@ -210,7 +212,7 @@ export class ReportRun {
   constructor(
     private readonly folder: RunFolder,
     private readonly decisions: RunReports,
-    private readonly ended: (id: string, written: readonly WrittenReport[], number: NameNumber) => RunEndActions,
+    private readonly ended: (id: string, written: readonly WrittenReport[], number: NameNumber, cancelled: boolean) => RunEndActions,
     private readonly buttons: (buttons: readonly ReportButton[]) => void,
   ) {
     this.announced = new AnnouncedReports(folder.startedAt);
@@ -277,7 +279,7 @@ export class ReportRun {
     const written = this.announced.written();
     const decided = this.decisions.end(cancelled, written, this.announced.announcedPaths());
     this.showButtons();
-    const actions = this.ended(this.folder.id, written, (report) => this.decisions.nameNumber(report));
+    const actions = this.ended(this.folder.id, written, (report) => this.decisions.nameNumber(report), cancelled);
     for (const { report, how } of decided.open) {
       void actions.open(report, how);
     }

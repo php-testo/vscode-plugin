@@ -310,6 +310,13 @@
           "default": true,
           "scope": "window",
           "description": "Show a notification when a run wrote an HTML report that did not open on its own."
+        },
+        "testo.history.keep": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 1,
+          "scope": "window",
+          "description": "How many finished Testo runs to keep in the history, besides locked runs."
         }
       }
     }
