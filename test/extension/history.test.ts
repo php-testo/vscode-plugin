@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
+import { child } from './testItems';
 
 /** The folder of the latest run, found from its HTML report in `p0/`. */
 function latestRunFolder(api: TestoExtensionApi): string {
@@ -55,5 +56,25 @@ describe('Testo history (S7.2)', () => {
 
     await vscode.commands.executeCommand('testo.history.repeat', row(folder));
     assert.notEqual(latestRunFolder(api), folder);
+  });
+
+  // Criterion 14: while a run goes on, a replay is refused and the run keeps the panel to itself.
+  it('refuses a replay while a run is in progress', async function () {
+    this.timeout(180000);
+    await api.run(new vscode.TestRunRequest());
+    const earlier = latestRunFolder(api);
+    assert.ok(api.panelState().verdict !== undefined);
+
+    const running = api.run(new vscode.TestRunRequest([child(api.controller.items, 'tests/MathTest.php')]));
+    for (let waited = 0; api.panelState().verdict !== undefined; waited += 10) {
+      assert.ok(waited < 60000, 'the run started');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await vscode.commands.executeCommand('testo.history.replay', row(earlier));
+    await running;
+    const live = api.panelState();
+
+    await vscode.commands.executeCommand('testo.history.replay', row(latestRunFolder(api)));
+    assert.deepEqual({ ...live, time: undefined }, { ...api.panelState(), time: undefined });
   });
 });

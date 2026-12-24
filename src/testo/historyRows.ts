@@ -1,4 +1,4 @@
-import type { HistoryProfile } from './retention';
+import type { HistoryProfile, Retention } from './retention';
 import type { RunManifest } from './runManifest';
 
 /** What the history view shows when there is no complete run (S7 criterion 12, `B:109`). */
@@ -51,4 +51,20 @@ export function historyRow(manifest: RunManifest, options: { readonly shown: boo
     parts.push('shown');
   }
   return { label: manifest.label, description: parts.join(' · '), icon: manifest.profile, colour: runColour(manifest) };
+}
+
+/** The context keys of the panel title (criterion 19): whether it shows a run, a replay, and the retention checked. */
+export interface PanelRunContext {
+  readonly run: boolean;
+  readonly replay: boolean;
+  readonly retention: Retention;
+}
+
+/**
+ * The panel title's context for the [shown] run whose `run.json` has [retention]; a run whose `run.json` is gone (deleted
+ * outside, or by a cleanup) offers no run actions.
+ */
+export function panelRunContext(shown: { readonly replay: boolean } | undefined, retention: Retention | undefined): PanelRunContext {
+  const run = shown !== undefined && retention !== undefined;
+  return { run, replay: run && shown.replay, retention: retention ?? 'auto' };
 }
