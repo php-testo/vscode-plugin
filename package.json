@@ -211,6 +211,16 @@
     ],
     "commands": [
       {
+        "command": "testo.newTest",
+        "title": "New Test…",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.newTestForClass",
+        "title": "New Test for Class",
+        "category": "Testo"
+      },
+      {
         "command": "testo.refresh",
         "title": "Refresh Tests",
         "category": "Testo",
@@ -509,9 +519,34 @@
           "command": "testo.runPath",
           "when": "testo.enabled && (explorerResourceIsFolder || resourceExtname == .php)",
           "group": "testo@1"
+        },
+        {
+          "command": "testo.newTest",
+          "when": "testo.enabled && explorerResourceIsFolder",
+          "group": "testo@2"
+        },
+        {
+          "command": "testo.newTestForClass",
+          "when": "testo.enabled && resourceExtname == .php",
+          "group": "testo@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "testo.newTestForClass",
+          "when": "testo.enabled && editorLangId == php",
+          "group": "testo@1"
         }
       ],
       "commandPalette": [
+        {
+          "command": "testo.newTest",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.newTestForClass",
+          "when": "testo.enabled && editorLangId == php"
+        },
         {
           "command": "testo.runPath",
           "when": "false"

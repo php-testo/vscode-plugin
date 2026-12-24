@@ -99,6 +99,9 @@ The extension is a preview: settings and views may still change between versions
   after the other imports, or after the namespace or the `declare` statements; when its short name is taken by another
   class, the fully qualified name is written instead. **Source Action… › Generate Testo Test Method** adds an empty
   `#[Test]` method after the member at the cursor, or after the last member.
+  **Testo: New Test…** in a folder's context menu creates `<Name>Test.php` with the namespace composer.json's PSR-4
+  map gives that folder. **Testo: New Test for Class** (editor or Explorer) creates the test of a class that is not a
+  Testo test, with an empty `#[Test]` method per chosen public method, in the first `autoload-dev` folder by default.
 - **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run:
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of

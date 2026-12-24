@@ -1,3 +1,5 @@
+import type { DeclaredClass, FileDeclarations } from '../discovery/declarations';
+
 /** One PSR-4 mapping of composer.json: a namespace prefix and its folder, relative to the workspace folder. */
 export interface Psr4Mapping {
   /** Without the trailing backslash; empty for the root namespace. */
@@ -64,6 +66,22 @@ export function testClassName(input: string): string | undefined {
     return undefined;
   }
   return name.endsWith('Test') ? name : `${name}Test`;
+}
+
+/** The test file New Test for Class writes, relative to the workspace folder, and its class; or why [input] is refused (criterion 8). */
+export function testFilePath(input: string): { readonly path: string; readonly className: string } | { readonly error: string } {
+  const relative = input.trim().replace(/\\/g, '/');
+  if (relative === '') {
+    return { error: 'Enter the test file' };
+  }
+  if (relative.startsWith('/') || /^[A-Za-z]:/.test(relative)) {
+    return { error: 'Enter a path relative to the workspace folder' };
+  }
+  if (!relative.endsWith('.php')) {
+    return { error: 'The test file must end with .php' };
+  }
+  const className = relative.slice(relative.lastIndexOf('/') + 1, -'.php'.length);
+  return CLASS_NAME.test(className) ? { path: relative, className } : { error: 'The file name must be a PHP class name' };
 }
 
 /**
@@ -146,4 +164,16 @@ function isInNamespace(parts: readonly string[], prefix: string): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The class declared on the 0-based [line] of a file, interfaces and traits left out. */
+export function classAtLine(declarations: FileDeclarations, line: number): DeclaredClass | undefined {
+  return declarations.classes.find((cls) => cls.kind === 'class' && line >= cls.line && line <= cls.endLine);
+}
+
+/** The methods «New Test for Class» offers: public ones, a method without a visibility included, no magic method. */
+export function testableMethods(cls: DeclaredClass): string[] {
+  return cls.methods
+    .filter((method) => !method.modifiers.has('private') && !method.modifiers.has('protected') && !method.name.startsWith('__'))
+    .map((method) => method.name);
 }
