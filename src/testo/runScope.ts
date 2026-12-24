@@ -9,6 +9,18 @@ export type RunScope =
   | { readonly kind: 'suite'; readonly config: string; readonly suite: string }
   | { readonly kind: 'config'; readonly config: string };
 
+/** What a lens for [scope] says, and the name of the test run it starts. */
+export function scopeTitle(scope: RunScope): string {
+  switch (scope.kind) {
+    case 'group':
+      return `Run group ${scope.groups.join(', ')}`;
+    case 'suite':
+      return `Run suite ${scope.suite}`;
+    case 'config':
+      return 'Run all';
+  }
+}
+
 /**
  * The arguments of the one Testo process that runs [scope], with no path or filter. A suite or config scope names its
  * own config file in place of the configured one.

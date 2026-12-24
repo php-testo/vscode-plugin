@@ -30,9 +30,21 @@ describe('Testo run lenses (spec S2, criteria 29-31)', () => {
     this.timeout(120000);
     const lens = (await lensesIn('tests/CalculatorTest.php')).find((candidate) => candidate.command?.title === 'Run group arithmetic');
     assert.ok(lens?.command, 'the group has a lens');
+    const original = api.controller.createTestRun.bind(api.controller);
     const outcomes = recordOutcomes(api.controller);
-    const args: unknown[] = lens.command.arguments ?? [];
-    await vscode.commands.executeCommand(lens.command.command, ...args);
+    const names: (string | undefined)[] = [];
+    const recording = api.controller.createTestRun.bind(api.controller);
+    api.controller.createTestRun = (request, name, persist) => {
+      names.push(name);
+      return recording(request, name, persist);
+    };
+    try {
+      const args: unknown[] = lens.command.arguments ?? [];
+      await vscode.commands.executeCommand(lens.command.command, ...args);
+    } finally {
+      api.controller.createTestRun = original;
+    }
     assert.deepEqual([...outcomes.entries()], [['adds', 'passed']], 'only the test of the group runs');
+    assert.deepEqual(names, ['Run group arithmetic'], 'the run is named after the lens');
   });
 });

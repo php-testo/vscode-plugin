@@ -1,6 +1,6 @@
 import type { Parser } from 'web-tree-sitter';
 import { normalizePath } from '../testo/locationHint';
-import type { RunScope } from '../testo/runScope';
+import { scopeTitle, type RunScope } from '../testo/runScope';
 import { readDeclarations, type DeclaredAttribute } from './declarations';
 import { argumentAt, argumentsOf, stringLiteral } from './phpValues';
 import { isNew } from './testoConfig';
@@ -41,11 +41,7 @@ function groupLenses({ source, parser }: LensInput): RunLens[] {
   ];
   return attributes
     .filter((attribute) => attribute.name === TestoAttributes.group && attribute.groups.length > 0)
-    .map((attribute) => ({
-      line: attribute.line,
-      title: `Run group ${attribute.groups.join(', ')}`,
-      scope: { kind: 'group', groups: attribute.groups },
-    }));
+    .map((attribute) => lens(attribute.line, { kind: 'group', groups: attribute.groups }));
 }
 
 /**
@@ -66,12 +62,16 @@ function configLenses({ file, source, parser, config }: LensInput): RunLens[] {
     return tree.rootNode.descendantsOfType('object_creation_expression').flatMap((node): RunLens[] => {
       const line = node.startPosition.row;
       if (isRoot && isNew(node, 'ApplicationConfig')) {
-        return [{ line, title: 'Run all', scope: { kind: 'config', config: config.configFile } }];
+        return [lens(line, { kind: 'config', config: config.configFile })];
       }
       const suite = isNew(node, 'SuiteConfig') ? stringLiteral(argumentAt(argumentsOf(node), 0, 'name')) : undefined;
-      return suite === undefined ? [] : [{ line, title: `Run suite ${suite}`, scope: { kind: 'suite', config: config.configFile, suite } }];
+      return suite === undefined ? [] : [lens(line, { kind: 'suite', config: config.configFile, suite })];
     });
   } finally {
     tree.delete();
   }
+}
+
+function lens(line: number, scope: RunScope): RunLens {
+  return { line, title: scopeTitle(scope), scope };
 }

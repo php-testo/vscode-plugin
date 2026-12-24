@@ -1,0 +1,14 @@
+[1mTesto[0m[2m v0.10.63[0m
+##teamcity[blockOpened name='Environment']
+[36;1mPHP:[0m 8.4.23 NTS (cli, memory: 2G)
+  [36;1mXDebug:[0m 3.4.0[2m (develop)[0m
+  [36;1mOPcache:[0m [2moff[0m
+##teamcity[blockClosed name='Environment']
+##teamcity[testCount count='1']
+##teamcity[testSuiteStarted name='Unit' testSuite='Unit' nodeId='1' parentNodeId='0']
+##teamcity[testSuiteStarted name='CalculatorTest |[test|]' locationHint='php_qn:///w/tests/CalculatorTest.php::\Fixture\Tests\CalculatorTest' testSuite='Unit' testType='test' nodeId='2' parentNodeId='1']
+##teamcity[testStarted name='adds' locationHint='php_qn:///w/tests/CalculatorTest.php::\Fixture\Tests\CalculatorTest::adds' testSuite='Unit' testType='test' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testStdOut name='adds' out='Assertion history:|n  ✓ Successful assertion that `2` is the same.' channel='assert-history' level='info' time='1798101270.6462' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testFinished name='adds' duration='1' assertions='1' status='passed' nodeId='3' parentNodeId='2' flowId='3']
+##teamcity[testSuiteFinished name='CalculatorTest |[test|]' status='passed' nodeId='2' parentNodeId='1']
+##teamcity[testSuiteFinished name='Unit' status='passed' nodeId='1' parentNodeId='0']

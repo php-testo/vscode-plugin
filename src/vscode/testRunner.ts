@@ -11,7 +11,7 @@ import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '..
 import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import { folderProblem, PathMapper } from '../testo/pathMapping';
-import { scopeInContainer, scopeInvocation, type RunScope } from '../testo/runScope';
+import { scopeInContainer, scopeInvocation, scopeTitle, type RunScope } from '../testo/runScope';
 import { SettingNotices } from '../testo/settingNotices';
 import { nodeStagingFs, outputFolder, RunStaging } from '../testo/staging';
 import { checkXdebug } from '../testo/xdebugCheck';
@@ -51,7 +51,8 @@ export class TestRunner {
 
   /** Runs [scope] from a CodeLens in one Testo process of [folder], under a test run of its own (spec S2, 29–31). */
   async runScope(folder: vscode.WorkspaceFolder, scope: RunScope): Promise<void> {
-    const job: RunJob = { ...this.startJob(new vscode.TestRunRequest(), undefined), byFolder: new Map([[folder, undefined]]), scope };
+    const started = this.startJob(new vscode.TestRunRequest(), undefined, scopeTitle(scope));
+    const job: RunJob = { ...started, byFolder: new Map([[folder, undefined]]), scope };
     await this.runJob(job, job.run.token);
   }
 
@@ -132,11 +133,11 @@ export class TestRunner {
     }
   }
 
-  private startJob(request: vscode.TestRunRequest, debugPort: number | undefined): RunJob {
+  private startJob(request: vscode.TestRunRequest, debugPort: number | undefined, name?: string): RunJob {
     const items = this.itemsToRun(request);
     return {
       request,
-      run: this.controller.createTestRun(request),
+      run: this.controller.createTestRun(request, name),
       byFolder: this.targetsByFolder(items),
       started: new StartedTests(),
       copies: copyOutcomes(this.tree, items ?? this.tree.roots()),
