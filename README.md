@@ -131,6 +131,11 @@ The extension is a preview: settings and views may still change between versions
   Statement** puts `// @infection-ignore-all` above its statement; **Copy Mutation ID** copies the chosen mutants'
   IDs. In the view's title, **Rerun Escaped Mutants** reruns the escaped ones and **Rerun Mutation Testing** mutates
   the run's process again with the settings of now.
+  In the editor, each line a mutant of the shown run (else the newest kept one) starts on gets a gutter icon of its
+  worst status, and escaped code a wavy underline, while the file is unchanged since the run. Hovering a marked line,
+  or its Code Actions, lists its mutants, each revealing its row, with **Rerun These Mutants (N)** and, for a single
+  mutant, Apply and Ignore. **Show/Hide Mutants in Editor** in the view's title switches the marks, and **Mutant
+  Statuses in Editor…** picks the statuses they show.
 - **Run configurations.** **Testo: Edit Run Configurations**, or the gear of a Testo profile in the Test Explorer,
   opens a form over `testo.profiles` and each folder's defaults: Test runner, Command line, Filter, Reports, Coverage and Mutation,
   with the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
