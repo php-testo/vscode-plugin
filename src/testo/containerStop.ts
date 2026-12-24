@@ -39,3 +39,44 @@ export function closeOrTimeout(closed: Promise<void>, ms: number): Promise<'clos
     });
   });
 }
+
+/** How often and how long a cancel reads the pid file again while the wrapper has not written it yet. */
+export const PID_RETRY_MS = 200;
+export const PID_WAIT_MS = 2_000;
+
+/**
+ * The pid [read] gives, read again every [interval] ms for up to [limit] ms while it gives none, since a cancel right
+ * after the start can come before the wrapper wrote its pid file; undefined when [closed] settles first or time runs out.
+ */
+export function waitForPid(
+  read: () => string | undefined,
+  closed: Promise<void>,
+  interval = PID_RETRY_MS,
+  limit = PID_WAIT_MS,
+): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    let waited = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    const finish = (pid: string | undefined): void => {
+      done = true;
+      clearTimeout(timer);
+      resolve(pid);
+    };
+    const attempt = (): void => {
+      const pid = read();
+      if (pid !== undefined || waited >= limit) {
+        finish(pid);
+        return;
+      }
+      waited += interval;
+      timer = setTimeout(attempt, interval);
+    };
+    void closed.then(() => {
+      if (!done) {
+        finish(undefined);
+      }
+    });
+    attempt();
+  });
+}

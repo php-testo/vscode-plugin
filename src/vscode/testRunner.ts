@@ -278,7 +278,17 @@ export class TestRunner {
             ? {}
             : { environment: coverage.environment }
           : { environment: debugEnvironment(process.env, WINDOWS_HOST) }),
-        ...(staged === undefined ? {} : { stopInContainer: () => stopInContainer(job.staging, prefix, mapper, cwd, index) }),
+        ...(staged === undefined
+          ? {}
+          : {
+              stopInContainer: (closed: Promise<void>) => stopInContainer(job.staging, prefix, mapper, cwd, index, closed),
+              // The run has ended by then, so its warnings show only as notifications.
+              afterAbandoned: () => {
+                for (const warning of job.staging.cleanUp(cwd, index, job.reports?.processFolder(index))) {
+                  void vscode.window.showWarningMessage(warning);
+                }
+              },
+            }),
         cwd,
         folder: folder.uri.fsPath,
         index,
