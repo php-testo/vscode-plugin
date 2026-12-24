@@ -54,6 +54,10 @@ export class MutationEdits {
     }
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(local));
     const insertion = ignoreInsertion(document.getText(), mutant, this.parser);
+    if (insertion === 'ignored') {
+      void vscode.window.showInformationMessage('This statement is already ignored: a comment above it holds @infection-ignore-all.');
+      return false;
+    }
     if (insertion === undefined) {
       return false;
     }

@@ -5,9 +5,9 @@ import { newRerunDir, Recorder, TEXT_LOG, type MutationArchive, type MutationRun
 import { infectionArguments, pathFilterOf } from './arguments';
 import type { MutationStaging, StopMutationInContainer } from './container';
 import { assembleCoverage, coveredSourceFiles, type ProcessReports } from './coverageCopy';
-import { COVERAGE_COPY, withoutUnconfirmed } from './launch';
+import { COVERAGE_COPY, startRunInfection, withoutUnconfirmed } from './launch';
 import { applyTextLog, endedBeforeFirstMutant, failedText, restartMutant, type Mutant, type MutantStatus, type MutationRun } from './model';
-import { startInfection, unconfirmedText, type KillTree, type SpawnTool, type ToolOutcome } from './process';
+import type { KillTree, SpawnTool, ToolOutcome } from './process';
 import { rerunUnits, sourceOf, type RerunUnit } from './rerun';
 import type { InfectionSettings } from './settings';
 import { MutationStream } from './stream';
@@ -212,15 +212,12 @@ async function rerunUnit(
   onStart: (running: Running) => void,
   onGone: () => void,
 ): Promise<UnitEnd> {
-  const now = spec.now ?? Date.now;
-  const toInterpreter = spec.toInterpreter ?? ((hostPath: string) => hostPath);
-  const startedAt = now();
+  const startedAt = (spec.now ?? Date.now)();
   const dir = newRerunDir(spec.dir, startedAt);
   const lease = spec.archive.protectRunInputs(spec.runFolder, dir);
   if ('refused' in lease) {
     return { failure: lease.refused };
   }
-  const unitTargets = unit.kind === 'one' ? [unit.mutant] : unit.file.mutants;
   const output = spec.staging?.outputDir(dir, startedAt) ?? dir;
   const coverage = path.join(output, COVERAGE_COPY);
   const recorder = new Recorder(dir);
@@ -241,35 +238,8 @@ async function rerunUnit(
   let outcome: ToolOutcome;
   try {
     assembleCoverage(spec.reports, coverage);
-    const file = unit.kind === 'one' ? sourceOf(unit.mutant.file, sources) : undefined;
-    const args = infectionArguments({
-      coverage: toInterpreter(coverage),
-      sourceFiles: sources,
-      textLog: toInterpreter(path.join(output, TEXT_LOG)),
-      ...(spec.settings === undefined ? {} : { settings: spec.settings }),
-      ...(unit.kind === 'one'
-        ? { mutant: { id: unit.mutant.hash, ...(file === undefined ? {} : { file }) } }
-        : { filter: pathFilterOf(unit.file.path) }),
-    });
-    const stopMutation = spec.stop;
-    const infection = startInfection({
-      command: spec.command(args, startedAt),
-      cwd: spec.cwd,
-      ...(spec.environment === undefined ? {} : { environment: spec.environment }),
-      stream,
-      coverage,
-      onReleased,
-      ...(stopMutation === undefined ? {} : { stopInContainer: (closed: Promise<void>) => stopMutation(closed, startedAt) }),
-      warn: (message) => {
-        spec.run.appendLog(message);
-      },
-      onUnconfirmed: (reason) => {
-        spec.run.appendLog(unconfirmedText(reason));
-      },
-      ...(spec.spawn === undefined ? {} : { spawn: spec.spawn }),
-      ...(spec.killTree === undefined ? {} : { killTree: spec.killTree }),
-      ...(spec.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: spec.stopTimeoutMs }),
-    });
+    const args = unitArguments(spec, unit, sources, output);
+    const infection = startRunInfection(spec, spec.run, { args, startedAt, stream, coverage, onReleased });
     onStart(infection);
     outcome = await infection.ended;
   } catch (error) {
@@ -284,6 +254,27 @@ async function rerunUnit(
   } catch {
     // Infection wrote no text log: the mutants keep the stream's own snippets.
   }
+  return unitEnd(spec, unit, dir, outcome);
+}
+
+/** Infection's arguments for [unit]: one mutant by its `--id`, or a whole file by its path filter, with no HTML. */
+function unitArguments(spec: RerunSpec, unit: RerunUnit, sources: readonly string[], output: string): string[] {
+  const toInterpreter = spec.toInterpreter ?? ((hostPath: string) => hostPath);
+  const file = unit.kind === 'one' ? sourceOf(unit.mutant.file, sources) : undefined;
+  return infectionArguments({
+    coverage: toInterpreter(path.join(output, COVERAGE_COPY)),
+    sourceFiles: sources,
+    textLog: toInterpreter(path.join(output, TEXT_LOG)),
+    ...(spec.settings === undefined ? {} : { settings: spec.settings }),
+    ...(unit.kind === 'one'
+      ? { mutant: { id: unit.mutant.hash, ...(file === undefined ? {} : { file }) } }
+      : { filter: pathFilterOf(unit.file.path) }),
+  });
+}
+
+/** How [unit], rerun in [dir], ended by its [outcome]; a failed one's folder is discarded. */
+function unitEnd(spec: RerunSpec, unit: RerunUnit, dir: string, outcome: ToolOutcome): UnitEnd {
+  const unitTargets = unit.kind === 'one' ? [unit.mutant] : unit.file.mutants;
   const stopped = outcome.kind === 'stopped' || outcome.kind === 'unconfirmed';
   const exitCode = outcome.kind === 'exited' || outcome.kind === 'stopped' ? outcome.exitCode : null;
   if (outcome.kind === 'unconfirmed') {

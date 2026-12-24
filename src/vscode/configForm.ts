@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { runWithProfile } from './profileRuns';
 import { folderEnv, folderWriteLevel, type FolderSnapshot, type SettingsSnapshot } from '../form/model/drafts';
 import { SETTING_KEYS, type FormSection } from '../form/model/fields';
 import { FormModel } from '../form/model/formModel';
@@ -196,11 +197,7 @@ export class ConfigForm implements vscode.Disposable {
       profile = found;
     }
     const include = target.kind === 'folder' ? this.tree.itemsUnder(vscode.Uri.parse(target.uri)) : undefined;
-    const cancellation = new vscode.CancellationTokenSource();
-    const running = Promise.resolve(profile.runHandler(new vscode.TestRunRequest(include, undefined, profile), cancellation.token)).finally(() => {
-      cancellation.dispose();
-    });
-    return { running };
+    return { running: runWithProfile(profile, include) };
   }
 
   /** The tab closed: with edits, the question of criterion 22; Cancel reopens it with them. */

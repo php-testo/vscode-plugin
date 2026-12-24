@@ -590,7 +590,7 @@
         },
         {
           "command": "testo.mutations.rerunEscaped",
-          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown && testo.mutations.hasEscaped && !testo.mutations.running && !testo.mutations.rerunning",
           "group": "navigation@2"
         },
         {
@@ -817,7 +817,7 @@
         },
         {
           "command": "testo.mutations.rerunEscaped",
-          "when": "testo.enabled && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning"
+          "when": "testo.enabled && testo.mutations.shown && testo.mutations.hasEscaped && !testo.mutations.running && !testo.mutations.rerunning"
         },
         {
           "command": "testo.mutations.rerunMutationTesting",
@@ -921,17 +921,17 @@
         },
         {
           "command": "testo.mutations.apply",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply && !listMultiSelection",
           "group": "4_edit@1"
         },
         {
           "command": "testo.mutations.revert",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.revert",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.revert && !listMultiSelection",
           "group": "4_edit@1"
         },
         {
           "command": "testo.mutations.ignore",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply && !listMultiSelection",
           "group": "4_edit@2"
         },
         {

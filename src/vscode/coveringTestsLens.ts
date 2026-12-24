@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
+import { openTestItem, runWithProfile } from './profileRuns';
 import type { Parser } from 'web-tree-sitter';
 import { callableLines, CoveringTestsByFile, lensesOf, lensTitle, pickEntries } from '../coverage/coveringLens';
 import { readDeclarations } from '../discovery/declarations';
@@ -96,15 +97,9 @@ async function pickCoveringTest(tests: readonly vscode.TestItem[], coverageProfi
     return;
   }
   if ('run' in picked) {
-    const cancellation = new vscode.CancellationTokenSource();
-    try {
-      await coverageProfile.runHandler(new vscode.TestRunRequest([...picked.run], undefined, coverageProfile), cancellation.token);
-    } finally {
-      cancellation.dispose();
-    }
-  } else if (picked.open.uri !== undefined) {
-    const range = picked.open.range;
-    await vscode.window.showTextDocument(picked.open.uri, range === undefined ? {} : { selection: new vscode.Range(range.start, range.start) });
+    await runWithProfile(coverageProfile, picked.run);
+  } else {
+    await openTestItem(picked.open);
   }
 }
 

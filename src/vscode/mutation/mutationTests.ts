@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { openTestItem, runWithProfile } from '../profileRuns';
 import { keyOfCoveringName } from '../../coverage/perTest';
 import { mutationIds, testsMenu, type TestsMenuEntry } from '../../testo/infection/mutantActions';
 import type { Mutant } from '../../testo/infection/model';
@@ -47,9 +48,8 @@ export class MutationTests {
     const entry = picked?.entry;
     if (entry?.kind === 'run') {
       await this.run(entry.items);
-    } else if (entry?.kind === 'test' && entry.item?.uri !== undefined) {
-      const start = entry.item.range?.start;
-      await vscode.window.showTextDocument(entry.item.uri, start === undefined ? {} : { selection: new vscode.Range(start, start) });
+    } else if (entry?.kind === 'test' && entry.item !== undefined) {
+      await openTestItem(entry.item);
     }
   }
 
@@ -58,12 +58,9 @@ export class MutationTests {
       void vscode.window.showInformationMessage('None of the covering tests is in Test Explorer.');
       return;
     }
-    const cancellation = new vscode.CancellationTokenSource();
-    try {
-      await this.coverageProfile.runHandler(new vscode.TestRunRequest([...tests], undefined, this.coverageProfile), cancellation.token);
-    } finally {
-      cancellation.dispose();
-    }
+    // An applied mutant is in an unsaved editor: the tests read the files on disk (#508 review, point 8).
+    await vscode.workspace.saveAll(false);
+    await runWithProfile(this.coverageProfile, tests);
   }
 }
 

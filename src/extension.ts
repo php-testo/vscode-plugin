@@ -26,6 +26,7 @@ import { MutationDocuments } from './vscode/mutation/mutationDocuments';
 import type { ListedRun } from './testo/runFolders';
 import { latestReport, mutationCatalog } from './testo/infection/catalog';
 import { MutationEdits } from './vscode/mutation/mutationEdits';
+import { MutationOpeners } from './vscode/mutation/mutationOpeners';
 import { MutationReruns } from './vscode/mutation/mutationReruns';
 import { MutationStarter } from './vscode/mutation/mutationStarter';
 import { MutationTests } from './vscode/mutation/mutationTests';
@@ -185,7 +186,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     }
   });
   const mutationDocuments = new MutationDocuments();
-  const mutations = new MutationsView(context.workspaceState, mutationDocuments, vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons'), () =>
+  const mutations = new MutationsView(context.workspaceState, vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons'), () =>
     (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
   );
   const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list(), (row) => history.runFolderOf(row));
@@ -257,6 +258,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...mutationCommands.register(),
     ...mutationReruns.register(),
     ...mutationEdits.register(),
+    ...new MutationOpeners(mutations, mutationDocuments).register(),
     ...mutationTests.register(),
     vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
       const runFolder = history.runFolderOf(row);
