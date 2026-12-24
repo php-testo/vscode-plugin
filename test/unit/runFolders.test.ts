@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, u
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RunFolders, writtenReportPath, type RunStart } from '../../src/testo/runFolders';
+import { reportCandidates, RunFolders, writtenReportPath, type RunStart } from '../../src/testo/runFolders';
 import type { HistoryProfile } from '../../src/testo/retention';
 
 let storage: string;
@@ -237,6 +237,13 @@ describe('writtenReportPath (S5 criterion 7)', () => {
     expect(writtenReportPath({ path: report }, cwd, started)).toBeUndefined();
   });
 
+  it('under a prefix takes a report whatever its time, since the container clock wrote it (S10 criterion 16)', () => {
+    const report = file(path.join(storage, 'report.html'), Date.UTC(2026, 11, 24, 3, 40, 0, 0));
+    const container = { stagingFolder: '/app/.testo-staging/r1/p0', processFolder: undefined, toHost: (name: string): string => name };
+
+    expect(writtenReportPath({ path: report }, cwd, started, container)).toBe(report);
+  });
+
   it('counts a missing file as not written', () => {
     expect(writtenReportPath({ path: path.join(storage, 'none.html') }, cwd, started)).toBeUndefined();
   });
@@ -247,5 +254,29 @@ describe('writtenReportPath (S5 criterion 7)', () => {
     expect(writtenReportPath({ path: '/container/app/runtime/index.html', relativePath: 'runtime/index.html' }, cwd, started)).toBe(
       path.join(cwd, 'runtime', 'index.html'),
     );
+  });
+});
+
+describe('reportCandidates (S5 criterion 7, S10 criterion 16)', () => {
+  it('tries the announced path, then <cwd>/<relativePath>, without a prefix', () => {
+    expect(reportCandidates({ path: '/w/runtime/r.html', relativePath: 'runtime/r.html' }, '/w')).toEqual([
+      '/w/runtime/r.html',
+      path.join('/w', 'runtime/r.html'),
+    ]);
+  });
+
+  it('under a prefix tries the staged copy in the run folder, the mapped path, the path, then <cwd>/<relativePath>', () => {
+    const container = {
+      stagingFolder: '/app/.testo-staging/r1/p0',
+      processFolder: '/storage/runs/r1/p0',
+      toHost: (name: string): string => name.replace(/^\/app(?=\/|$)/, '/w'),
+    };
+    expect(reportCandidates({ path: '/app/.testo-staging/r1/p0/html/report.html', relativePath: 'x.html' }, '/w', container)).toEqual([
+      '/storage/runs/r1/p0/html/report.html',
+      '/w/.testo-staging/r1/p0/html/report.html',
+      '/app/.testo-staging/r1/p0/html/report.html',
+      path.join('/w', 'x.html'),
+    ]);
+    expect(reportCandidates({ path: '/app/runtime/r.html' }, '/w', container)).toEqual(['/w/runtime/r.html', '/app/runtime/r.html']);
   });
 });

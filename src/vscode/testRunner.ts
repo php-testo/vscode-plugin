@@ -321,6 +321,8 @@ export class TestRunner {
         ...(coverage === undefined ? {} : { variables: coverage.variables }),
       });
       const toHost = (file: string): string => mapper.toHost(file);
+      const reportContainer =
+        staged === undefined ? undefined : { stagingFolder: mapper.toContainer(staged.process), processFolder, toHost };
       const spec: ProcessSpec = {
         output: new RunSession(
           run,
@@ -328,7 +330,7 @@ export class TestRunner {
           job.started,
           job.copies,
           (announced) => {
-            job.reports?.announce(index, cwd, folder.uri.fsPath, announced);
+            job.reports?.announce(index, cwd, folder.uri.fsPath, announced, reportContainer);
             coverage?.announce(announced);
           },
           toHost,

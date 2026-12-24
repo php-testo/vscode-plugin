@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { normalizePath } from './locationHint';
 import { copyReports } from './reportCopies';
 import { runsToDelete, type ArchivedRun } from './retention';
 import { endedManifest, readManifest, startManifest, type RunEnding, type RunManifest } from './runManifest';
@@ -114,18 +115,54 @@ export class RunFolders {
   }
 }
 
+/** How a process run through testo.commandPrefix names its reports (S10 criterion 16). */
+export interface ReportContainer {
+  /** The process's staging folder as the container names it. */
+  readonly stagingFolder: string;
+  /** `<run folder>/p<N>` on the host, where its staged files are copied; undefined when the run has none. */
+  readonly processFolder: string | undefined;
+  readonly toHost: (file: string) => string;
+}
+
 /**
- * Where an announced report was written: the first of its [announced] path and [cwd]/`relativePath` that exists and was
- * modified at or after [startedAt] floored to the whole second; undefined when neither was (criterion 7).
+ * The places an announced report may be, in order: its [announced] path and [cwd]/`relativePath`; under a prefix
+ * ([container]) first a path under the staging folder as the same relative path under the run folder, then the mapped
+ * path (S10 criterion 16).
+ */
+export function reportCandidates(
+  announced: { readonly path: string; readonly relativePath?: string },
+  cwd: string,
+  container?: ReportContainer,
+): string[] {
+  const relative = announced.relativePath === undefined ? [] : [path.join(cwd, announced.relativePath)];
+  if (container === undefined) {
+    return [announced.path, ...relative];
+  }
+  const staged = path.posix.relative(container.stagingFolder, announced.path);
+  const copied =
+    container.processFolder === undefined || staged === '' || staged.startsWith('..') || path.posix.isAbsolute(staged)
+      ? []
+      : [path.posix.join(normalizePath(container.processFolder), staged)];
+  const mapped = container.toHost(announced.path);
+  return [...copied, ...(mapped === announced.path ? [] : [mapped]), announced.path, ...relative];
+}
+
+/**
+ * Where an announced report was written: the first of {@link reportCandidates} that exists and was modified at or after
+ * [startedAt] floored to the whole second; undefined when none was (criterion 7). Under a prefix the time is not
+ * checked, since the container's clock wrote the report (S10 criterion 16).
  */
 export function writtenReportPath(
   announced: { readonly path: string; readonly relativePath?: string },
   cwd: string,
   startedAt: number,
+  container?: ReportContainer,
 ): string | undefined {
-  const since = Math.floor(startedAt / 1000) * 1000;
-  const candidates = [announced.path, ...(announced.relativePath === undefined ? [] : [path.join(cwd, announced.relativePath)])];
-  return candidates.find((candidate) => modifiedAt(candidate) >= since);
+  const since = container === undefined ? Math.floor(startedAt / 1000) * 1000 : -Infinity;
+  return reportCandidates(announced, cwd, container).find((candidate) => {
+    const at = modifiedAt(candidate);
+    return at !== -Infinity && at >= since;
+  });
 }
 
 function modifiedAt(file: string): number {
