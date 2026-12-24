@@ -399,6 +399,16 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "testo.mutations.apply",
+        "title": "Apply Mutation",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.revert",
+        "title": "Revert Mutation",
+        "category": "Testo"
+      },
+      {
         "command": "testo.mutations.rerun",
         "title": "Rerun Mutants",
         "category": "Testo",
@@ -771,6 +781,14 @@
           "when": "false"
         },
         {
+          "command": "testo.mutations.apply",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.revert",
+          "when": "false"
+        },
+        {
           "command": "testo.mutations.rerunEscaped",
           "when": "testo.enabled && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning"
         },
@@ -866,22 +884,32 @@
         },
         {
           "command": "testo.mutations.rerun",
-          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant$|^testoMutationFile$|^testoMutationGroup$/ && !testo.mutations.running && !testo.mutations.rerunning",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant|^testoMutationFile$|^testoMutationGroup$/ && !testo.mutations.running && !testo.mutations.rerunning",
           "group": "navigation@0"
         },
         {
+          "command": "testo.mutations.apply",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply",
+          "group": "4_edit@1"
+        },
+        {
+          "command": "testo.mutations.revert",
+          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.revert",
+          "group": "4_edit@1"
+        },
+        {
           "command": "testo.mutations.editSource",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant/",
           "group": "inline"
         },
         {
           "command": "testo.mutations.editSource",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant/",
           "group": "navigation@1"
         },
         {
           "command": "testo.mutations.showOutput",
-          "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant/",
           "group": "navigation@2"
         }
       ],
