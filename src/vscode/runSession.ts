@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { CopyOutcomes } from '../testo/abstractRuns';
 import type { StartedTests } from '../testo/debugRun';
 import { normalizePath } from '../testo/locationHint';
 import { placeResult } from '../testo/resultPlacement';
@@ -17,6 +18,7 @@ export class RunSession {
     private readonly run: vscode.TestRun,
     private readonly tree: TestTree,
     private readonly started: StartedTests<vscode.TestItem>,
+    private readonly copies: CopyOutcomes,
     private readonly onReport: (report: Extract<RunEvent, { kind: 'report' }>) => void,
   ) {}
 
@@ -64,10 +66,12 @@ export class RunSession {
           this.output(`${item.label}: ${event.note}`, item);
         }
         this.run.passed(item, event.duration);
+        this.copies.record(item.id, 'passed');
         this.started.finished(item);
         break;
       case 'skipped':
         this.run.skipped(item);
+        this.copies.record(item.id, 'skipped');
         this.started.finished(item);
         break;
       case 'failed':
@@ -143,6 +147,7 @@ export class RunSession {
     } else {
       this.run.errored(item, message, event.duration);
     }
+    this.copies.record(item.id, event.status === 'failed' ? 'failed' : 'errored');
   }
 }
 

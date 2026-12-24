@@ -10,6 +10,8 @@ import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken 
 import type { TestLocation } from '../testo/locationHint';
 import { checkXdebug } from '../testo/xdebugCheck';
 import { selectTests, withoutCovered } from '../testo/selection';
+import type { CopyOutcomes } from '../testo/abstractRuns';
+import { copyOutcomes, reportAbstract, runTargets } from './abstractOutcomes';
 import type { ReportRun, ReportService } from './reports';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
@@ -85,6 +87,7 @@ export class TestRunner {
       run,
       byFolder,
       started: new StartedTests(),
+      copies: copyOutcomes(this.tree, request.include ?? this.tree.roots()),
       processes: { next: 0 },
       reports: undefined,
       began: false,
@@ -105,6 +108,7 @@ export class TestRunner {
       job.run.appendOutput(`${line.text}\r\n`);
       this.observer.notice(line.folder, line.text, false);
     }
+    reportAbstract(job.run, this.tree, job.copies);
     job.run.end();
     if (job.began) {
       this.observer.runEnded(stopped);
@@ -150,7 +154,7 @@ export class TestRunner {
         continue;
       }
       const targets = byFolder.get(folder) ?? [];
-      targets.push(location);
+      targets.push(...runTargets(this.tree, item, location));
       byFolder.set(folder, targets);
     }
     return byFolder;
@@ -193,7 +197,7 @@ export class TestRunner {
       }
       const testo = [...testoArguments, ...(report?.flags ?? [])];
       const spec = {
-        session: new RunSession(run, this.tree, job.started, (announced) =>
+        session: new RunSession(run, this.tree, job.started, job.copies, (announced) =>
           job.reports?.announce(index, cwd, folder.uri.fsPath, announced),
         ),
         settings,
@@ -219,6 +223,8 @@ interface RunJob {
   readonly run: vscode.TestRun;
   readonly byFolder: Map<vscode.WorkspaceFolder, TestLocation[] | undefined>;
   readonly started: StartedTests<vscode.TestItem>;
+  /** The outcomes of the copies of the abstract items the request holds. */
+  readonly copies: CopyOutcomes;
   readonly processes: { next: number };
   /** Set when the run begins. */
   reports: ReportRun | undefined;
