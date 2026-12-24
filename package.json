@@ -494,6 +494,43 @@
         "icon": "$(gear)"
       },
       {
+        "command": "testo.mutations.showMarks",
+        "title": "Show Mutants in Editor",
+        "category": "Testo",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "testo.mutations.hideMarks",
+        "title": "Hide Mutants in Editor",
+        "category": "Testo",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "testo.mutations.markStatuses",
+        "title": "Mutant Statuses in Editor…",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.revealMutant",
+        "title": "Reveal Mutant",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.rerunLine",
+        "title": "Rerun These Mutants",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.applyMutant",
+        "title": "Apply Mutation",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.ignoreMutant",
+        "title": "Ignore This Statement",
+        "category": "Testo"
+      },
+      {
         "command": "testo.mutations.editSource",
         "title": "Edit Source",
         "category": "Testo",
@@ -619,9 +656,24 @@
           "group": "navigation@5"
         },
         {
+          "command": "testo.mutations.showMarks",
+          "when": "testo.enabled && view == testo.mutations && !testo.mutations.editorMarks",
+          "group": "navigation@6"
+        },
+        {
+          "command": "testo.mutations.hideMarks",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.editorMarks",
+          "group": "navigation@6"
+        },
+        {
           "command": "testo.mutations.filterByMutator",
           "when": "testo.enabled && view == testo.mutations && testo.mutations.shown",
           "group": "1_filter@1"
+        },
+        {
+          "command": "testo.mutations.markStatuses",
+          "when": "testo.enabled && view == testo.mutations",
+          "group": "1_filter@2"
         },
         {
           "command": "testo.mutations.showOutput",
@@ -842,6 +894,34 @@
         {
           "command": "testo.mutations.showOutput",
           "when": "testo.enabled && testo.mutations.shown"
+        },
+        {
+          "command": "testo.mutations.showMarks",
+          "when": "testo.enabled && !testo.mutations.editorMarks"
+        },
+        {
+          "command": "testo.mutations.hideMarks",
+          "when": "testo.enabled && testo.mutations.editorMarks"
+        },
+        {
+          "command": "testo.mutations.markStatuses",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.mutations.revealMutant",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.rerunLine",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.applyMutant",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.ignoreMutant",
+          "when": "false"
         },
         {
           "command": "testo.mutations.options",

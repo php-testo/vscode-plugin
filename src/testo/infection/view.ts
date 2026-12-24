@@ -177,3 +177,13 @@ function offset(mutant: Mutant): number {
 function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+/** The row [mutant] sits under in the view, to reveal it (criterion 24); undefined while a filter hides it. */
+export function mutantParent(run: MutationRun, mutant: Mutant, options: MutationViewOptions): MutationViewRow | undefined {
+  return mutationRoots(run, options).find((root) => mutationChildren(run, root, options).some((row) => row.kind === 'mutant' && row.mutant === mutant));
+}
+
+/** A row's id in the tree, the same for the row of each refresh, so the view can find a row it is asked to reveal. */
+export function rowId(row: MutationViewRow): string {
+  return row.kind === 'file' ? `file:${row.file.path}` : row.kind === 'group' ? `group:${row.grouping}:${row.key}` : `mutant:${row.mutant.nodeId}`;
+}

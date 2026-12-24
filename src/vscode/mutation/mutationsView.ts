@@ -8,7 +8,7 @@ import { mutantLine } from '../../testo/infection/mutantLine';
 import { CoveringTestIndex, killingTests, sourceCoverageXml } from '../../testo/infection/mutantTests';
 import { isUnder, readRunFile, runFilePath } from '../../testo/infection/runFiles';
 import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
-import { mutationChildren, mutationRoots, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
+import { mutantParent, mutationChildren, mutationRoots, rowId, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
 import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText';
 import type { RerunState } from '../../testo/infection/activeReruns';
 
@@ -178,6 +178,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   getTreeItem(row: MutationViewRow): vscode.TreeItem {
     const collapsible = row.kind === 'mutant' ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Expanded;
     const item = new vscode.TreeItem(row.label, collapsible);
+    item.id = rowId(row);
     item.description = row.description.join('  ·  ');
     item.iconPath = this.icon(row);
     if (row.kind === 'file') {
@@ -202,6 +203,23 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       return [];
     }
     return row === undefined ? mutationRoots(shown.run, this.options) : mutationChildren(shown.run, row, this.options);
+  }
+
+  getParent(row: MutationViewRow): MutationViewRow | undefined {
+    const shown = this.shownRun;
+    return shown === undefined || row.kind !== 'mutant' ? undefined : mutantParent(shown.run, row.mutant, this.options);
+  }
+
+  /** Selects [mutant]'s row and focuses the view (criterion 24); false while a filter hides it. */
+  async reveal(mutant: Mutant): Promise<boolean> {
+    const shown = this.shownRun;
+    const options = this.options;
+    const row = shown === undefined ? undefined : mutationRoots(shown.run, options).flatMap((root) => mutationChildren(shown.run, root, options)).find((each) => each.kind === 'mutant' && each.mutant === mutant);
+    if (this.view === undefined || row === undefined) {
+      return false;
+    }
+    await this.view.reveal(row, { select: true, focus: true });
+    return true;
   }
 
   dispose(): void {
