@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandOptions } from '../../src/testo/commandLine';
-import { scopeInContainer, scopeInvocation } from '../../src/testo/runScope';
+import { scopeInContainer, scopeInvocation, scopeLabel, scopeTitle } from '../../src/testo/runScope';
 
 // testo-plugin testData/baseline/command-run.txt: `run -q -n --teamcity` with the default runner options.
 const OPTIONS: CommandOptions = { runnerOptions: ['-q', '-n', '--teamcity'] };
@@ -57,5 +57,16 @@ describe('scopeInContainer (spec S10 path mapping of a lens run)', () => {
 
   it('leaves a group scope alone', () => {
     expect(scopeInContainer({ kind: 'group', groups: ['db'] }, toContainer)).toEqual({ kind: 'group', groups: ['db'] });
+  });
+});
+
+describe('the names of a scope (S2 criteria 29–31; S7 0.6, criterion 2)', () => {
+  it('titles the lens and its test run «Run …», and labels the history row without «Run»', () => {
+    const group = { kind: 'group', groups: ['db', 'slow'] } as const;
+    const suite = { kind: 'suite', config: 'testo.php', suite: 'Unit' } as const;
+    const config = { kind: 'config', config: 'd:/work/api/conf/testo.php' } as const;
+
+    expect([group, suite, config].map(scopeTitle)).toEqual(['Run group db, slow', 'Run suite Unit', 'Run all']);
+    expect([group, suite, config].map(scopeLabel)).toEqual(['Group db, slow', 'Suite Unit', 'testo.php']);
   });
 });

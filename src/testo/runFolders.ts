@@ -29,6 +29,18 @@ export interface ListedRun {
 /** What «Clear History» deletes: the unlocked complete runs, or the locked ones too (criterion 9). */
 export type ClearMode = 'unlocked' | 'all';
 
+/** The modal question of «Clear History» (criterion 9, `B:116-117`). */
+export const CLEAR_QUESTION =
+  'Delete the archived Testo runs of this workspace, including the reports captured with them? The run the panel shows leaves the history but keeps its files until the next cleanup.';
+
+/** The buttons of {@link CLEAR_QUESTION}, besides Cancel. */
+export const CLEAR_CHOICES = ['Delete Unlocked', 'Delete All'] as const;
+
+/** The mode the button [choice] of {@link CLEAR_QUESTION} picks; undefined for Cancel. */
+export function clearMode(choice: string | undefined): ClearMode | undefined {
+  return choice === 'Delete All' ? 'all' : choice === 'Delete Unlocked' ? 'unlocked' : undefined;
+}
+
 /**
  * The run folders under [storage]: one per run and its `run.json` (S5 criterion 5, S7 criteria 2, 3), and the cleanup
  * at the end of each run (S7 criterion 7). [now] is the clock; [remove] deletes a run folder.
@@ -60,7 +72,7 @@ export class RunFolders {
    * Copies the reports of run [id] written outside its folder into it (S7 criterion 5), completes its `run.json` with
    * its [ending], then deletes the runs no longer kept, with [keep] the newest runs kept. Returns why a report could not
    * be copied or `run.json` could not be written, so a full disk or a removed storage folder does not keep the run from
-   * ending.
+   * ending. Run [id] itself is left out of the cleanup: the panel shows it, so a `discard` one goes at the next run's end.
    */
   end(id: string, ending: Omit<RunEnding, 'endedAt'>, keep: number): string | undefined {
     this.inProgress.delete(id);
@@ -76,7 +88,7 @@ export class RunFolders {
         failure = failure === undefined ? why : `${failure}\n${why}`;
       }
     }
-    const failures = [failure, ...this.prune(keep)].filter((each) => each !== undefined);
+    const failures = [failure, ...this.prune(keep, id)].filter((each) => each !== undefined);
     return failures.length === 0 ? undefined : failures.join('\n');
   }
 
@@ -187,8 +199,11 @@ export class RunFolders {
     return id;
   }
 
-  /** Deletes the runs no longer kept; returns why a folder could not be listed or deleted, going on with the others. */
-  private prune(keep: number): string[] {
+  /**
+   * Deletes the runs no longer kept, except the just [ended] one; returns why a folder could not be listed or deleted,
+   * going on with the others.
+   */
+  private prune(keep: number, ended: string): string[] {
     const folder = path.join(this.storage, 'runs');
     let ids: string[];
     try {
@@ -197,7 +212,9 @@ export class RunFolders {
       return [`Cannot clean up the Testo runs in ${folder}: ${reason(error)}`];
     }
     const runs = ids.flatMap((id) => archivedRun(id, readManifestFile(recordOf(this.folderOf(id)))) ?? []);
-    return runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress }).flatMap((id) => this.delete(id));
+    return runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress })
+      .filter((id) => id !== ended)
+      .flatMap((id) => this.delete(id));
   }
 }
 

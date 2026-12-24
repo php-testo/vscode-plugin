@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { historyRow, type RunColour } from '../testo/historyRows';
-import { NONE_LEFT, repeatProfile, repeatRequest } from '../testo/repeatRequest';
+import { repeatNotice, repeatProfile, repeatRequest } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
-import type { ClearMode, ListedRun } from '../testo/runFolders';
+import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
 import type { RunObserver } from '../testo/runObserver';
 import type { RunScope } from '../testo/runScope';
@@ -28,8 +28,6 @@ interface Shown {
 
 const ICONS: Readonly<Record<HistoryProfile, string>> = { run: 'play', debug: 'debug-alt', coverage: 'coverage', mutation: 'beaker' };
 const COLOURS: Readonly<Record<RunColour, string>> = { passed: 'testing.iconPassed', failed: 'testing.iconFailed', cancelled: 'disabledForeground' };
-const CLEAR_QUESTION =
-  'Delete the archived Testo runs of this workspace, including the reports captured with them? The run the panel shows leaves the history but keeps its files until the next cleanup.';
 
 /** The «Testo History» view, its commands and the panel's run actions (spec S7, criteria 8, 9, 11–19): a thin adapter. */
 export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Disposable {
@@ -153,11 +151,11 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     }
     const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({ name: folder.name, path: folder.uri.fsPath }));
     const rebuilt = repeatRequest(manifest.manifest.request, folders, (id) => this.tree.itemById(id));
-    if (rebuilt.missing.length > 0) {
-      void vscode.window.showWarningMessage(`These tests of the run no longer exist: ${rebuilt.missing.join(', ')}`);
+    const notice = repeatNotice(rebuilt);
+    if (notice !== undefined) {
+      void (notice.severity === 'warning' ? vscode.window.showWarningMessage(notice.text) : vscode.window.showInformationMessage(notice.text));
     }
     if (rebuilt.kind === 'none') {
-      void vscode.window.showInformationMessage(NONE_LEFT);
       return;
     }
     if (rebuilt.kind === 'scope') {
@@ -196,13 +194,10 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
 
   /** Criterion 9. */
   private async clear(): Promise<void> {
-    const unlocked = 'Delete Unlocked';
-    const all = 'Delete All';
-    const choice = await vscode.window.showWarningMessage(CLEAR_QUESTION, { modal: true }, unlocked, all);
-    if (choice === undefined) {
+    const mode = clearMode(await vscode.window.showWarningMessage(CLEAR_QUESTION, { modal: true }, ...CLEAR_CHOICES));
+    if (mode === undefined) {
       return;
     }
-    const mode: ClearMode = choice === all ? 'all' : 'unlocked';
     const shown = this.shown();
     const failures = this.reports.history.clear(mode, new Set(shown === undefined ? [] : [shown.id]));
     if (failures.length > 0) {
@@ -216,7 +211,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     this.changed.fire(undefined);
     const shown = this.shown();
     const retention = shown === undefined ? undefined : this.reports.history.manifestOf(shown.id)?.retention;
-    void vscode.commands.executeCommand('setContext', 'testo.panel.run', shown !== undefined);
+    // A shown run whose `run.json` is gone (deleted outside, or by a cleanup) offers no run actions.
+    void vscode.commands.executeCommand('setContext', 'testo.panel.run', retention !== undefined);
     void vscode.commands.executeCommand('setContext', 'testo.panel.replay', shown?.replay === true);
     void vscode.commands.executeCommand('setContext', 'testo.panel.retention', retention ?? 'auto');
   }

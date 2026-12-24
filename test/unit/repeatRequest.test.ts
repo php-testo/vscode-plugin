@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatProfile, repeatRequest, scopeLabel, scopeRequest } from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatNotice, repeatProfile, repeatRequest, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -60,6 +60,25 @@ describe('repeatRequest (S7 criterion 17)', () => {
   });
 });
 
+describe('repeatNotice (S7 criterion 17)', () => {
+  it('names the tests left out in one warning', () => {
+    expect(repeatNotice({ kind: 'some', include: ['b'], exclude: [], missing: ['web/A.php::\\A', 'web/C.php'] })).toEqual({
+      severity: 'warning',
+      text: 'These tests of the run no longer exist: web/A.php::\\A, web/C.php',
+    });
+  });
+
+  it('says only that none is left when no test is left, also for a scope whose folder is not open', () => {
+    const expected = { severity: 'info', text: "None of this run's tests exist any more." };
+    expect(repeatNotice({ kind: 'none', missing: ['web/gone.php::\\Gone'] })).toEqual(expected);
+    expect(repeatNotice({ kind: 'none', missing: [] })).toEqual(expected);
+  });
+
+  it('says nothing when every test is there', () => {
+    expect(repeatNotice({ kind: 'all', exclude: [], missing: [] })).toBeUndefined();
+  });
+});
+
 describe('repeatProfile (S7 criterion 17)', () => {
   it('takes the recorded profile when it is registered, else Run', () => {
     expect(repeatProfile('coverage', new Set(['run', 'debug', 'coverage']))).toBe('coverage');
@@ -74,9 +93,6 @@ describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
       folder: 'api',
     });
     expect(scopeRequest({ kind: 'group', groups: ['db', 'slow'] }, API)).toEqual({ scope: { kind: 'group', groups: ['db', 'slow'] }, folder: 'api' });
-    expect(scopeLabel({ kind: 'group', groups: ['db', 'slow'] })).toBe('Group db, slow');
-    expect(scopeLabel({ kind: 'suite', config: 'testo.php', suite: 'Unit' })).toBe('Suite Unit');
-    expect(scopeLabel({ kind: 'config', config: 'd:/work/api/conf/testo.php' })).toBe('testo.php');
   });
 
   it('repeats the same scope in the folder of its name, else the only folder', () => {
@@ -89,6 +105,6 @@ describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
       missing: [],
     });
     expect(repeatRequest(recorded, [WEB], items())).toMatchObject({ kind: 'scope', folder: WEB, scope: { config: '/srv/web/conf/testo.php' } });
-    expect(repeatRequest(recorded, [WEB, { name: 'x', path: '/x' }], items())).toEqual({ kind: 'none', missing: ['api'] });
+    expect(repeatRequest(recorded, [WEB, { name: 'x', path: '/x' }], items())).toEqual({ kind: 'none', missing: [] });
   });
 });
