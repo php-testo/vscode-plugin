@@ -179,7 +179,13 @@ export class TestTree implements vscode.Disposable {
 
   /** A folder deleted, or renamed away: every file under it leaves the index and the tree (spec S2, criterion 28). */
   removeFolder(uri: vscode.Uri): void {
-    const folder = normalizePath(uri.fsPath);
+    const folder = normalizePath(uri.fsPath).replace(/\/+$/, '');
+    // Every file item is of an indexed file or of a result: a path that holds neither, such as one of the thousands a
+    // `composer update` deletes, is skipped without a scan of the roots (#530).
+    const holdsResultFile = [...this.filesFromOutput].some((path) => path.startsWith(`${folder}/`));
+    if (!this.index.hasPathsUnder(folder) && !holdsResultFile) {
+      return;
+    }
     for (const path of this.index.pathsUnder(folder)) {
       this.remove(vscode.Uri.file(path));
     }

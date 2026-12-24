@@ -303,3 +303,42 @@ describe('WorkspaceIndex: a class declared twice (spec S2, criterion 26)', () =>
     expect(index.newDuplicates()).toHaveLength(1);
   });
 });
+
+describe('WorkspaceIndex: a deleted path that holds no indexed file (#530)', () => {
+  it('tells a folder that holds an indexed file at any depth from one that holds none', () => {
+    const index = new WorkspaceIndex(parser);
+    for (const path of ['d:/ws/tests/Base/A.php', 'd:/ws/tests/Base/Deep/B.php', 'd:/ws/D.php']) {
+      index.set(path, '<?php');
+    }
+    expect(index.hasPathsUnder('D:\\ws\\tests')).toBe(true);
+    expect(index.hasPathsUnder('d:/ws/tests/Base/Deep/')).toBe(true);
+    expect(index.hasPathsUnder('d:/ws/tests/BaseLine')).toBe(false);
+    expect(index.hasPathsUnder('d:/ws/vendor')).toBe(false);
+    expect(index.hasPathsUnder('d:/ws/D.php')).toBe(false);
+  });
+
+  it('forgets a folder once its last indexed file is deleted, and counts a file read twice once', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set('/ws/src/A.php', '<?php');
+    index.set('/ws/src/A.php', '<?php // again');
+    index.set('/ws/src/B.php', '<?php');
+    index.delete('/ws/src/A.php');
+    expect(index.hasPathsUnder('/ws/src')).toBe(true);
+    index.delete('/ws/src/B.php');
+    expect(index.hasPathsUnder('/ws/src')).toBe(false);
+    expect(index.hasPathsUnder('/ws')).toBe(false);
+  });
+
+  it('answers 10 000 deletes outside the index of 20 000 files in well under a second', () => {
+    // A `composer update` deletes thousands of non-PHP paths; each scanned every indexed path, O(deletes x files).
+    const index = new WorkspaceIndex(parser);
+    for (let i = 0; i < 20000; i++) {
+      index.set(`/ws/tests/F${String(i)}.php`, '<?php');
+    }
+    const started = performance.now();
+    for (let i = 0; i < 10000; i++) {
+      expect(index.pathsUnder(`/ws/vendor/package${String(i)}/composer.json`)).toEqual([]);
+    }
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
