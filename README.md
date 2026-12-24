@@ -93,7 +93,7 @@ The extension is a preview: settings and views may still change between versions
 - **Run and Debug.** Launch configurations of type `testo` start a test run from the Run and Debug view: F5 debugs,
   **Run Without Debugging** runs. `kind` (`run`, `debug`, `coverage`) picks the profile, `profile` names a
   `testo.profiles` entry, `paths` lists files and folders (`${file}` is the open file; `${file}:${lineNumber}` is the
-  test at the cursor, or its class between tests); without `paths`, every test of the folder runs. Without a
+  test at the cursor, or its class between tests; a line on a folder is refused); without `paths`, every test of the folder runs. Without a
   launch.json, the view offers all tests, the current file, the current test and each named profile.
 - **Writing tests.** In the class body of a Testo test class, completion offers `test`, `data` and `bench`: a
   `#[Test]` method, a data provider and a `#[Bench]` method, with tab stops. The `use` of the attribute is added

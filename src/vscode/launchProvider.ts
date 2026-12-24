@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { dynamicLaunches, emptyPathsNotice, innermostAt, launchError, profileProblem, readLaunch, splitLine, type LaunchKind, type LaunchProfile } from '../testo/launchConfig';
+import { dynamicLaunches, emptyPathsNotice, innermostAt, launchError, lineAppliesTo, profileProblem, readLaunch, splitLine, type LaunchKind, type LaunchProfile } from '../testo/launchConfig';
+import { normalizePath } from '../testo/locationHint';
 import type { TestTree } from './testTree';
 
 export const LAUNCH_TYPE = 'testo';
@@ -63,8 +64,8 @@ export class TestoLaunchProvider implements vscode.DebugConfigurationProvider {
   }
 
   /**
-   * The file items of [paths], relative ones against [folder]; a path with a `:<line>` suffix gives the test at that
-   * line, or its file outside every test; every test of [folder] without paths, of the workspace
+   * The file items of [paths], relative ones against [folder]; a file path with a `:<line>` suffix gives the test at
+   * that line, or its file outside every test; a folder with one names no tests; every test of [folder] without paths, of the workspace
    * without a folder (`undefined`). Places that hold no test are named in a warning, or in an error when none holds one.
    */
   private itemsOf(
@@ -82,8 +83,15 @@ export class TestoLaunchProvider implements vscode.DebugConfigurationProvider {
         ? [{ place: folder.name, items: tree.itemsUnder(folder.uri) }]
         : paths.map((entry) => {
             const { path: place, row } = splitLine(entry);
-            const files = tree.itemsUnder(vscode.Uri.file(base === undefined ? place : path.resolve(base, place)));
-            const items = row === undefined ? files : files.map((file) => innermostAt(tree.childrenOf(file), row, linesOf, (item) => tree.childrenOf(item)) ?? file);
+            const target = base === undefined ? place : path.resolve(base, place);
+            const files = tree.itemsUnder(vscode.Uri.file(target));
+            if (row === undefined) {
+              return { place: entry, items: files };
+            }
+            const filePaths = files.map((file) => tree.locationOf(file)?.path ?? '');
+            const items = lineAppliesTo(normalizePath(target), filePaths)
+              ? files.map((file) => innermostAt(tree.childrenOf(file), row, linesOf, (item) => tree.childrenOf(item)) ?? file)
+              : [];
             return { place: entry, items };
           });
     const notice = emptyPathsNotice(found.map(({ place, items }) => ({ place, tests: items.length })));

@@ -120,6 +120,14 @@ export function splitLine(entry: string): { readonly path: string; readonly row?
 }
 
 /**
+ * Whether the line of a `:<line>` path applies: only when [place] is the one test file found there ([files], the
+ * paths of the file items under it). A folder or a path without tests takes no line, so the entry names no tests.
+ */
+export function lineAppliesTo(place: string, files: readonly string[]): boolean {
+  return files.length === 1 && files[0] === place;
+}
+
+/**
  * The innermost of [items] and their children whose lines hold [row]: a test method or function, else its class;
  * `undefined` outside them all. A child with the same lines as its parent (a data set without its own place) is
  * not taken, so the whole test runs.

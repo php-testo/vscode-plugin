@@ -85,7 +85,7 @@
                 "items": {
                   "type": "string"
                 },
-                "markdownDescription": "Files and folders whose Testo tests run, absolute or relative to the workspace folder; `${file}` is the open file; a `:<line>` suffix, as in `${file}:${lineNumber}`, runs the test at that line. Without it, every test of the folder."
+                "markdownDescription": "Files and folders whose Testo tests run, absolute or relative to the workspace folder; `${file}` is the open file; a `:<line>` suffix on a file, as in `${file}:${lineNumber}`, runs the test at that line. Without it, every test of the folder."
               }
             }
           }
