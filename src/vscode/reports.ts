@@ -293,13 +293,20 @@ export class ReportRun {
     executable: string,
     outputFolder: (processFolder: string) => string = (processFolder) => processFolder,
     values?: ProfileValues,
+    /** The run needs JUnit whatever the settings say: Infection reads it (spec S9, criterion 1). */
+    junit?: boolean,
   ): { flags: string[]; notice?: string } {
     const settings = readReportSettings(folder, values);
     const version = settings.html ? installedTestoVersion(executable) : undefined;
-    const plan = { html: settings.html, junit: settings.junit, ...(version === undefined ? {} : { testoVersion: version }) };
+    const plan = { html: settings.html, junit: settings.junit || junit === true, ...(version === undefined ? {} : { testoVersion: version }) };
     const flags = reportArguments(runnerOptions, plan, outputFolder(this.folder.processFolder(index)));
     const notice = this.decisions.versionNotice(htmlNeedsNewerTesto(runnerOptions, plan));
     return notice === undefined ? { flags } : { flags, notice };
+  }
+
+  /** The run's folder, `runs/<id>`. */
+  get path(): string {
+    return this.folder.path;
   }
 
   /** The folder of process [index] of the run, where its reports go. */

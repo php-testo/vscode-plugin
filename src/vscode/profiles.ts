@@ -11,8 +11,8 @@ const VS_CODE_KIND: Readonly<Record<ProfileKind, vscode.TestRunProfileKind>> = {
   mutation: vscode.TestRunProfileKind.Coverage,
 };
 
-/** The kinds a named profile can run in now; `mutation` joins with S9's runner. */
-const RUNNABLE: ReadonlySet<ProfileKind> = new Set(['run', 'debug', 'coverage']);
+/** The kinds a named profile can run in. */
+const RUNNABLE: ReadonlySet<ProfileKind> = new Set(['run', 'debug', 'coverage', 'mutation']);
 
 /** The test run profiles of `testo.profiles`, kept in step with the setting (spec S11, criteria 4–7). */
 export class NamedProfiles implements vscode.Disposable {
@@ -87,6 +87,8 @@ export class NamedProfiles implements vscode.Disposable {
           return this.runner.debug(request, token, profile());
         case 'coverage':
           return this.runner.coverage(request, token, profile());
+        case 'mutation':
+          return this.runner.mutation(request, token, profile());
         default:
           return this.runner.run(request, token, profile());
       }
@@ -95,7 +97,7 @@ export class NamedProfiles implements vscode.Disposable {
     created.configureHandler = () => {
       this.configure?.(slot.name);
     };
-    if (slot.kind === 'coverage') {
+    if (slot.kind === 'coverage' || slot.kind === 'mutation') {
       created.loadDetailedCoverage = (_run, coverage) => Promise.resolve(this.runner.coverageStore.details(coverage));
       created.loadDetailedCoverageForTest = (_run, coverage, test) => Promise.resolve(this.runner.coverageStore.detailsForTest(coverage, test));
     }

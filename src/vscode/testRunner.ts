@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
+import type { CoverageSettings } from '../coverage/settings';
 import { buildInvocations, processArguments } from '../testo/commandLine';
+import { mutationCoverageFormats, mutationRunnerOptions, planRefusal } from '../testo/infection/mutationProfile';
 import { applyProfile, baseEnvironment, processLaunch } from '../testo/profileRun';
 import type { TestoProfile } from '../testo/profiles';
 import { containerCwdWarning, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
@@ -43,6 +45,9 @@ export class TestRunner {
   /** The run-time keys of the named profile of the latest run that began; the panel maps its paths with them. */
   shownProfile: ProfileValues | undefined;
 
+  /** Hears of the run folder of each ended run of the Mutation profile, and whether it was stopped. */
+  mutationRunEnded: ((runFolder: string, stopped: boolean) => void) | undefined;
+
   constructor(
     private readonly controller: vscode.TestController,
     private readonly tree: TestTree,
@@ -77,9 +82,30 @@ export class TestRunner {
 
   /** Runs a request with coverage and adds the coverage of Testo's reports to the run (spec S6). */
   async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
-    const startedAt = Date.now();
-    const job = this.startJob(request, undefined, undefined, profile);
-    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, startedAt, this.tree, profile?.settings);
+    await this.coverageJob(this.startJob(request, undefined, undefined, profile), token);
+  }
+
+  /**
+   * Runs [request] as a coverage run that writes the reports Infection reads, refused before any process when a folder
+   * would get more than one; once it ended, [mutationRunEnded] hears of its run folder (spec S9, criterion 1).
+   */
+  async mutation(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
+    const job: RunJob = { ...this.startJob(request, undefined, undefined, profile), mutation: true };
+    const counts = [...job.byFolder].map(([folder, targets]) => this.planOf(job, folder, targets).profiled.processes.length);
+    if (this.refused(job, planRefusal(counts))) {
+      return;
+    }
+    const stopped = await this.coverageJob(job, token);
+    const folder = job.reports?.path;
+    if (folder !== undefined) {
+      this.mutationRunEnded?.(folder, stopped);
+    }
+  }
+
+  /** Runs [job] with coverage; true when it was stopped. */
+  private async coverageJob(job: RunJob, token: vscode.CancellationToken): Promise<boolean> {
+    const adjust = job.mutation ? (settings: CoverageSettings): CoverageSettings => ({ ...settings, formats: mutationCoverageFormats(settings.formats) }) : undefined;
+    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, Date.now(), this.tree, job.profile?.settings, adjust);
     const stop = eitherStop(token, job.run.token);
     this.begin(job);
     try {
@@ -88,6 +114,7 @@ export class TestRunner {
     } finally {
       this.endJob(job, stop.isCancellationRequested);
     }
+    return stop.isCancellationRequested;
   }
 
   /** The `testo.commandPrefix` of each folder of [job]. */
@@ -279,23 +306,15 @@ export class TestRunner {
     token: StopToken,
   ): Promise<void> {
     const { run } = job;
-    const settings = readSettings(folder.uri, job.profile?.settings);
+    const { settings, executable, cwd, mapper, invocations, profiled } = this.planOf(job, folder, targets);
     const php = await this.phpLocator.binaryOf(folder, settings);
-    const { executable, config, cwd } = runPathsOf(folder, settings);
     const prefix = settings.commandPrefix;
-    const mapper = new PathMapper(settings.pathMappings.mappings, WINDOWS_HOST);
     this.warnAboutSettings(job, folder, settings, mapper);
     const problem = folderProblem({ mapper, prefixed: prefix.length > 0, windowsHost: WINDOWS_HOST, cwd, script: executable });
     if (problem !== undefined) {
       this.tell(job, folder, problem, 'error');
       return;
     }
-    const options = { runnerOptions: settings.runnerOptions, ...(config === undefined ? {} : { config: mapper.toContainer(config) }) };
-    const invocations =
-      job.scope === undefined
-        ? buildInvocations(targets, cwd, options)
-        : { processes: [{ leading: scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options), selectors: [] }], targetLists: [[]], outside: [] };
-    const profiled = applyProfile(invocations.processes, invocations.targetLists, job.profile);
     const skipped = [...invocations.outside.map((outside) => `Skipped ${outside}: it is outside the working directory ${cwd}.`), ...profiled.skipped];
     for (const notice of skipped) {
       run.appendOutput(`${notice}\r\n`);
@@ -341,6 +360,7 @@ export class TestRunner {
         executable,
         (processFolder) => outputFolder(processFolder, staged, mapper),
         job.profile?.settings,
+        job.mutation,
       );
       if (report?.notice !== undefined) {
         run.appendOutput(`${report.notice}\r\n`);
@@ -420,6 +440,21 @@ export class TestRunner {
     }
   }
 
+  /** The settings, paths and Testo processes of [folder] in [job]; a Mutation-profile run drops the user's report flags (Q8). */
+  private planOf(job: RunJob, folder: vscode.WorkspaceFolder, targets: TestLocation[] | undefined) {
+    const read = readSettings(folder.uri, job.profile?.settings);
+    const settings = job.mutation ? { ...read, runnerOptions: mutationRunnerOptions(read.runnerOptions) } : read;
+    const { executable, config, cwd } = runPathsOf(folder, settings);
+    const mapper = new PathMapper(settings.pathMappings.mappings, WINDOWS_HOST);
+    const options = { runnerOptions: settings.runnerOptions, ...(config === undefined ? {} : { config: mapper.toContainer(config) }) };
+    const invocations =
+      job.scope === undefined
+        ? buildInvocations(targets, cwd, options)
+        : { processes: [{ leading: scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options), selectors: [] }], targetLists: [[]], outside: [] };
+    const profiled = applyProfile(invocations.processes, invocations.targetLists, job.profile);
+    return { settings, executable, cwd, mapper, invocations, profiled };
+  }
+
   /** The warnings of S10 criteria 2 and 7 and of a bad testo.commandPrefix, once per settings change. */
   private warnAboutSettings(job: RunJob, folder: vscode.WorkspaceFolder, settings: TestoSettings, mapper: PathMapper): void {
     const key = folder.uri.fsPath;
@@ -497,9 +532,14 @@ interface RunJob {
   coverage?: CoverageJob;
   /** What a run from a CodeLens selects in place of targets. */
   readonly scope?: RunScope;
+  /** A run of the Mutation profile: its processes write coverage-xml and JUnit into their own folders (spec S9, criterion 1). */
+  readonly mutation?: boolean;
 }
 
 function profileOf(job: RunJob): HistoryProfile {
+  if (job.mutation === true) {
+    return 'mutation';
+  }
   if (job.coverage !== undefined) {
     return 'coverage';
   }

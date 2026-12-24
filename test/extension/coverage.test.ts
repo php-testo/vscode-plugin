@@ -1,5 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import { testPhp, useTestPhp } from './testItems';
@@ -124,5 +126,70 @@ describe('Testo coverage', () => {
       covering.map((lens) => [lens.range.start.line, lens.command?.title, lens.command?.arguments?.[0] as string[]]),
       [[10, '1 covering test', [method.id]]],
     );
+  });
+});
+
+describe('the Mutation profile (S9.3)', () => {
+  let api: TestoExtensionApi;
+  let php: string;
+
+  before(async () => {
+    await useTestPhp();
+    php = testPhp();
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
+    assert.ok(extension, 'the extension is installed');
+    api = await (await extension.activate()).api;
+    await api.discovered;
+  });
+
+  it('registers a Mutation profile of the Coverage kind that is not the default (Q1)', () => {
+    assert.equal(api.mutationProfile.kind, vscode.TestRunProfileKind.Coverage);
+    assert.equal(api.mutationProfile.label, 'Mutation');
+    assert.equal(api.mutationProfile.isDefault, false);
+    assert.ok(api.mutationProfile.loadDetailedCoverage, 'it gives detailed coverage');
+  });
+
+  it('runs nothing for a selection that needs two Testo processes in one folder (criterion 1)', async () => {
+    const file = child(api.controller.items, 'tests/MathTest.php');
+    const method = child(child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest').children, 'adds');
+    const recorded = recordCoverage(api.controller);
+    const cancellation = new vscode.CancellationTokenSource();
+    try {
+      await api.mutationProfile.runHandler(new vscode.TestRunRequest([file, method], undefined, api.mutationProfile), cancellation.token);
+    } finally {
+      cancellation.dispose();
+      recorded.restore();
+    }
+    const output = recorded.output.join('');
+    assert.ok(output.includes('Mutation testing needs a selection that runs as one Testo process per workspace folder.'), output);
+    assert.ok(!recorded.output.some((text) => text.startsWith('> ')), 'no Testo process starts');
+  });
+
+  it('writes coverage-xml and JUnit into p0 and records profile mutation, or refuses without Xdebug (criterion 1)', async function () {
+    this.timeout(180000);
+    const xdebug = /^xdebug$/im.test(spawnSync(php, ['-m'], { encoding: 'utf8' }).stdout);
+    const test = child(child(api.controller.items, 'tests/MathTest.php').children, 'MathTest');
+    const recorded = recordCoverage(api.controller);
+    const cancellation = new vscode.CancellationTokenSource();
+    try {
+      await api.mutationProfile.runHandler(new vscode.TestRunRequest([test], undefined, api.mutationProfile), cancellation.token);
+    } finally {
+      cancellation.dispose();
+      recorded.restore();
+    }
+    const output = recorded.output.join('');
+    if (!xdebug) {
+      assert.ok(output.includes(`Cannot collect coverage: Xdebug is not loaded in ${php}.`), output);
+      return;
+    }
+    // Any report of the run lies in its process folder p0.
+    const marker = /[\\/]p0[\\/]/;
+    const report = api.latestReports().find((each) => marker.test(each.path));
+    assert.ok(report !== undefined, output.slice(-3000));
+    const p0 = report.path.slice(0, (marker.exec(report.path)?.index ?? 0) + 3);
+    assert.ok(fs.existsSync(path.join(p0, 'junit.xml')), 'JUnit is written');
+    assert.ok(fs.existsSync(path.join(p0, 'coverage-xml', 'index.xml')), 'coverage-xml is written');
+    const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(p0), 'run.json'), 'utf8')) as { profile: string };
+    assert.equal(manifest.profile, 'mutation');
   });
 });
