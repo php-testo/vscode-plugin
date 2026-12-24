@@ -257,6 +257,13 @@ describe('reportArguments (S5 criteria 1–4)', () => {
     ]);
   });
 
+  it('joins a container folder with forward slashes on any host (S10 criterion 18)', () => {
+    expect(reportArguments([], BOTH, '/app/.testo-staging/r1/p2')).toEqual([
+      '--log-html=/app/.testo-staging/r1/p2/report.html',
+      '--log-junit=/app/.testo-staging/r1/p2/junit.xml',
+    ]);
+  });
+
   it('leaves out a report whose setting is off', () => {
     expect(reportArguments([], { ...BOTH, html: false }, FOLDER)).toEqual([`--log-junit=${path.join(FOLDER, 'junit.xml')}`]);
     expect(reportArguments([], { ...BOTH, junit: false }, FOLDER)).toEqual([`--log-html=${path.join(FOLDER, 'report.html')}`]);

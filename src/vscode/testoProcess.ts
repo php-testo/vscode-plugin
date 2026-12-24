@@ -1,27 +1,40 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import * as readline from 'node:readline';
+import * as vscode from 'vscode';
+import type { ProcessCommand } from '../testo/containerCommand';
+import { CANCEL_TIMEOUT_MS, closeOrTimeout, killCommand, stillRunningMessage } from '../testo/containerStop';
 import type { StopToken } from '../testo/debugRun';
+import type { PathMapper } from '../testo/pathMapping';
+import type { RunStaging } from '../testo/staging';
 import type { RunObserver } from './runObserver';
 import type { RunSession } from './runSession';
-import type { TestoSettings } from './settings';
 
 /** One Testo process to start: what it runs, where, and who hears about it. */
 export interface ProcessSpec {
   readonly session: RunSession;
-  readonly settings: TestoSettings;
-  readonly phpArguments: readonly string[];
+  readonly command: ProcessCommand;
+  /** The line to show when the command cannot start. */
+  readonly startError: (reason: string) => string;
   /** The child's whole environment; absent: the extension's own is inherited. */
   readonly environment?: Readonly<Record<string, string | undefined>>;
+  /** Under a prefix: stops PHP in the container and gives its pid, when the wrapper wrote one (S10 criterion 13). */
+  readonly stopInContainer?: () => string | undefined;
   readonly cwd: string;
   readonly folder: string;
   readonly index: number;
   readonly observer: RunObserver;
 }
 
-/** Runs one Testo process; settles with false when PHP could not start. */
-export function runProcess(spec: ProcessSpec, token: StopToken): Promise<boolean> {
-  const { session, settings, observer, index } = spec;
-  session.output(`> ${[settings.php, ...spec.phpArguments].join(' ')}`);
+/**
+ * How a process ended: it closed its output; it could not start; or a cancel stopped reading it before it closed its
+ * output, so it may still run in the container (S10 criterion 14).
+ */
+export type ProcessEnd = 'closed' | 'failed' | 'abandoned';
+
+/** Runs one Testo process. */
+export function runProcess(spec: ProcessSpec, token: StopToken): Promise<ProcessEnd> {
+  const { session, command, observer, index } = spec;
+  session.output(`> ${command.echo}`);
   observer.processStarted(index, spec.folder);
   let exited = false;
   const exit = (code: number | null): void => {
@@ -34,38 +47,88 @@ export function runProcess(spec: ProcessSpec, token: StopToken): Promise<boolean
   const cannotStart = (error: unknown): void => {
     failed = true;
     const reason = error instanceof Error ? error.message : String(error);
-    session.output(`Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`);
+    session.output(spec.startError(reason));
     observer.processFailed(index, reason);
   };
   let child: ChildProcessWithoutNullStreams;
   try {
     // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
-    child = spawn(settings.php, spec.phpArguments, {
+    child = spawn(command.file, [...command.args], {
       cwd: spec.cwd,
       ...(spec.environment === undefined ? {} : { env: spec.environment }),
     });
   } catch (error) {
     cannotStart(error);
     exit(null);
-    return Promise.resolve(false);
+    return Promise.resolve('failed');
   }
-  const cancel = token.onCancellationRequested(() => child.kill());
+  let reading = true;
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
-    session.readLine(line);
-    observer.stdout(index, line);
+    if (reading) {
+      session.readLine(line);
+      observer.stdout(index, line);
+    }
   });
   readline.createInterface({ input: child.stderr }).on('line', (line) => {
-    session.output(line);
-    observer.stderr(index, line);
+    if (reading) {
+      session.output(line);
+      observer.stderr(index, line);
+    }
   });
   return new Promise((resolve) => {
+    const closed = new Promise<void>((resolveClosed) => {
+      child.on('close', (code) => {
+        if (reading) {
+          session.output(`Testo exited with code ${String(code)}.`);
+          // A process that failed to start still closes, with a negative errno as its code.
+          exit(failed ? null : code);
+        }
+        resolveClosed();
+      });
+    });
+    const cancel = token.onCancellationRequested(() => {
+      const stopInContainer = spec.stopInContainer;
+      if (stopInContainer === undefined) {
+        child.kill();
+        return;
+      }
+      const pid = stopInContainer();
+      child.kill();
+      void closeOrTimeout(closed, CANCEL_TIMEOUT_MS).then((result) => {
+        if (result === 'timeout' && reading) {
+          const message = stillRunningMessage(pid);
+          session.output(message);
+          void vscode.window.showWarningMessage(message);
+          reading = false;
+          exit(null);
+          resolve('abandoned');
+        }
+      });
+    });
     child.on('error', cannotStart);
-    child.on('close', (code) => {
+    void closed.then(() => {
       cancel.dispose();
-      session.output(`Testo exited with code ${String(code)}.`);
-      // A process that failed to start still closes, with a negative errno as its code.
-      exit(failed ? null : code);
-      resolve(!failed);
+      resolve(failed ? 'failed' : 'closed');
     });
   });
+}
+
+/** Runs the kill command of S10 criterion 13 for process [index] when its wrapper wrote a pid; gives that pid. */
+export function stopInContainer(
+  staging: RunStaging,
+  prefix: readonly string[],
+  mapper: PathMapper,
+  cwd: string,
+  index: number,
+): string | undefined {
+  const pid = staging.readPid(cwd, index);
+  if (pid !== undefined) {
+    const kill = killCommand(prefix, mapper.toContainer(cwd), pid);
+    try {
+      spawn(kill.file, kill.args, { cwd, stdio: 'ignore' }).on('error', () => undefined);
+    } catch {
+      // The client already failed to start for the process itself; ending it below is all that is left.
+    }
+  }
+  return pid;
 }

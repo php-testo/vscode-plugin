@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSy
 import * as path from 'node:path';
 import { readPid } from './containerStop';
 import { normalizePath } from './locationHint';
+import type { PathMapper } from './pathMapping';
 
 /** The folder in the working directory that the container can reach (spec S10, criterion 18). */
 export const STAGING_FOLDER = '.testo-staging';
@@ -152,4 +153,16 @@ export class RunStaging {
 
 function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The folder a process writes its outputs to, as the process names it (criterion 18): under a prefix ([staged] set),
+ * its run folder [processFolder] mapped when the container reaches it, else the staging folder mapped; without a prefix
+ * the run folder as it is.
+ */
+export function outputFolder(processFolder: string, staged: StagingPaths | undefined, mapper: PathMapper): string {
+  if (staged === undefined) {
+    return processFolder;
+  }
+  return mapper.isMapped(processFolder) ? mapper.toContainer(processFolder) : mapper.toContainer(staged.process);
 }

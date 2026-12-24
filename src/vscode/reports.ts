@@ -216,15 +216,27 @@ export class ReportRun {
     this.announced = new AnnouncedReports(folder.startedAt);
   }
 
+  /** The run's id, the name of its folder. */
+  get id(): string {
+    return this.folder.id;
+  }
+
   /**
    * The report flags of process [index] in workspace folder [folder], and the version line when it is the run's first
-   * (criteria 1–4). [executable] is the Testo script, for its installed version.
+   * (criteria 1–4). [executable] is the Testo script, for its installed version. [outputFolder] turns the process
+   * folder into the one the process writes to (S10 criterion 18).
    */
-  argumentsFor(index: number, folder: vscode.Uri, runnerOptions: readonly string[], executable: string): { flags: string[]; notice?: string } {
+  argumentsFor(
+    index: number,
+    folder: vscode.Uri,
+    runnerOptions: readonly string[],
+    executable: string,
+    outputFolder: (processFolder: string) => string = (processFolder) => processFolder,
+  ): { flags: string[]; notice?: string } {
     const settings = readReportSettings(folder);
     const version = settings.html ? installedTestoVersion(executable) : undefined;
     const plan = { html: settings.html, junit: settings.junit, ...(version === undefined ? {} : { testoVersion: version }) };
-    const flags = reportArguments(runnerOptions, plan, this.folder.processFolder(index));
+    const flags = reportArguments(runnerOptions, plan, outputFolder(this.folder.processFolder(index)));
     const notice = this.decisions.versionNotice(htmlNeedsNewerTesto(runnerOptions, plan));
     return notice === undefined ? { flags } : { flags, notice };
   }

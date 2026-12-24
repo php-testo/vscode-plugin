@@ -2,11 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
+import { containerCwdWarning, debugRefusal, prefixStartError, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { ProfileKind } from '../testo/runFolders';
-import { debugEnvironment, debugPhpArguments, debugSessionConfiguration } from '../testo/debugLaunch';
+import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
+import { folderProblem, PathMapper } from '../testo/pathMapping';
+import { SettingNotices } from '../testo/settingNotices';
+import { nodeStagingFs, outputFolder, RunStaging } from '../testo/staging';
 import { checkXdebug } from '../testo/xdebugCheck';
 import { selectTests, withoutCovered } from '../testo/selection';
 import { distinctTargets, type CopyOutcomes } from '../testo/abstractRuns';
@@ -15,14 +19,17 @@ import type { ReportRun, ReportService } from './reports';
 import { CoverageJob, CoverageStore } from './coverage';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
-import { runProcess } from './testoProcess';
+import { runProcess, stopInContainer, type ProcessSpec } from './testoProcess';
 import { silentObserver, type RunObserver } from './runObserver';
 import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
-import { readDebugPort, readSettings } from './settings';
+import { readDebugPort, readSettings, type TestoSettings } from './settings';
 import type { TestTree } from './testTree';
+
+const WINDOWS_HOST = process.platform === 'win32';
 
 /** Runs Testo for a Test Explorer request and reports what it says back onto the tree. */
 export class TestRunner {
+  private readonly settingNotices = new SettingNotices();
   /** The coverage of the runs of the Coverage profile, for VS Code's detailed coverage. */
   readonly coverageStore = new CoverageStore();
 
@@ -63,6 +70,13 @@ export class TestRunner {
   async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
     const port = readDebugPort();
     const job = this.startJob(request, port);
+    const refusal = debugRefusal([...job.byFolder.keys()].map((folder) => readSettings(folder.uri).commandPrefix));
+    if (refusal !== undefined) {
+      job.run.appendOutput(`${refusal}\r\n`);
+      void vscode.window.showErrorMessage(refusal);
+      this.endJob(job, true);
+      return;
+    }
     let end: DebugRunEnd = 'cancelled';
     try {
       end = await runDebug({
@@ -104,6 +118,7 @@ export class TestRunner {
       processes: { next: 0 },
       reports: undefined,
       began: false,
+      staging: new RunStaging(String(Date.now()), nodeStagingFs),
       ...(debugPort === undefined ? {} : { debugPort }),
     };
   }
@@ -112,6 +127,9 @@ export class TestRunner {
   private begin(job: RunJob): void {
     const folders = [...job.byFolder.keys()].map((folder) => folder.uri.fsPath);
     job.reports = this.reports?.startRun(profileOf(job), folders);
+    if (job.reports !== undefined) {
+      job.staging = new RunStaging(job.reports.id, nodeStagingFs);
+    }
     job.began = true;
     this.observer.runStarted(folders);
   }
@@ -181,9 +199,17 @@ export class TestRunner {
     const { run } = job;
     const settings = readSettings(folder.uri);
     const { executable, config, cwd } = runPathsOf(folder, settings);
+    const prefix = settings.commandPrefix;
+    const mapper = new PathMapper(settings.pathMappings.mappings, WINDOWS_HOST);
+    this.warnAboutSettings(run, folder, settings, mapper);
+    const problem = folderProblem({ mapper, prefixed: prefix.length > 0, windowsHost: WINDOWS_HOST, cwd, script: executable });
+    if (problem !== undefined) {
+      this.tell(run, folder, problem, 'error');
+      return;
+    }
     const invocations = buildInvocations(targets, cwd, {
       runnerOptions: settings.runnerOptions,
-      ...(config === undefined ? {} : { config }),
+      ...(config === undefined ? {} : { config: mapper.toContainer(config) }),
     });
     for (const outside of invocations.outside) {
       const notice = `Skipped ${outside}: it is outside the working directory ${cwd}.`;
@@ -206,6 +232,7 @@ export class TestRunner {
         return;
       }
       const index = job.processes.next++;
+      const staged = prefix.length === 0 ? undefined : job.staging.prepare(cwd, index);
       const coverage = job.coverage?.process(
         folder,
         cwd,
@@ -213,34 +240,84 @@ export class TestRunner {
         job.reports?.processFolder(index),
         testoVersion,
       );
-      const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable);
+      const report = job.reports?.argumentsFor(index, folder.uri, settings.runnerOptions, executable, (processFolder) =>
+        outputFolder(processFolder, staged, mapper),
+      );
       if (report?.notice !== undefined) {
         run.appendOutput(`${report.notice}\r\n`);
         this.observer.notice(folder.uri.fsPath, report.notice, false);
       }
       const testo = [...testoArguments, ...(coverage?.testoArguments ?? []), ...(report?.flags ?? [])];
-      const spec = {
-        session: new RunSession(run, this.tree, job.started, job.copies, (announced) =>
-          job.reports?.announce(index, cwd, folder.uri.fsPath, announced),
+      const command = processCommand({
+        prefix,
+        php: settings.php,
+        phpOptions: job.debugPort === undefined ? (coverage?.phpArguments ?? []) : debugPhpOptions(job.debugPort),
+        script: executable,
+        testoArguments: testo,
+        mapper,
+        cwd,
+        pidFile: staged?.pidFile ?? '',
+      });
+      const toHost = (file: string): string => mapper.toHost(file);
+      const spec: ProcessSpec = {
+        session: new RunSession(
+          run,
+          this.tree,
+          job.started,
+          job.copies,
+          (announced) => job.reports?.announce(index, cwd, folder.uri.fsPath, announced),
+          toHost,
         ),
-        settings,
+        command,
+        startError: (reason) =>
+          prefix.length === 0
+            ? `Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`
+            : prefixStartError(prefix, reason),
         ...(job.debugPort === undefined
-          ? {
-              phpArguments: [...(coverage?.phpArguments ?? []), executable, ...testo],
-              ...(coverage?.environment === undefined ? {} : { environment: coverage.environment }),
-            }
-          : {
-              phpArguments: debugPhpArguments(job.debugPort, executable, testo),
-              environment: debugEnvironment(process.env, process.platform === 'win32'),
-            }),
+          ? coverage?.environment === undefined
+            ? {}
+            : { environment: coverage.environment }
+          : { environment: debugEnvironment(process.env, WINDOWS_HOST) }),
+        ...(staged === undefined ? {} : { stopInContainer: () => stopInContainer(job.staging, prefix, mapper, cwd, index) }),
         cwd,
         folder: folder.uri.fsPath,
         index,
         observer: this.observer,
       };
-      const ran = await runProcess(spec, token);
+      const end = await runProcess(spec, token);
+      // A process still running in the container keeps its staging folder and pid file (S10 criterion 19).
+      if (staged !== undefined && end !== 'abandoned') {
+        for (const warning of job.staging.cleanUp(cwd, index, job.reports?.processFolder(index))) {
+          this.tell(run, folder, warning, 'warning');
+        }
+      }
       job.reports?.exited(index);
-      coverage?.exited(ran);
+      coverage?.exited(end === 'closed');
+    }
+  }
+
+  /** The warnings of S10 criteria 2 and 7, once per settings change. */
+  private warnAboutSettings(run: vscode.TestRun, folder: vscode.WorkspaceFolder, settings: TestoSettings, mapper: PathMapper): void {
+    const key = folder.uri.fsPath;
+    if (this.settingNotices.fresh(key, 'pathMappings', settings.pathMappings.raw)) {
+      for (const problem of settings.pathMappings.problems) {
+        this.tell(run, folder, problem, 'warning');
+      }
+    }
+    const containerCwd = containerCwdWarning(settings.commandPrefix, mapper);
+    if (this.settingNotices.fresh(key, 'containerCwd', [settings.commandPrefix, settings.pathMappings.raw]) && containerCwd !== undefined) {
+      this.tell(run, folder, containerCwd, 'warning');
+    }
+  }
+
+  /** A line in the run's output and a notice in the panel; [popup] also shows it as a notification. */
+  private tell(run: vscode.TestRun, folder: vscode.WorkspaceFolder, text: string, popup: 'error' | 'warning' | undefined): void {
+    run.appendOutput(`${text}\r\n`);
+    this.observer.notice(folder.uri.fsPath, text, popup === 'error');
+    if (popup === 'error') {
+      void vscode.window.showErrorMessage(text);
+    } else if (popup === 'warning') {
+      void vscode.window.showWarningMessage(text);
     }
   }
 }
@@ -256,6 +333,8 @@ interface RunJob {
   /** Set when the run begins. */
   reports: ReportRun | undefined;
   began: boolean;
+  /** The staging folders of processes under a prefix; named after the run folder once the run begins. */
+  staging: RunStaging;
   /** The Xdebug port of a debug run; absent in a plain run. */
   readonly debugPort?: number;
   /** The coverage side of a run of the Coverage profile. */
