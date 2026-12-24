@@ -242,6 +242,7 @@ describe('startMutationRun: a failed run (spec S9, criterion 12)', () => {
     const test = setup(child, new MutationArchive({ now: () => 5000 }));
     const launch = startMutationRun({
       ...test.spec,
+      stopTimeoutMs: 5_000,
       killTree: () => {
         child.close(143);
         return Promise.resolve(undefined);
