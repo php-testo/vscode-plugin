@@ -109,8 +109,9 @@ function tableEntry(layers: readonly DeclaredClass[], index: number, name: strin
 }
 
 /**
- * The prototype the interfaces that [layers][[index]] implements, and its parents do not, give a method [name]: the
- * topmost declaration of [name] among them and the interfaces they extend.
+ * The prototype the interfaces that [layers][[index]] implements, and its parents do not, give a method [name]: its
+ * declaration in the last of them, in PHP's order, that declares it. An interface method has no prototype of its own,
+ * so nothing above that interface counts (`zend_do_implement_interfaces`; checked on PHP 8.4 and Testo 0.10.63).
  */
 function interfacePrototype(
   layers: readonly DeclaredClass[],
@@ -120,34 +121,10 @@ function interfacePrototype(
 ): DeclaredCallable | undefined {
   const inherited = interfacesOf(layers.slice(index + 1), symbols);
   const own = interfacesOf(layers.slice(index, index + 1), symbols).filter((iface) => !inherited.includes(iface));
-  for (const iface of own) {
-    const found = topmostDeclaration(iface, name, symbols, []);
-    if (found !== undefined) {
-      return found;
-    }
-  }
-  return undefined;
-}
-
-/** The declaration of [name] in [iface] or the interfaces it extends that no farther interface declares. */
-function topmostDeclaration(
-  iface: DeclaredClass,
-  name: string,
-  symbols: SymbolTable,
-  seen: DeclaredClass[],
-): DeclaredCallable | undefined {
-  if (seen.includes(iface)) {
-    return undefined;
-  }
-  seen.push(iface);
-  for (const parentName of iface.interfaces) {
-    const parent = symbols.classOf(parentName);
-    const found = parent?.kind === 'interface' ? topmostDeclaration(parent, name, symbols, seen) : undefined;
-    if (found !== undefined) {
-      return found;
-    }
-  }
-  return iface.methods.find((method) => method.name.toLowerCase() === name);
+  return own
+    .map((iface) => iface.methods.find((method) => method.name.toLowerCase() === name))
+    .filter((method) => method !== undefined)
+    .at(-1);
 }
 
 /** [cls] and its parents, nearest first; a cycle or a parent outside the index ends the chain. */
@@ -181,15 +158,21 @@ function traitsOf(cls: DeclaredClass, symbols: SymbolTable): DeclaredClass[] {
   return found;
 }
 
-/** The interfaces the classes of [layers] implement, with the interfaces those extend, each once. */
+/**
+ * The interfaces the classes of [layers] implement, each once, in PHP's order: per class, each listed interface after
+ * the interfaces it extends.
+ */
 function interfacesOf(layers: readonly DeclaredClass[], symbols: SymbolTable): DeclaredClass[] {
   const found: DeclaredClass[] = [];
+  // Interfaces that extend each other, as while the code is typed, end the walk.
+  const entered = new Set<DeclaredClass>();
   const visit = (names: readonly string[]): void => {
     for (const name of names) {
       const iface = symbols.classOf(name);
-      if (iface?.kind === 'interface' && !found.includes(iface)) {
-        found.push(iface);
+      if (iface?.kind === 'interface' && !entered.has(iface)) {
+        entered.add(iface);
         visit(iface.interfaces);
+        found.push(iface);
       }
     }
   };

@@ -68,7 +68,19 @@ describe('WorkspaceIndex: inherited tests (spec S2, criteria 19-21, 25)', () => 
       '  i L54',
       '\\Tests\\Fixture\\ProtoD L63',
       '  t L13',
+      // Not TwoIfaces (prototype ProtoPlainJ) nor ExtK (prototype ProtoExtendsI): Testo runs neither.
+      '\\Tests\\Fixture\\TwoIfacesRev L89',
+      '  m L91',
     ]);
+  });
+
+  it('ends on interfaces that extend each other while the code is being typed', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set(
+      '/ws/Cycle.php',
+      '<?php interface A extends B { public function m(): void; } interface B extends A {} final class C implements A { #[\\Testo\\Test] public function m(): void {} }',
+    );
+    expect(renderTree(index.testsOf('/ws/Cycle.php', () => ({})))).toEqual(['\\C L1', '  m L1']);
   });
 
   it('lists inherited tests under the concrete class with the declaring file and lines (21)', () => {
