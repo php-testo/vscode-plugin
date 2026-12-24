@@ -1,6 +1,6 @@
-import { statSync } from 'node:fs';
 import * as path from 'node:path';
 import type { RunManifest } from '../runManifest';
+import { isFile as fileExists } from './coverageCopy';
 
 /** Why a process of a run cannot be mutated (spec S9, criterion 3). */
 export type MissingReports = 'notFinished' | 'notPassed' | 'reports';
@@ -68,12 +68,4 @@ export function findInfection(testoExecutable: string, cwd: string, isFile: (fil
 /** The error when Infection is not found, with the paths tried (`B:179`). */
 export function notFoundMessage(tried: readonly string[]): string {
   return `Infection is not installed where Testo looks for it:\n${tried.join('\n')}\nInstall it with: composer require --dev infection/infection testo/bridge-infection`;
-}
-
-function fileExists(file: string): boolean {
-  try {
-    return statSync(file).isFile();
-  } catch {
-    return false;
-  }
 }

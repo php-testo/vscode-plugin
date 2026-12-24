@@ -89,7 +89,8 @@ function indexFiles(xml: string): IndexFile[] {
   return files;
 }
 
-function isFile(file: string): boolean {
+/** Whether [file] is a file; false when it is missing or cannot be read. */
+export function isFile(file: string): boolean {
   try {
     return statSync(file).isFile();
   } catch {
