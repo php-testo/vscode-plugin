@@ -9,7 +9,7 @@ A VS Code extension for the Testo PHP testing framework. The target is the behav
 npm install
 npm run typecheck        # must be clean
 npm run lint             # must be clean
-npm test                 # vitest unit tests, must pass
+npm test                 # vitest unit tests, must exit 0 (a worker error still prints «passed»)
 npm run build            # esbuild bundle and the two WASM files into dist/
 npm run test:extension   # a real VS Code on test/fixtures/workspace
 ```

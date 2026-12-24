@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment testo-happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPanel, type Panel } from '../../../../media/panel/panel';
 import { RunModel, type PanelState } from '../../../../src/panel/model/runModel';
