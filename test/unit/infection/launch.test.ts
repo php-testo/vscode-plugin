@@ -136,6 +136,18 @@ describe('startMutationRun (spec S9, criteria 6, 26)', () => {
   });
 });
 
+describe('startMutationRun: a start that throws (spec S9, criterion 27)', () => {
+  it('releases the Testo run when the run folder cannot be made', () => {
+    const test = setup(new FakeChild());
+    // A file where the run's folder goes: the stream log cannot be opened, the archive itself stays readable.
+    mkdirSync(test.root, { recursive: true });
+    writeFileSync(newRunDir(test.root, 5000), 'not a folder');
+
+    expect(() => startMutationRun(test.spec)).toThrow();
+    expect(test.spec.archive.busy(test.runFolder)).toBe(false);
+  });
+});
+
 describe('startMutationRun: a failed run (spec S9, criterion 12)', () => {
   it('discards a run Infection ended before its first mutant, and keeps its log', async () => {
     const child = new FakeChild();

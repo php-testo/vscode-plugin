@@ -106,7 +106,30 @@ export function startMutationRun(spec: MutationLaunchSpec): MutationLaunch {
   if ('refused' in lease) {
     return { kind: 'refused', message: lease.refused };
   }
+  try {
+    return launched(spec, lease.release, { root, dir, startedAt, lingering, now, toInterpreter, toHost });
+  } catch (error) {
+    // Nothing runs after a throw here (the stream log could not be opened): a kept lease would keep the Testo run
+    // busy for the session, never cleaned up or cleared (criterion 27).
+    lease.release();
+    throw error;
+  }
+}
 
+/** Where a launched run lives and the clock and path mappings it uses. */
+interface LaunchContext {
+  readonly root: string;
+  readonly dir: string;
+  readonly startedAt: number;
+  readonly lingering: string | undefined;
+  readonly now: () => number;
+  readonly toInterpreter: (hostPath: string) => string;
+  readonly toHost: (interpreterPath: string) => string | undefined;
+}
+
+/** Runs Infection for a run whose inputs [release] lets go. */
+function launched(spec: MutationLaunchSpec, release: () => void, context: LaunchContext): MutationLaunch {
+  const { root, dir, startedAt, lingering, now, toInterpreter, toHost } = context;
   const run = new MutationRun();
   const localPaths = new Map<string, string>();
   const fingerprints = new Map<string, string>();
@@ -142,7 +165,7 @@ export function startMutationRun(spec: MutationLaunchSpec): MutationLaunch {
   let ended = false;
 
   const onReleased = (): void => {
-    lease.release();
+    release();
     if (!ended || info.unconfirmedReason === undefined) {
       return;
     }
@@ -174,6 +197,9 @@ export function startMutationRun(spec: MutationLaunchSpec): MutationLaunch {
       stream,
       coverage,
       onReleased,
+      warn: (message) => {
+        run.appendLog(message);
+      },
       ...(spec.spawn === undefined ? {} : { spawn: spec.spawn }),
       ...(spec.killTree === undefined ? {} : { killTree: spec.killTree }),
       ...(spec.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: spec.stopTimeoutMs }),
