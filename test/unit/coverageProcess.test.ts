@@ -20,6 +20,7 @@ function input(overrides: Partial<CoverageProcessInput> = {}): CoverageProcessIn
     processFolder: P,
     testoVersion: '0.10.41',
     environment: { PATH: '/bin' },
+    platform: 'linux',
     ...overrides,
   };
 }
@@ -87,5 +88,14 @@ describe('coverageProcess', () => {
       { format: 'clover', candidates: ['/tmp/build/clover.xml', path.join('/app', 'build/clover.xml')] },
       { format: 'cobertura', candidates: ['/app/build/cobertura.xml'] },
     ]);
+  });
+
+  // A real Testo 0.10 coverage-xml run of the fixture workspace from d:/… names every file by a slug such as
+  // D__git_…_src_math.php.xml, because Xdebug reports D:\… and Testo's root test is case-sensitive; from D:/… it
+  // writes src/math.php.xml (spec S6, risks: drive-letter case).
+  it('starts Testo on Windows from the working directory with an upper-case drive letter, and keeps it elsewhere', () => {
+    expect(coverageProcess(input({ cwd: 'd:/work/app', platform: 'win32' })).cwd).toBe('D:/work/app');
+    expect(coverageProcess(input({ cwd: '/work/app', platform: 'win32' })).cwd).toBe('/work/app');
+    expect(coverageProcess(input({ cwd: 'd:/work/app', platform: 'linux' })).cwd).toBe('d:/work/app');
   });
 });
