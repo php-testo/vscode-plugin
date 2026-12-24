@@ -34,7 +34,8 @@ const DEFAULT: Record<string, string[]> = {
   'tests/CaseTest.php': ['\\App\\CaseTest L5', '  itWorks L7', '  benchIt L10', '    @test "test" L10', '    @bench "bench" L9'],
   // A Rector case needs `RectorTestingPlugin` in the suite.
   'tests/Rector/SomeRector.php': [],
-  // IDEA marks the abstract class and its method (gutter.txt:8-10), and the concrete class it runs in (:12).
+  // IDEA marks the abstract class, its method and the concrete class (gutter.txt:8-12). The inherited line under the
+  // concrete class and «runs in» are the extension's own (spec S2, criteria 21, 23).
   'tests/Base/AbstractBaseTest.php': [
     '\\App\\Base\\AbstractBaseTest L4 abstract',
     '  inherited L7 runs in tests/Base/ConcreteTest.php::\\App\\Base\\ConcreteTest',
