@@ -25,6 +25,7 @@ import { MutationCommands, type StartedMutationRun } from './vscode/mutation/mut
 import { MutationDocuments } from './vscode/mutation/mutationDocuments';
 import type { ListedRun } from './testo/runFolders';
 import { latestReport, mutationCatalog } from './testo/infection/catalog';
+import { MutationReruns } from './vscode/mutation/mutationReruns';
 import { MutationStarter } from './vscode/mutation/mutationStarter';
 import { MutationsView } from './vscode/mutation/mutationsView';
 import type { MutationViewRow } from './testo/infection/view';
@@ -195,6 +196,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   mutationCommands.optionsFallback = defaultFolder;
   mutationCommands.optionsProfiles = () => namedProfiles.list.map((profile) => profile.name);
   const mutationStarter = new MutationStarter(mutationArchive, mutationCommands, phpLocator);
+  const mutationReruns = new MutationReruns(mutations, mutationStarter);
+  mutationCommands.stopRerun = (dir) => mutationReruns.stop(dir);
   mutationStarter.namedProfiles = () => namedProfiles.list;
   runner.mutationRunEnded = (runFolder, values) => void mutationStarter.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
@@ -246,6 +249,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     mutations,
     ...mutations.register(),
     ...mutationCommands.register(),
+    ...mutationReruns.register(),
     vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
       const runFolder = history.runFolderOf(row);
       return runFolder === undefined ? undefined : mutationStarter.start(runFolder, false);

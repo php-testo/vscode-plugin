@@ -29,6 +29,8 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   private escapedOnly = false;
   private hiddenMutators = new Set<string>();
   private changed = new Set<string>();
+  /** The node ids of the mutants a rerun is running (criterion 18). */
+  private rerunning: ReadonlySet<string> = new Set();
   private readonly contents = new Map<string, Buffer | undefined>();
   private view: vscode.TreeView<MutationViewRow> | undefined;
   private changedTimer: NodeJS.Timeout | undefined;
@@ -49,7 +51,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
 
   /** Creates the tree view and follows the editor for the changed flag (criterion 17). */
   register(): { dispose(): void }[] {
-    this.view = vscode.window.createTreeView(MUTATIONS_VIEW_ID, { treeDataProvider: this, showCollapseAll: true });
+    this.view = vscode.window.createTreeView(MUTATIONS_VIEW_ID, { treeDataProvider: this, showCollapseAll: true, canSelectMany: true });
     // Only the run's own files: an output channel streaming into a document would keep the check from firing.
     const later = (document: vscode.TextDocument): void => {
       if (document.uri.scheme === 'file' && this.isRunFile(document.uri.fsPath)) {
@@ -88,10 +90,16 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       hiddenMutators: this.hiddenMutators,
       changed: this.changed,
       applied: new Set(),
-      rerunning: new Set(),
+      rerunning: this.rerunning,
       running: isRunning(this.shownRun),
       lineOf: (mutant) => mutantLine(mutant, this.content(mutant.file)),
     };
+  }
+
+  /** Marks the mutants of [nodeIds] as being rerun, none when empty (criterion 18). */
+  setRerunning(nodeIds: ReadonlySet<string>): void {
+    this.rerunning = nodeIds;
+    this.refresh();
   }
 
   /** Shows [run] in place of the run shown (criterion 15). */

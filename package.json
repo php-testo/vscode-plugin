@@ -387,6 +387,24 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "testo.mutations.rerunMutationTesting",
+        "title": "Rerun Mutation Testing",
+        "category": "Testo",
+        "icon": "$(debug-rerun)"
+      },
+      {
+        "command": "testo.mutations.rerunEscaped",
+        "title": "Rerun Escaped Mutants",
+        "category": "Testo",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "testo.mutations.rerun",
+        "title": "Rerun Mutants",
+        "category": "Testo",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "testo.mutations.pin",
         "title": "Pin",
         "category": "Testo",
@@ -537,7 +555,17 @@
         },
         {
           "command": "testo.mutations.stop",
-          "when": "testo.enabled && view == testo.mutations && testo.mutations.running",
+          "when": "testo.enabled && view == testo.mutations && (testo.mutations.running || testo.mutations.rerunning)",
+          "group": "navigation@2"
+        },
+        {
+          "command": "testo.mutations.rerunMutationTesting",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning",
+          "group": "navigation@2"
+        },
+        {
+          "command": "testo.mutations.rerunEscaped",
+          "when": "testo.enabled && view == testo.mutations && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning",
           "group": "navigation@2"
         },
         {
@@ -739,6 +767,18 @@
           "when": "false"
         },
         {
+          "command": "testo.mutations.rerun",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.rerunEscaped",
+          "when": "testo.enabled && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning"
+        },
+        {
+          "command": "testo.mutations.rerunMutationTesting",
+          "when": "testo.enabled && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning"
+        },
+        {
           "command": "testo.mutations.showOnlyEscaped",
           "when": "false"
         },
@@ -823,6 +863,11 @@
           "command": "testo.history.reveal",
           "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "3_files@2"
+        },
+        {
+          "command": "testo.mutations.rerun",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant$|^testoMutationFile$|^testoMutationGroup$/ && !testo.mutations.running && !testo.mutations.rerunning",
+          "group": "navigation@0"
         },
         {
           "command": "testo.mutations.editSource",

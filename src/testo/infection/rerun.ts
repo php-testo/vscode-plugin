@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+import { ARCHIVE_DIR } from './archive';
 import { mutationScore, type MutatedFile, type Mutant } from './model';
 import { mayLingerText } from './process';
 
@@ -74,4 +76,28 @@ function rerunScore(rerun: readonly Mutant[]): string | undefined {
 
 function lines(...each: (string | undefined)[]): string {
   return each.filter((line) => line !== undefined).join('\n');
+}
+
+/** The Testo run folder and process of a kept mutation run's [dir], `<run>/p<N>/infection/<ms>`. */
+export function processOfMutationDir(dir: string): { readonly runFolder: string; readonly processIndex: number } | undefined {
+  const archive = path.dirname(dir);
+  const processFolder = path.dirname(archive);
+  const index = /^p(\d+)$/.exec(path.basename(processFolder))?.[1];
+  if (path.basename(archive) !== ARCHIVE_DIR || index === undefined) {
+    return undefined;
+  }
+  return { runFolder: path.dirname(processFolder), processIndex: Number(index) };
+}
+
+/** The mutants of [rows] and of the rows [children] gives under them, each once, in the order met. */
+export function mutantsUnder<Row extends { readonly kind: string; readonly mutant?: Mutant }>(rows: readonly Row[], children: (row: Row) => readonly Row[]): Mutant[] {
+  const found = new Set<Mutant>();
+  const visit = (row: Row): void => {
+    if (row.mutant !== undefined) {
+      found.add(row.mutant);
+    }
+    children(row).forEach(visit);
+  };
+  rows.forEach(visit);
+  return [...found];
 }

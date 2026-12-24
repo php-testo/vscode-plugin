@@ -1,0 +1,99 @@
+import * as vscode from 'vscode';
+import type { Mutant } from '../../testo/infection/model';
+import { mutantsUnder, processOfMutationDir, rerunNotice } from '../../testo/infection/rerun';
+import type { MutantRerun } from '../../testo/infection/rerunLaunch';
+import type { MutationViewRow } from '../../testo/infection/view';
+import type { MutationsView } from './mutationsView';
+import type { MutationStarter } from './mutationStarter';
+
+/** Rerun, Rerun Escaped and Rerun Mutation Testing of the Mutations view (spec S9, criteria 18, 19). */
+export class MutationReruns {
+  /** The rerun going on for each kept run, by its folder: one at a time. */
+  private readonly active = new Map<string, MutantRerun>();
+
+  constructor(
+    private readonly view: MutationsView,
+    private readonly starter: MutationStarter,
+  ) {}
+
+  register(): vscode.Disposable[] {
+    return [
+      vscode.commands.registerCommand('testo.mutations.rerun', (row?: MutationViewRow, rows?: readonly MutationViewRow[]) =>
+        this.rerunRows(rows ?? (row === undefined ? [] : [row])),
+      ),
+      vscode.commands.registerCommand('testo.mutations.rerunEscaped', () =>
+        this.rerun(this.view.shown?.run.mutants.filter((mutant) => mutant.status === 'escaped') ?? []),
+      ),
+      vscode.commands.registerCommand('testo.mutations.rerunMutationTesting', () => this.restart()),
+    ];
+  }
+
+  /** Stops the rerun of the kept run in [dir]; false when none goes on. */
+  stop(dir: string): boolean {
+    const rerun = this.active.get(dir);
+    void rerun?.stop();
+    return rerun !== undefined;
+  }
+
+  /** The mutants of the chosen rows, and of the rows under them as the view shows them. */
+  rerunRows(rows: readonly MutationViewRow[]): Promise<void> {
+    return this.rerun(mutantsUnder(rows, (row) => this.view.getChildren(row)));
+  }
+
+  /**
+   * Reruns the finished [targets] of the shown run. Not while Infection mutates it or its stop is unconfirmed (criterion
+   * 9), nor while another rerun of it goes on.
+   */
+  async rerun(targets: readonly Mutant[]): Promise<void> {
+    const shown = this.view.shown;
+    const finished = targets.filter((mutant) => mutant.finished);
+    if (shown === undefined || shown.stop !== undefined || this.active.has(shown.dir) || finished.length === 0) {
+      return;
+    }
+    let report: () => void = () => undefined;
+    const started = await this.starter.rerun(shown.dir, shown.run, finished, () => {
+      report();
+      this.view.refresh();
+    });
+    if (started === undefined) {
+      return;
+    }
+    const { rerun, title, lingering } = started;
+    this.active.set(shown.dir, rerun);
+    this.view.setRerunning(new Set(finished.map((mutant) => mutant.nodeId)));
+    void vscode.commands.executeCommand('setContext', 'testo.mutations.rerunning', true);
+    void vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Rerunning ${String(finished.length)} mutants: ${title}`, cancellable: true },
+      (progress, token) => {
+        report = () => {
+          progress.report({ message: `${String(finished.filter((mutant) => mutant.finished).length)} of ${String(finished.length)} mutants` });
+        };
+        report();
+        const cancel = token.onCancellationRequested(() => {
+          void rerun.stop();
+        });
+        return rerun.finished.then(() => undefined, () => undefined).finally(() => {
+          cancel.dispose();
+        });
+      },
+    );
+    try {
+      const result = await rerun.finished;
+      const notice = rerunNotice({ ...result, ...(lingering === undefined ? {} : { lingering }) });
+      const show = notice.severity === 'error' ? vscode.window.showErrorMessage : notice.severity === 'warning' ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
+      void show(notice.text);
+    } finally {
+      this.active.delete(shown.dir);
+      this.view.setRerunning(new Set());
+      void vscode.commands.executeCommand('setContext', 'testo.mutations.rerunning', this.active.size > 0);
+    }
+  }
+
+  /** «Rerun Mutation Testing» (criterion 19): a new mutation run of the shown run's process with the settings of now. */
+  private async restart(): Promise<void> {
+    const at = this.view.shown === undefined ? undefined : processOfMutationDir(this.view.shown.dir);
+    if (at !== undefined) {
+      await this.starter.restart(at.runFolder, at.processIndex);
+    }
+  }
+}
