@@ -12,6 +12,7 @@ import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { EditorRun, startRequest } from './vscode/editorRun';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
+import { PhpLocator } from './vscode/phpLocator';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
@@ -95,7 +96,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);
   });
-  const runner = new TestRunner(controller, tree, panel.session, reports);
+  const runner = new TestRunner(controller, tree, panel.session, reports, undefined, new PhpLocator(log));
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   const debugProfile = controller.createRunProfile(
     'Debug',

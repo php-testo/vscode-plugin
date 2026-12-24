@@ -363,9 +363,9 @@
         },
         "testo.php": {
           "type": "string",
-          "default": "php",
+          "default": "",
           "scope": "resource",
-          "markdownDescription": "The PHP interpreter that runs Testo. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file."
+          "markdownDescription": "The PHP interpreter that runs Testo. Empty: the PHP of DEVSENSE PHP Tools, else `#php.executablePath#`, `#php.validate.executablePath#` or `#php.debug.executablePath#`, else `php` on the `PATH`; under `#testo.commandPrefix#`, `php`. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file."
         },
         "testo.executable": {
           "type": "string",
