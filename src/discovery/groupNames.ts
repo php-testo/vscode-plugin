@@ -89,10 +89,28 @@ function attributeProblems(attribute: Node, scope: NameScope): GroupNameProblem[
     return [{ start: name.startIndex, end: name.endIndex, message: WITHOUT_NAMES }];
   }
   return args.flatMap((argument) => {
-    const literal = argument.namedChildren.find((child) => child.type === 'string' || child.type === 'encapsed_string');
-    const message = literal === undefined ? undefined : groupNameProblem(literal.text.slice(1, -1));
+    const literal = argument.namedChildren.find((child) => contentsOf(child) !== undefined);
+    const contents = literal === undefined ? undefined : contentsOf(literal);
+    const message = contents === undefined ? undefined : groupNameProblem(contents);
     return literal === undefined || message === undefined ? [] : [{ start: literal.startIndex, end: literal.endIndex, message }];
   });
+}
+
+/**
+ * The raw text of a string literal, as IDEA's `StringLiteralExpression.contents`: between the quotes, after a `b`
+ * prefix, or the body of a heredoc or nowdoc; undefined for any other expression.
+ */
+function contentsOf(node: Node): string | undefined {
+  if (node.type === 'string' || node.type === 'encapsed_string') {
+    const quote = node.text.slice(-1);
+    return node.text.slice(node.text.indexOf(quote) + 1, -1);
+  }
+  if (node.type === 'heredoc' || node.type === 'nowdoc') {
+    // The body node holds the line breaks after the opening and before the closing marker; PHP's string does not.
+    const body = node.namedChildren.find((child) => child.type === 'heredoc_body' || child.type === 'nowdoc_body')?.text ?? '';
+    return body.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+  }
+  return undefined;
 }
 
 /** Whether a docblock right before a declaration or statement holding [attribute] names the inspection. */

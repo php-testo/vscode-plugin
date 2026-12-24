@@ -103,6 +103,21 @@ describe('groupNameProblems: the attribute (spec S8, criteria 10, 11; TestoGroup
     expect(problems(method('#[\\Testo\\Filter\\Group("\\x20db", \'\\\\!a\')]'))).toEqual([]);
   });
 
+  it('judges a binary string on its text between the quotes, after the b prefix (review of 04b9a90)', () => {
+    expect(problems(method("#[\\Testo\\Filter\\Group(b'!x', B\" x\")]"))).toEqual([
+      ["b'!x'", EXCLUSION],
+      ['B" x"', WHITESPACE],
+    ]);
+  });
+
+  it('judges a heredoc and a nowdoc on their body (review of 04b9a90)', () => {
+    const source = method("#[\\Testo\\Filter\\Group(<<<EOT\n!h\nEOT, <<<'N'\n n\nN)]");
+    expect(problems(source)).toEqual([
+      ['<<<EOT\n!h\nEOT', EXCLUSION],
+      ["<<<'N'\n n\nN", WHITESPACE],
+    ]);
+  });
+
   it('checks a Group wherever an attribute can stand: a class, a function, a property', () => {
     const source = [
       '<?php',
