@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MutationRunInfo } from '../../../src/testo/infection/archive';
 import { MutationRun, type MutantStatus } from '../../../src/testo/infection/model';
 import { endNotice } from '../../../src/testo/infection/runEnd';
-import { endedRun, hiddenMutators, shownFromArchive, statusIcon, viewMessage, type ShownMutationRun } from '../../../src/testo/infection/shownRun';
+import { canRerun, endedRun, hiddenMutators, shownFromArchive, statusIcon, viewMessage, type ShownMutationRun } from '../../../src/testo/infection/shownRun';
 
 // Spec S9 criteria 9, 12, 14 with `TestoBundle.properties:197,199,300`; review findings 3, 11 and 13 of 13652e0.
 
@@ -65,5 +65,23 @@ describe('the shown mutation run', () => {
 
   it('hides the mutators left unchecked in Filter by Mutator', () => {
     expect([...hiddenMutators(['Minus', 'Plus', 'Throw'], ['Plus'])]).toEqual(['Minus', 'Throw']);
+  });
+});
+
+// Review of 7026284, point 1: «Rerun These Mutants» is offered only when a click can rerun them, as IDEA disables it
+// while the run holds a process (`KI:TestoMutationEditorMarks.kt:242`) and `MutationReruns.rerun` refuses then.
+describe('canRerun (spec S9, criteria 18, 24)', () => {
+  const live: ShownMutationRun = { dir: '/r/p0/infection/1', run: new MutationRun(), startedAt: 1, localPaths: new Map(), fingerprints: new Map() };
+  const base: ShownMutationRun = { ...live, finishedAt: 2 };
+  const stop = (): Promise<unknown> => Promise.resolve();
+
+  it('reruns an ended run with nothing of it going on', () => {
+    expect(canRerun(base, false)).toBe(true);
+  });
+
+  it('does not while Infection runs, while its stop is unconfirmed, or while a rerun of it goes on', () => {
+    expect(canRerun({ ...live, stop }, false)).toBe(false);
+    expect(canRerun({ ...base, unconfirmed: 'B:300', stop }, false)).toBe(false);
+    expect(canRerun(base, true)).toBe(false);
   });
 });

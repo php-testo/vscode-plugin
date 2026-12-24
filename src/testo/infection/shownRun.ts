@@ -60,6 +60,14 @@ export function isRunning(shown: ShownMutationRun | undefined): boolean {
   return shown?.stop !== undefined && shown.finishedAt === undefined;
 }
 
+/**
+ * Whether finished mutants of [shown] can be rerun now (criteria 18, 24): not while Infection mutates it or its stop is
+ * unconfirmed (criterion 9), nor while [rerunning] another rerun of it (`KI:TestoMutationEditorMarks.kt:242`).
+ */
+export function canRerun(shown: ShownMutationRun, rerunning: boolean): boolean {
+  return shown.stop === undefined && !rerunning;
+}
+
 /** The view message (criteria 9, 12, 14): an unconfirmed stop first, then a failure, else the score. */
 export function viewMessage(shown: ShownMutationRun, now: number): string {
   if (shown.unconfirmed !== undefined) {

@@ -113,3 +113,11 @@ export function mutantsUnder<Row extends { readonly kind: string; readonly mutan
   rows.forEach(visit);
   return [...found];
 }
+
+/** The progress of a rerun of [targets] of the run titled [title]: `B:192` as its title, `B:191` as its message. */
+export function rerunProgress(targets: readonly Mutant[], title: string): { readonly title: string; readonly message: () => string } {
+  return {
+    title: `Rerunning ${String(targets.length)} mutants: ${title}`,
+    message: () => `${String(targets.filter((mutant) => mutant.finished).length)} of ${String(targets.length)} mutants`,
+  };
+}

@@ -4,7 +4,7 @@ import { mutantContext } from '../../testo/infection/apply';
 import { lineActions, type LineAction } from '../../testo/infection/editorMarks';
 import { ignoreInsertion } from '../../testo/infection/ignore';
 import type { Mutant } from '../../testo/infection/model';
-import { isRunning } from '../../testo/infection/shownRun';
+import { canRerun } from '../../testo/infection/shownRun';
 import type { MutationEdits } from './mutationEdits';
 import type { MutationMarks } from './mutationMarks';
 import type { MutationReruns } from './mutationReruns';
@@ -15,6 +15,8 @@ const CODE_ACTION_KIND = vscode.CodeActionKind.QuickFix.append('testo.mutation')
 
 /** The hover and Code Actions of a marked line, and the commands they run (spec S9, criterion 24). */
 export class MutationLineActions implements vscode.HoverProvider, vscode.CodeActionProvider {
+  private lastEdits: { readonly uri: string; readonly version: number; readonly mutant: Mutant; readonly apply: boolean; readonly ignore: boolean } | undefined;
+
   constructor(
     private readonly marks: MutationMarks,
     private readonly view: MutationsView,
@@ -62,10 +64,24 @@ export class MutationLineActions implements vscode.HoverProvider, vscode.CodeAct
       return undefined;
     }
     const single = marked.mutants.length === 1 ? marked.mutants[0] : undefined;
+    const { apply, ignore } = single === undefined ? { apply: false, ignore: false } : this.editsOf(document, single);
+    return lineActions(marked.run.dir, line, marked.mutants, { apply, ignore, rerun: canRerun(marked.run, this.view.rerunState(marked.run.dir).rerunning) });
+  }
+
+  /**
+   * Whether [mutant] can be applied and ignored in [document], worked out once per version of it: VS Code asks for Code
+   * Actions on every move of the cursor, and Ignore parses the whole file.
+   */
+  private editsOf(document: vscode.TextDocument, mutant: Mutant): { readonly apply: boolean; readonly ignore: boolean } {
+    const memo = this.lastEdits;
+    if (memo?.uri === document.uri.toString() && memo.version === document.version && memo.mutant === mutant) {
+      return memo;
+    }
     const text = document.getText();
-    const apply = single !== undefined && mutantContext(text, single) === 'testoMutant.apply';
-    const insertion = apply ? ignoreInsertion(text, single, this.parser) : undefined;
-    return lineActions(marked.run.dir, line, marked.mutants, { apply, ignore: insertion !== undefined && insertion !== 'ignored', rerun: !isRunning(marked.run) });
+    const apply = mutantContext(text, mutant) === 'testoMutant.apply';
+    const insertion = apply ? ignoreInsertion(text, mutant, this.parser) : undefined;
+    this.lastEdits = { uri: document.uri.toString(), version: document.version, mutant, apply, ignore: insertion !== undefined && insertion !== 'ignored' };
+    return this.lastEdits;
   }
 
   private async reveal(dir: string, nodeId: string): Promise<void> {
