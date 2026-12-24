@@ -222,6 +222,29 @@ describe('WorkspaceIndex: updates', () => {
   });
 });
 
+describe('WorkspaceIndex: indexing at start-up (#529)', () => {
+  it('reads 3 000 files without holding the thread for more than 250 ms at a time', async () => {
+    // One synchronous loop over 3 000 files held the extension host's thread for about 0.8 s, 6 000 for 2.1 s: VS Code
+    // reports the host unresponsive after 3 s.
+    const source = readFileSync('test/fixtures/workspace/tests/CalculatorTest.php', 'utf8');
+    const sources = Array.from({ length: 3000 }, (_, i) => [`/ws/tests/F${String(i)}.php`, source.replace('CalculatorTest', `C${String(i)}`)] as const);
+    const index = new WorkspaceIndex(parser);
+    let longest = 0;
+    let last = performance.now();
+    const monitor = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 5);
+    await index.setAll(sources);
+    // One more tick, so the monitor sees a block that lasted to the end.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    clearInterval(monitor);
+    expect(index.pathsUnder('/ws/tests')).toHaveLength(3000);
+    expect(longest).toBeLessThan(250);
+  });
+});
+
 describe('WorkspaceIndex: a class declared twice (spec S2, criterion 26)', () => {
   const declares = (name: string, method: string): string =>
     `<?php namespace App; use Testo\\Test; final class ${name} { #[Test] public function ${method}(): void {} }`;

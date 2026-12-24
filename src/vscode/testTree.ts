@@ -3,6 +3,7 @@ import type { Parser } from 'web-tree-sitter';
 import { duplicateLine, errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
 import type { DiscoveryRules } from '../discovery/findTests';
 import { itemsOf, type ItemSpec } from '../discovery/testItems';
+import { inSlices } from '../discovery/timeSlices';
 import { WorkspaceIndex } from '../discovery/workspaceIndex';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
@@ -143,19 +144,16 @@ export class TestTree implements vscode.Disposable {
       }
     }
     const sources = await Promise.all(files.map(async (uri) => ({ uri, source: await this.readSource(uri) })));
+    // Edits during the slices below go into the new index; the rebuild that follows covers them (#529).
     this.index = new WorkspaceIndex(this.parser);
-    for (const { uri, source } of sources) {
-      if (source !== undefined) {
-        this.index.set(normalizePath(uri.fsPath), source);
-      }
-    }
-    for (const { uri, source } of sources) {
+    await this.index.setAll(sources.flatMap(({ uri, source }) => (source === undefined ? [] : [[normalizePath(uri.fsPath), source] as const])));
+    await inSlices(sources, ({ uri, source }) => {
       if (source === undefined) {
         this.remove(uri);
       } else {
         this.rebuild(uri, 'info');
       }
-    }
+    });
     this.warnDuplicates();
   }
 

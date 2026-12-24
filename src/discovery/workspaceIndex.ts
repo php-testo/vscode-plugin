@@ -3,6 +3,7 @@ import { readDeclarations, type DeclaredClass, type FileDeclarations } from './d
 import { relatedFiles } from './dependants';
 import { normalizePath } from '../testo/locationHint';
 import { testsOf, type FoundTests, type Subclass } from './findTests';
+import { inSlices } from './timeSlices';
 import { symbolsOf, type DuplicateClass, type SymbolTable } from './symbols';
 import type { DiscoveryRules } from './testoRules';
 
@@ -19,6 +20,13 @@ export class WorkspaceIndex {
   set(path: string, source: string): void {
     this.files.set(path, readDeclarations(source, this.parser));
     this.symbols = undefined;
+  }
+
+  /** Reads every file of [sources], a whole workspace at start-up, in slices that let the extension host breathe. */
+  async setAll(sources: Iterable<readonly [string, string]>): Promise<void> {
+    await inSlices(sources, ([path, source]) => {
+      this.set(path, source);
+    });
   }
 
   /** Reads [path] again from [source]; gives the other files to rebuild, those it was or is related to, in path order. */
