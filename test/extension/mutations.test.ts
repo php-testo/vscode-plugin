@@ -190,3 +190,58 @@ describe('the Mutations view (S9.2)', () => {
     assert.equal(refused, ONE_PROCESS_PER_FOLDER);
   });
 });
+
+// Criteria 23, 24 on the fixture run: a file laid out so that the escaped mutant's code is the whole of line 2.
+describe('the mutants in the editor (S9.5)', () => {
+  let api: TestoExtensionApi;
+
+  before(async () => {
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
+    assert.ok(extension, 'the extension is installed');
+    api = await (await extension.activate()).api;
+  });
+
+  it('marks the escaped line, offers its mutants on hover and as Code Actions, and goes with the switch', async () => {
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    const escaped = api.mutations.rows(file).find((row) => row.kind === 'mutant' && row.mutant.hash === ESCAPED_HASH);
+    assert.ok(escaped?.kind === 'mutant' && escaped.mutant.start !== undefined && escaped.mutant.end !== undefined);
+    const { start, end } = escaped.mutant;
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    const folder = fs.mkdtempSync(path.join(workspace, MUTATED_PREFIX));
+    const local = path.join(folder, 'RetryPolicyRunInterceptor.php');
+    const code = 'x'.repeat(end - start + 1);
+    fs.writeFileSync(local, `<?php${' '.repeat(start - 6)}\n${code}\n${' '.repeat(4000)}\n`);
+    try {
+      assert.equal(api.mutations.showArchived(keptRun({ [escaped.mutant.file]: local })), true);
+      const document = await vscode.workspace.openTextDocument(local);
+      await vscode.window.showTextDocument(document);
+      api.mutations.marks.compute();
+
+      const marks = api.mutations.marks.marksOf(local)?.marks;
+      const line = marks?.lines.find((each) => each.line === 1);
+      assert.equal(line?.worst, 'escaped');
+      assert.deepEqual(marks?.underlines.map((each) => [each.start, each.end]), [[{ line: 1, character: 0 }, { line: 1, character: code.length }]]);
+
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, new vscode.Position(1, 0));
+      const hover = hovers.flatMap((each) => each.contents.map((content) => (content instanceof vscode.MarkdownString ? content.value : typeof content === 'string' ? content : ''))).join('\n');
+      assert.match(hover, /\*\*Mutants on Line 2\*\*/);
+      assert.match(hover, /\[Escaped · ReturnRemoval\]\(command:testo\.mutations\.revealMutant\?/);
+
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', document.uri, new vscode.Range(1, 0, 1, 0));
+      const titles = actions.map((action) => action.title);
+      assert.equal(titles[0], 'Escaped · ReturnRemoval');
+      assert.ok(titles.some((title) => /^Rerun These Mutants \(\d+\)$/.test(title)), titles.join(', '));
+
+      await vscode.commands.executeCommand('testo.mutations.hideMarks');
+      assert.equal(api.mutations.marks.marksOf(local), undefined);
+      await vscode.commands.executeCommand('testo.mutations.showMarks');
+      assert.equal(api.mutations.marks.marksOf(local)?.marks.lines.find((each) => each.line === 1)?.worst, 'escaped');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await removeMutatedFolder(folder);
+    }
+  });
+});

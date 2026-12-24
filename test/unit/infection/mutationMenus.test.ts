@@ -42,6 +42,9 @@ function reachable(command: string): boolean {
   );
 }
 
+/** The commands of a marked line's hover and Code Actions (criterion 24): they take a run folder and node ids, not a row. */
+const LINE_COMMANDS = ['testo.mutations.revealMutant', 'testo.mutations.rerunLine', 'testo.mutations.applyMutant', 'testo.mutations.ignoreMutant'];
+
 describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
   const mutationCommands = commands.map((each) => each.command).filter((id) => id.startsWith('testo.mutations.'));
 
@@ -50,7 +53,7 @@ describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
   });
 
   it('puts each of them in the view title, a row menu or the Group By submenu', () => {
-    const unreachable = mutationCommands.filter((id) => id !== 'testo.mutations.showDiff' && !reachable(id));
+    const unreachable = mutationCommands.filter((id) => id !== 'testo.mutations.showDiff' && !LINE_COMMANDS.includes(id) && !reachable(id));
     expect(unreachable).toEqual([]);
   });
 });
@@ -90,5 +93,23 @@ describe('menus that need one mutant or an escaped one (spec S9, criteria 18, 20
     for (const entry of entries) {
       expect(entry.when).toMatch(/testo\.mutations\.hasEscaped/);
     }
+  });
+});
+
+// Criterion 23: «Show Mutants in Editor» is a switch in the view title with per-status toggles
+// (`KI:TestoMutationActions.kt:408-455`); the commands of a marked line are not for the palette.
+describe('the editor marks switch (spec S9, criteria 23, 24)', () => {
+  const titleWhen = (command: string): string | undefined => menus['view/title']?.find((entry) => entry.command === command)?.when;
+  const paletteWhen = (command: string): string | undefined => menus.commandPalette?.find((entry) => entry.command === command)?.when;
+
+  it('shows one of Show and Hide Mutants in Editor in the view title, by the switch', () => {
+    expect(titleWhen('testo.mutations.showMarks')).toMatch(/view == testo\.mutations && !testo\.mutations\.editorMarks/);
+    expect(titleWhen('testo.mutations.hideMarks')).toMatch(/view == testo\.mutations && testo\.mutations\.editorMarks/);
+    expect(titleWhen('testo.mutations.markStatuses')).toMatch(/view == testo\.mutations/);
+  });
+
+  it.each(LINE_COMMANDS)('keeps %s out of the palette', (command) => {
+    expect(commands.some((each) => each.command === command)).toBe(true);
+    expect(paletteWhen(command)).toBe('false');
   });
 });

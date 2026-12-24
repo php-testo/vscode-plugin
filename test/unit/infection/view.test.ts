@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MutationRun, type Mutant, type MutantStatus } from '../../../src/testo/infection/model';
-import { mutationChildren, mutationRoots, type MutationViewOptions, type MutationViewRow } from '../../../src/testo/infection/view';
+import { mutantParent, mutationChildren, mutationRoots, rowId, type MutationViewOptions, type MutationViewRow } from '../../../src/testo/infection/view';
 
 // Spec S9 criteria 13 and 14, with the rows of testo-plugin `TestoMutationPanel.kt:470-598` and the texts of
 // `TestoBundle.properties:214-243`.
@@ -131,5 +131,25 @@ describe('the Mutations view filters (spec S9, criterion 14)', () => {
     const run = sampleRun();
     const options: MutationViewOptions = { ...OPTIONS, hiddenMutators: new Set(['FalseValue']) };
     expect(text(mutationRoots(run, options))).toEqual(['Calc.php | 1 escaped | 3 of 3 | 66% (2/3)']);
+  });
+});
+
+describe('revealing a mutant row (spec S9, criterion 24)', () => {
+  it('finds the row above a mutant under each grouping, and none for a filtered one', () => {
+    const run = sampleRun();
+    const target = run.files[0]?.mutants[0] as Mutant;
+    expect(mutantParent(run, target, OPTIONS)?.label).toBe('Calc.php');
+    expect(mutantParent(run, target, { ...OPTIONS, grouping: 'mutator' })?.label).toBe('Plus');
+    expect(mutantParent(run, target, { ...OPTIONS, grouping: 'status' })?.label).toBe('Escaped');
+    expect(mutantParent(run, target, { ...OPTIONS, hiddenMutators: new Set(['Plus']) })).toBeUndefined();
+  });
+
+  it('gives each row an id unique in the tree', () => {
+    const run = sampleRun();
+    for (const grouping of ['file', 'mutator', 'status'] as const) {
+      const options = { ...OPTIONS, grouping };
+      const rows = mutationRoots(run, options).flatMap((root) => [root, ...mutationChildren(run, root, options)]);
+      expect(new Set(rows.map(rowId)).size).toBe(rows.length);
+    }
   });
 });
