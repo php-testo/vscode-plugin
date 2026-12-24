@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { locationKey, readEventLog, RunRecorder, runLabel } from '../../src/testo/runArchive';
+import { historyKeep, locationKey, readEventLog, RunRecorder, runLabel, testsFileText } from '../../src/testo/runArchive';
 
 const START = 1_700_000_000_000;
 
@@ -126,5 +126,34 @@ describe('locationKey (S7 criterion 4)', () => {
     const location = (root: string) => ({ path: `${root}/tests/A.php`, symbol: '\\A' });
 
     expect(locationKey('one', '/x/one', location('/x/one'))).not.toBe(locationKey('two', '/y/two', location('/y/two')));
+  });
+});
+
+describe('testsFileText (S7 criterion 4)', () => {
+  it('lists each distinct location key once, in the order the tests started', () => {
+    expect(testsFileText(['w/a.php::\\A::x', 'w/b.php::\\B', 'w/a.php::\\A::x'])).toBe('w/a.php::\\A::x\nw/b.php::\\B\n');
+  });
+
+  it('gives no file when no test started', () => {
+    expect(testsFileText([])).toBeUndefined();
+  });
+
+  it('keeps at most 50 000 lines', () => {
+    const keys = Array.from({ length: 50_001 }, (_, index) => `w/t.php::\\T::m${String(index)}`);
+
+    expect(testsFileText(keys)?.split('\n').filter((line) => line !== '')).toHaveLength(50_000);
+  });
+});
+
+describe('historyKeep (S7 criterion 27)', () => {
+  it('takes a whole number from 1 up', () => {
+    expect(historyKeep(1)).toBe(1);
+    expect(historyKeep(50)).toBe(50);
+  });
+
+  it('uses 10 for anything else', () => {
+    for (const value of [0, -3, 2.5, '5', null, undefined, Number.NaN]) {
+      expect(historyKeep(value)).toBe(10);
+    }
   });
 });
