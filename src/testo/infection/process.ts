@@ -1,0 +1,256 @@
+import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import type { ProcessCommand } from '../containerCommand';
+import type { MutationStream } from './stream';
+
+/** How an Infection process ended, or what a stop of it found. */
+export type ToolOutcome =
+  | { readonly kind: 'exited'; readonly exitCode: number | null }
+  | { readonly kind: 'stopped'; readonly exitCode: number | null }
+  | { readonly kind: 'notStarted'; readonly reason: string }
+  /** Told to stop, it did not close in time: it may still run and read its inputs (criterion 9). */
+  | { readonly kind: 'unconfirmed'; readonly reason: string };
+
+/** What a mutation run needs of a child process; Node's `ChildProcess` with pipes is one. */
+export interface ToolChild {
+  readonly pid?: number | undefined;
+  readonly stdout: NodeJS.ReadableStream;
+  readonly stderr: NodeJS.ReadableStream;
+  on(event: 'close', listener: (code: number | null) => void): unknown;
+  on(event: 'error', listener: (error: Error) => void): unknown;
+}
+
+export type SpawnTool = (
+  file: string,
+  args: readonly string[],
+  options: { readonly cwd: string; readonly env?: Readonly<Record<string, string | undefined>> },
+) => ToolChild;
+
+/** Ends the process [pid] and its children; resolves why it could not, or undefined. */
+export type KillTree = (pid: number) => Promise<string | undefined>;
+
+export interface InfectionProcessSpec {
+  /** `<testo.php> <infection> <arguments>` (criterion 6), or that under a command prefix. */
+  readonly command: ProcessCommand;
+  readonly cwd: string;
+  /** The child's whole environment; absent: the extension's own is inherited. */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  /** Gets the command line first, then every chunk Infection prints; its `onLine` is what `stream.log` keeps. */
+  readonly stream: MutationStream;
+  /** The copied reports, `<run folder>/p<N>/infection/<ms>/coverage`, deleted once no process can read them. */
+  readonly coverage: string;
+  /** Runs once the process is known to be gone and the copy is deleted: the run's inputs may be released. */
+  readonly onReleased?: () => void;
+  readonly spawn?: SpawnTool;
+  readonly killTree?: KillTree;
+  /** How long a stop waits for the process to close; 10 s unless a test gives another. */
+  readonly stopTimeoutMs?: number;
+}
+
+export interface InfectionProcess {
+  /** The first outcome: the exit, a confirmed stop, or the unconfirmed stop that left the process behind. */
+  readonly ended: Promise<ToolOutcome>;
+  /** Ends the process tree; after an unconfirmed stop, tries again (criterion 9, «Use Stop to try again»). */
+  stop(): Promise<ToolOutcome>;
+  /** Whether a stop went unconfirmed and the process has not closed since. */
+  readonly holdsProcess: boolean;
+}
+
+const STOP_TIMEOUT_MS = 10_000;
+
+/**
+ * Runs Infection in the process's working directory (spec S9, criteria 6, 9; `KI:TestoToolProcess.kt`): its output
+ * goes to [spec.stream], the coverage copy goes once the process has exited, and a stop ends the whole tree, since
+ * Infection runs its tests in child processes. A stop that cannot confirm the end keeps the copy and stops reading.
+ */
+export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
+  const stopTimeout = spec.stopTimeoutMs ?? STOP_TIMEOUT_MS;
+  const killTree = spec.killTree ?? killProcessTree;
+  let settle: (outcome: ToolOutcome) => void = () => undefined;
+  const ended = new Promise<ToolOutcome>((resolve) => {
+    let settled = false;
+    settle = (outcome) => {
+      if (!settled) {
+        settled = true;
+        resolve(outcome);
+      }
+    };
+  });
+  let released = false;
+  const release = (): void => {
+    if (!released) {
+      released = true;
+      rmSync(spec.coverage, { recursive: true, force: true });
+      spec.onReleased?.();
+    }
+  };
+
+  spec.stream.feed(`$ ${spec.command.echo}\n`, 'stdout');
+  let child: ToolChild;
+  try {
+    child = (spec.spawn ?? nodeSpawn)(spec.command.file, spec.command.args, {
+      cwd: spec.cwd,
+      ...(spec.environment === undefined ? {} : { env: spec.environment }),
+    });
+  } catch (error) {
+    release();
+    settle({ kind: 'notStarted', reason: messageOf(error) });
+    return { ended, stop: () => ended, holdsProcess: false };
+  }
+
+  let reading = true;
+  let stopping = false;
+  let unconfirmed = false;
+  let closedCode: { readonly code: number | null } | undefined;
+  let startError: string | undefined;
+  for (const [from, readable] of [
+    ['stdout', child.stdout],
+    ['stderr', child.stderr],
+  ] as const) {
+    readable.setEncoding('utf8');
+    readable.on('data', (chunk: string) => {
+      if (reading) {
+        spec.stream.feed(chunk, from);
+      }
+    });
+  }
+  child.on('error', (error) => {
+    startError ??= error.message;
+  });
+  const closed = new Promise<number | null>((resolve) => {
+    child.on('close', (code) => {
+      closedCode = { code };
+      if (reading) {
+        reading = false;
+        spec.stream.flush();
+      }
+      if (startError !== undefined) {
+        settle({ kind: 'notStarted', reason: startError });
+      } else {
+        settle(stopping ? { kind: 'stopped', exitCode: code } : { kind: 'exited', exitCode: code });
+      }
+      release();
+      resolve(code);
+    });
+  });
+
+  const stop = async (): Promise<ToolOutcome> => {
+    if (closedCode !== undefined && !unconfirmed) {
+      return ended;
+    }
+    stopping = true;
+    const pid = child.pid;
+    let reason: string | undefined;
+    try {
+      reason = pid === undefined ? 'Infection has no process id' : await killTree(pid);
+    } catch (error) {
+      reason = messageOf(error);
+    }
+    const code = await closedWithin(closed, stopTimeout);
+    if (code !== undefined) {
+      return { kind: 'stopped', exitCode: code.code };
+    }
+    unconfirmed = true;
+    reading = false;
+    const outcome: ToolOutcome = {
+      kind: 'unconfirmed',
+      reason: reason ?? `Infection did not exit within ${String(stopTimeout / 1000)} s after it was told to stop`,
+    };
+    settle(outcome);
+    return outcome;
+  };
+
+  return {
+    ended,
+    stop,
+    get holdsProcess() {
+      return unconfirmed && closedCode === undefined;
+    },
+  };
+}
+
+/** The command that ends a process tree on [platform]; undefined where the process group is signalled instead. */
+export function treeKillCommand(platform: NodeJS.Platform, pid: number): { file: string; args: string[] } | undefined {
+  return platform === 'win32' ? { file: 'taskkill', args: ['/PID', String(pid), '/T', '/F'] } : undefined;
+}
+
+/** `B:300`. */
+export function unconfirmedText(reason: string): string {
+  return `Could not confirm that Infection has stopped: ${reason}. Its temporary files are kept. Use Stop to try again.`;
+}
+
+/** `B:301`: an unconfirmed stop found after a restart. */
+export function unconfirmedRestoredText(reason: string): string {
+  return `The previous session could not confirm that Infection stopped: ${reason}. Its temporary files are kept; the process may still be running in that interpreter.`;
+}
+
+/** `B:302`: before a new start on a process whose earlier run went unconfirmed. */
+export function mayLingerText(reason: string): string {
+  return `An earlier Infection process of this run may still be running (${reason}): check the processes in that interpreter.`;
+}
+
+/** The time a process group gets after SIGTERM before SIGKILL. */
+const KILL_GRACE_MS = 3_000;
+
+const killProcessTree: KillTree = (pid) => {
+  const command = treeKillCommand(process.platform, pid);
+  if (command === undefined) {
+    signalGroup(pid, 'SIGTERM');
+    setTimeout(() => {
+      signalGroup(pid, 'SIGKILL');
+    }, KILL_GRACE_MS).unref();
+    return Promise.resolve(undefined);
+  }
+  return new Promise((resolve) => {
+    let errors = '';
+    const taskkill = spawn(command.file, command.args, { windowsHide: true });
+    taskkill.stderr.on('data', (chunk: Buffer) => {
+      errors += chunk.toString();
+    });
+    taskkill.on('error', (error) => {
+      resolve(`taskkill could not start: ${error.message}`);
+    });
+    taskkill.on('close', (code) => {
+      // 128: the process was already gone.
+      resolve(code === 0 || code === 128 ? undefined : `taskkill exited with code ${String(code)}: ${errors.trim()}`);
+    });
+  });
+};
+
+/** Signals the group Infection leads (it was spawned detached), or the process alone when there is no group. */
+function signalGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    try {
+      process.kill(pid, signal);
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+function closedWithin(closed: Promise<number | null>, ms: number): Promise<{ readonly code: number | null } | undefined> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(undefined);
+    }, ms);
+    void closed.then((code) => {
+      clearTimeout(timer);
+      resolve({ code });
+    });
+  });
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const nodeSpawn: SpawnTool = (file, args, options) =>
+  spawn(file, [...args], {
+    cwd: options.cwd,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    // A group of its own on Unix, so a stop reaches Infection's test processes too.
+    detached: process.platform !== 'win32',
+    windowsHide: true,
+  });
