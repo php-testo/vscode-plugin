@@ -1,6 +1,5 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { Parser } from 'web-tree-sitter';
 import { errorLine } from './discovery/discoveryLog';
 import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
@@ -61,23 +60,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   const gate = new TestoGate();
   context.subscriptions.push(gate);
   await gate.start();
-  return { enabled: () => gate.isEnabled(), api: gate.whenTesto.then(() => startTesto(context)) };
+  const api = gate.whenTesto.then(() => startTesto(context));
+  // Nothing but the tests awaits [api]: without this handler a failed start would be an unhandled rejection.
+  api.catch(() => undefined);
+  return { enabled: () => gate.isEnabled(), api };
 }
 
+/** Starts Testo; a failure is told in the «Testo» output channel and an error message, and rejects. */
 async function startTesto(context: vscode.ExtensionContext): Promise<TestoExtensionApi> {
   const log = new DiscoveryChannel();
   context.subscriptions.push(log);
-  const distDirectory = path.join(context.extensionPath, 'dist');
-  let parser: Parser;
   try {
-    parser = await loadPhpParser({
-      runtimeDirectory: distDirectory,
-      grammar: path.join(distDirectory, 'tree-sitter-php.wasm'),
-    });
+    return await buildTesto(context, log);
   } catch (error) {
-    log.error(errorLine('Cannot load the PHP parser, so no test is discovered', error));
+    const line = errorLine('Testo cannot start, so no test is discovered', error);
+    log.error(line);
+    void vscode.window.showErrorMessage(line);
     throw error;
   }
+}
+
+async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChannel): Promise<TestoExtensionApi> {
+  const distDirectory = path.join(context.extensionPath, 'dist');
+  const parser = await loadPhpParser({
+    runtimeDirectory: distDirectory,
+    grammar: path.join(distDirectory, 'tree-sitter-php.wasm'),
+  });
   const controller = vscode.tests.createTestController('testo', 'Testo');
   const configs = new SuiteConfigs(parser, log);
   const tree = new TestTree(controller, parser, log, configs);
