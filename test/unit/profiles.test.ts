@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffProfiles, profileLabel, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
+import { diffProfiles, profileLabel, recordedProfile, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -239,5 +239,14 @@ describe('sameProfiles (S11 criterion 19, review point 6)', () => {
     expect(sameProfiles(applied, [profile('Db', { groups: ['db'], settings: { php: 'php8.4' } })])).toBe(false);
     expect(sameProfiles(applied, [profile('Db', { groups: ['db', 'slow'] })])).toBe(false);
     expect(sameProfiles(applied, [])).toBe(false);
+  });
+});
+
+describe('recordedProfile (S11 criteria 23, 24)', () => {
+  it('finds the named profile a run recorded, whatever its kinds now; none for a run without a name or a name gone', () => {
+    const db = profile('Db', { kinds: ['run'], settings: { 'infection.threads': 'max' } });
+    expect(recordedProfile('Db', [profile('Api'), db])).toBe(db);
+    expect(recordedProfile('Gone', [db])).toBeUndefined();
+    expect(recordedProfile(undefined, [db])).toBeUndefined();
   });
 });

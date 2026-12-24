@@ -1,5 +1,5 @@
 // @vitest-environment testo-happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createForm, type Form } from '../../../../media/form/form';
 import type { SettingsSnapshot } from '../../../../src/form/model/drafts';
 import { FormModel } from '../../../../src/form/model/formModel';
@@ -176,6 +176,42 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     expect(field('executable').querySelector('input')).toBe(input);
     draw();
     expect(field('php').querySelector<HTMLInputElement>('input')?.value).toBe('php9');
+  });
+
+  // Review of 98955ad, finding 1: a new tab draws the view that reveals Mutation, then the reply to its own `ready`.
+  it('keeps the revealed section in view across the next redraws of the entry; another entry starts at the top', () => {
+    const details = (): HTMLElement | null => container.querySelector<HTMLElement>('.details');
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      const scroller = this.closest<HTMLElement>('.details');
+      if (scroller !== null) {
+        scroller.scrollTop = 500;
+      }
+    });
+    try {
+      form.receive({ type: 'view', view: model.view(), reveal: 'Mutation' });
+      draw();
+      draw();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(details()?.scrollTop).toBe(500);
+
+    selectDb();
+    expect(details()?.scrollTop).toBe(0);
+  });
+
+  it('scrolls to the section a view reveals, and only for that view (criterion 23)', () => {
+    const scrolled: string[] = [];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this.querySelector('h2')?.textContent ?? this.tagName);
+    });
+    try {
+      form.receive({ type: 'view', view: model.view(), reveal: 'Mutation' });
+      draw();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(scrolled).toEqual(['Mutation']);
   });
 
   it('adds no tag on the Enter that confirms an input method candidate (review 50849e4, 2)', () => {

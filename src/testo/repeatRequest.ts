@@ -68,6 +68,22 @@ export function repeatNotice(rebuilt: RepeatRequest<unknown>): { readonly severi
   return rebuilt.missing.length === 0 ? undefined : { severity: 'warning', text: `These tests of the run no longer exist: ${rebuilt.missing.join(', ')}` };
 }
 
+/** The profile Repeat Run starts: a named profile of the run's kind, or a built-in one. */
+export type RepeatTarget = { readonly named: string; readonly kind: HistoryProfile } | { readonly builtIn: HistoryProfile };
+
+/**
+ * The profile a repeated run takes (spec S11, criterion 24): the named profile [recorded] used when one of that name
+ * still has its kind, else the built-in profile {@link repeatProfile} picks.
+ */
+export function repeatTarget(
+  recorded: { readonly profile: HistoryProfile; readonly profileName?: string },
+  registered: ReadonlySet<HistoryProfile>,
+  hasNamed: (name: string, kind: HistoryProfile) => boolean,
+): RepeatTarget {
+  const { profile, profileName } = recorded;
+  return profileName !== undefined && hasNamed(profileName, profile) ? { named: profileName, kind: profile } : { builtIn: repeatProfile(profile, registered) };
+}
+
 /** The profile a repeated run takes: the recorded one when it is registered, else Run (criterion 17). */
 export function repeatProfile(recorded: HistoryProfile, registered: ReadonlySet<HistoryProfile>): HistoryProfile {
   return registered.has(recorded) ? recorded : 'run';

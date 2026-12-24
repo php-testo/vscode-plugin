@@ -1,12 +1,14 @@
 import { PROFILE_KINDS, type ProfileKind } from '../testo/profiles';
 import type { EnvRow, FieldValue } from './model/drafts';
-import { FIELDS, type FieldKey } from './model/fields';
+import { FIELDS, type FieldKey, type FormSection } from './model/fields';
 import type { FormView } from './model/formModel';
 
 /** A message from the extension to the form's webview: everything it draws. */
 export interface FormHostMessage {
   readonly type: 'view';
   readonly view: FormView;
+  /** The section to scroll to once this view is drawn: the form was opened at it (criterion 23). */
+  readonly reveal?: FormSection;
 }
 
 /** A message from the form's webview: an edit or a button; the extension host holds the edits (criterion 22). */

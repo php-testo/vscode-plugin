@@ -51,6 +51,8 @@ export interface RunEnding {
 export interface RunManifest extends Partial<RunEnding> {
   readonly format: typeof MANIFEST_FORMAT;
   readonly profile: HistoryProfile;
+  /** The named profile the run used, besides its profile id (spec S11, criterion 24). */
+  readonly profileName?: string;
   /** The workspace folder paths of the run (S5 criterion 5). */
   readonly folders: readonly string[];
   readonly label: string;
@@ -97,6 +99,7 @@ export function readManifest(text: string): ManifestRead {
 function isManifest(v: Record<string, unknown>): v is Record<string, unknown> & RunManifest {
   return (
     isProfile(v['profile']) &&
+    optional(v['profileName'], (each) => typeof each === 'string') &&
     isStrings(v['folders']) &&
     typeof v['label'] === 'string' &&
     typeof v['startedAt'] === 'number' &&

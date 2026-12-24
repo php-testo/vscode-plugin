@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatNotice, repeatProfile, repeatRequest, scopeRequest } from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatNotice, repeatProfile, repeatRequest, repeatTarget, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -90,6 +90,24 @@ describe('repeatProfile (S7 criterion 17)', () => {
   it('takes the recorded profile when it is registered, else Run', () => {
     expect(repeatProfile('coverage', new Set(['run', 'debug', 'coverage']))).toBe('coverage');
     expect(repeatProfile('mutation', new Set(['run', 'debug', 'coverage']))).toBe('run');
+  });
+});
+
+describe('repeatTarget (S11 criterion 24)', () => {
+  const builtIns = new Set(['run', 'debug', 'coverage', 'mutation'] as const);
+  const named = (...known: string[]) => (name: string, kind: string): boolean => known.includes(`${name}/${kind}`);
+
+  it('takes the named profile the run recorded, of the same kind', () => {
+    expect(repeatTarget({ profile: 'mutation', profileName: 'Db' }, builtIns, named('Db/mutation'))).toEqual({ named: 'Db', kind: 'mutation' });
+  });
+
+  it('takes the built-in profile of the same kind when the name is gone, or has lost that kind', () => {
+    expect(repeatTarget({ profile: 'coverage', profileName: 'Gone' }, builtIns, named('Db/coverage'))).toEqual({ builtIn: 'coverage' });
+    expect(repeatTarget({ profile: 'coverage', profileName: 'Db' }, builtIns, named('Db/run'))).toEqual({ builtIn: 'coverage' });
+  });
+
+  it('takes the recorded built-in profile when the run used none', () => {
+    expect(repeatTarget({ profile: 'debug' }, builtIns, named('Db/debug'))).toEqual({ builtIn: 'debug' });
   });
 });
 

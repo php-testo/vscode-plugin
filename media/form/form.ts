@@ -13,12 +13,22 @@ export function createForm(container: HTMLElement, post: (message: FormWebviewMe
   let composing = false;
   let shown: string | undefined;
   const draw = (message: FormHostMessage): void => {
+    const same = message.view.selected === shown;
     const focus = focused(container);
-    const typed = message.view.selected === shown ? typedTags(container) : new Map<string, string>();
+    const typed = same ? typedTags(container) : new Map<string, string>();
+    // A redraw builds a new scroll container: the entry shown again keeps its place, a new one starts at the top.
+    const scrollTop = same ? container.querySelector('.details')?.scrollTop : undefined;
     shown = message.view.selected;
     container.replaceChildren(page(message.view, post));
     restore(container, focus);
     restoreTags(container, typed);
+    const details = container.querySelector('.details');
+    if (scrollTop !== undefined && details !== null) {
+      details.scrollTop = scrollTop;
+    }
+    if (message.reveal !== undefined) {
+      container.querySelector(`section[data-section="${message.reveal}"]`)?.scrollIntoView({ block: 'start' });
+    }
   };
   // A redraw replaces the input an input method composes in, which ends the composition: no view is drawn during one.
   // A view that came then is older than the committed text, whose own reply draws next.
@@ -120,7 +130,9 @@ function details(view: FormView, post: (message: FormWebviewMessage) => void): H
         post({ type: 'setField', id, key: field.key, value });
       }),
     );
-    parts.push(element('section', 'section', element('h2', '', section.title), ...fields));
+    const shown = element('section', 'section', element('h2', '', section.title), ...fields);
+    shown.dataset['section'] = section.title;
+    parts.push(shown);
   }
   parts.push(footer(view, post));
   return element('div', 'details', ...parts);

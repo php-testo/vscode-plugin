@@ -78,6 +78,14 @@ describe('Testo run configuration form (S11.2)', () => {
     assert.ok(view().groups.includes('arithmetic'), 'the Group names come from the test tree (criterion 14)');
   });
 
+  // Criterion 23: «Mutation Options…» of the Mutations view opens the folder defaults of the shown run's folder.
+  it('opens at the folder defaults from «Mutation Options…»', async () => {
+    await vscode.commands.executeCommand('testo.mutations.options');
+    const selected = view().entries.find((each) => each.id === view().selected);
+    assert.equal(selected?.detail, 'Folder defaults');
+    assert.ok(view().sections.some((section) => section.title === 'Mutation'), 'the form has the Mutation section');
+  });
+
   // Criteria 16, 18: a new profile is «Unnamed» with all four kinds and goes to the workspace list; folder defaults go
   // to the folder, and a profile the user did not touch keeps its keys.
   it('saves a new profile to the workspace list and a folder default to the folder', async () => {

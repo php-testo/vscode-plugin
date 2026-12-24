@@ -10,7 +10,7 @@ import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
-import { ConfigForm } from './vscode/configForm';
+import { ConfigForm, defaultFolder } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { registerEditorHelpers } from './vscode/editorHelpers';
@@ -181,7 +181,15 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   );
   const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list(), (row) => history.runFolderOf(row));
   mutationCommands.runEnded = () => { history.mutationRunEnded(); };
+  history.namedRunner = (name, kind) => {
+    const named = namedProfiles.find(name, kind);
+    return named === undefined ? undefined : async (request, token) => { await named.runHandler(request, token); };
+  };
+  mutationCommands.openOptions = (target) => { configForm.open(target); };
+  mutationCommands.optionsFallback = defaultFolder;
+  mutationCommands.optionsProfiles = () => namedProfiles.list.map((profile) => profile.name);
   const mutationStarter = new MutationStarter(mutationArchive, mutationCommands, phpLocator);
+  mutationStarter.namedProfiles = () => namedProfiles.list;
   runner.mutationRunEnded = (runFolder, values) => void mutationStarter.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
