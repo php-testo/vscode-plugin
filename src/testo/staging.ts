@@ -92,7 +92,8 @@ export class RunStaging {
   /**
    * After process [index] closed its output (criterion 19): copies its staged files into [processFolder] (its
    * `<run folder>/p<N>/`, undefined when the run has none), removes them, its folder and pid file, then the run's
-   * folder and `.testo-staging` when nothing else is left in them. Returns the warnings to show (criteria 20, 25).
+   * folder and `.testo-staging` when nothing else is left in them. A file it could not copy stays, and so do the
+   * folders that hold it. Returns the warnings to show (criteria 20, 25).
    */
   cleanUp(cwd: string, index: number, processFolder: string | undefined): string[] {
     const paths = stagingPaths(cwd, this.runId, index);
@@ -122,11 +123,12 @@ export class RunStaging {
             this.fs.copyFile(file, path.posix.join(normalizePath(processFolder), path.posix.relative(paths.process, file)));
           } catch (error) {
             warnings.push(`Could not copy ${named(file)} from ${STAGING_FOLDER}: ${reason(error)}.`);
+            continue;
           }
         }
         remove(file, false);
       }
-      if (this.fs.exists(folder)) {
+      if (this.fs.exists(folder) && this.fs.entries(folder).length === 0) {
         remove(folder, true);
       }
     };
