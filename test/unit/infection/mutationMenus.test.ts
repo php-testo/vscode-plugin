@@ -54,3 +54,19 @@ describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
     expect(unreachable).toEqual([]);
   });
 });
+
+// Criterion 22: «Tests» is for one mutant (`KI:TestoMutationActions.kt:360`, `singleOrNull`); «Copy Mutation ID» takes
+// every selected mutant (`KI:TestoMutationActions.kt:183-190`).
+describe('Tests and Copy Mutation ID of a mutant row (spec S9, criterion 22)', () => {
+  const rowEntry = (command: string): MenuEntry | undefined => menus['view/item/context']?.find((entry) => entry.command === command);
+
+  it('offers Tests on one mutant row only', () => {
+    expect(rowEntry('testo.mutations.tests')?.when).toMatch(/viewItem =~ \/\^testoMutant\/ && !listMultiSelection/);
+  });
+
+  it('offers Copy Mutation ID on mutant rows, a multiple selection too', () => {
+    const when = rowEntry('testo.mutations.copyId')?.when ?? '';
+    expect(when).toMatch(/viewItem =~ \/\^testoMutant\//);
+    expect(when).not.toMatch(/listMultiSelection/);
+  });
+});

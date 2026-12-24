@@ -414,6 +414,16 @@
         "category": "Testo"
       },
       {
+        "command": "testo.mutations.tests",
+        "title": "Tests",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutations.copyId",
+        "title": "Copy Mutation ID",
+        "category": "Testo"
+      },
+      {
         "command": "testo.mutations.rerun",
         "title": "Rerun Mutants",
         "category": "Testo",
@@ -798,6 +808,14 @@
           "when": "false"
         },
         {
+          "command": "testo.mutations.tests",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.copyId",
+          "when": "false"
+        },
+        {
           "command": "testo.mutations.rerunEscaped",
           "when": "testo.enabled && testo.mutations.shown && !testo.mutations.running && !testo.mutations.rerunning"
         },
@@ -897,6 +915,11 @@
           "group": "navigation@0"
         },
         {
+          "command": "testo.mutations.tests",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant/ && !listMultiSelection",
+          "group": "3_tests@1"
+        },
+        {
           "command": "testo.mutations.apply",
           "when": "testo.enabled && view == testo.mutations && viewItem == testoMutant.apply",
           "group": "4_edit@1"
@@ -925,6 +948,11 @@
           "command": "testo.mutations.showOutput",
           "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant/",
           "group": "navigation@2"
+        },
+        {
+          "command": "testo.mutations.copyId",
+          "when": "testo.enabled && view == testo.mutations && viewItem =~ /^testoMutant/",
+          "group": "9_copy@1"
         }
       ],
       "testo.mutations.groupBy": [

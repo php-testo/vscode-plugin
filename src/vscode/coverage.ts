@@ -109,7 +109,7 @@ export class CoverageStore {
 }
 
 /** The method and function items of [tree] in the workspace folders of [folders], by covering-test key (criterion 16). */
-function testItemsByKey(tree: TestTree, folders: ReadonlySet<string>): Map<string, vscode.TestItem> {
+export function testItemsByKey(tree: TestTree, folders: ReadonlySet<string>): Map<string, vscode.TestItem> {
   const items = new Map<string, vscode.TestItem>();
   const visit = (item: vscode.TestItem): void => {
     const location = tree.locationOf(item);
