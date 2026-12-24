@@ -59,20 +59,15 @@ export interface MutationLaunchSpec {
   readonly stopTimeoutMs?: number;
 }
 
-/** What becomes of a finished run's folder (`KI:TestoMutationModel.kt:375-385`). */
-export type MutationRunFate = 'keep' | 'discard' | 'keepUnconfirmed';
+/**
+ * What becomes of a finished run's folder (`KI:TestoMutationModel.kt:375-385`). The plugin's KEEP_UNCONFIRMED has no
+ * counterpart: only a stop leaves a process unconfirmed, and a stopped run is kept.
+ */
+export type MutationRunFate = 'keep' | 'discard';
 
-/** A failed run (criterion 12) is discarded, unless its process may still be alive and its summary must say so. */
-export function mutationRunFate(state: {
-  readonly stopped: boolean;
-  readonly exitCode: number | null;
-  readonly mutants: number;
-  readonly unconfirmed: boolean;
-}): MutationRunFate {
-  if (state.stopped || !endedBeforeFirstMutant(state.exitCode, state.mutants)) {
-    return 'keep';
-  }
-  return state.unconfirmed ? 'keepUnconfirmed' : 'discard';
+/** A failed run (criterion 12) is discarded; a stopped one is kept. */
+export function mutationRunFate(state: { readonly stopped: boolean; readonly exitCode: number | null; readonly mutants: number }): MutationRunFate {
+  return state.stopped || !endedBeforeFirstMutant(state.exitCode, state.mutants) ? 'keep' : 'discard';
 }
 
 /** A mutation run that ended. */
@@ -184,14 +179,9 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     if (!ended || info.unconfirmedReason === undefined) {
       return;
     }
-    // Kept only to say its process may be alive: now that it is not, a failed run goes like any other.
+    // Its process is gone: the summary no longer warns the next start.
     info = withoutUnconfirmed(info);
-    const fate = mutationRunFate({ stopped: info.stopped, exitCode: info.exitCode, mutants: run.mutants.length, unconfirmed: false });
-    if (fate === 'discard') {
-      spec.archive.discard(dir);
-    } else {
-      spec.archive.writeSummary(dir, run, info);
-    }
+    spec.archive.writeSummary(dir, run, info);
   };
 
   const stopMutation = spec.stop;
@@ -252,14 +242,12 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       ...(outcome.kind === 'unconfirmed' ? { unconfirmedReason: outcome.reason, unconfirmedAt: now() } : {}),
     };
     ended = true;
-    const fate = mutationRunFate({ stopped, exitCode, mutants: run.mutants.length, unconfirmed: outcome.kind === 'unconfirmed' });
+    const fate = mutationRunFate({ stopped, exitCode, mutants: run.mutants.length });
     if (fate === 'discard') {
       spec.archive.discard(dir);
     } else {
       spec.archive.writeSummary(dir, run, info);
-      if (fate === 'keep') {
-        spec.archive.prune(root);
-      }
+      spec.archive.prune(root);
     }
     return { run, info, outcome, fate };
   });

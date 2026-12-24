@@ -308,10 +308,9 @@ describe('startMutationRun: an unconfirmed stop (spec S9, criterion 9)', () => {
 
 describe('mutationRunFate (`KI:TestoMutationModel.kt:372-385`)', () => {
   it('keeps a run with mutants, a stopped one and a clean exit; discards a failure before the first mutant', () => {
-    expect(mutationRunFate({ stopped: false, exitCode: 0, mutants: 0, unconfirmed: false })).toBe('keep');
-    expect(mutationRunFate({ stopped: false, exitCode: 2, mutants: 3, unconfirmed: false })).toBe('keep');
-    expect(mutationRunFate({ stopped: true, exitCode: null, mutants: 0, unconfirmed: false })).toBe('keep');
-    expect(mutationRunFate({ stopped: false, exitCode: 1, mutants: 0, unconfirmed: false })).toBe('discard');
-    expect(mutationRunFate({ stopped: false, exitCode: null, mutants: 0, unconfirmed: true })).toBe('keepUnconfirmed');
+    expect(mutationRunFate({ stopped: false, exitCode: 0, mutants: 0 })).toBe('keep');
+    expect(mutationRunFate({ stopped: false, exitCode: 2, mutants: 3 })).toBe('keep');
+    expect(mutationRunFate({ stopped: true, exitCode: null, mutants: 0 })).toBe('keep');
+    expect(mutationRunFate({ stopped: false, exitCode: 1, mutants: 0 })).toBe('discard');
   });
 });
