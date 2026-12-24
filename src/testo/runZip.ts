@@ -1,0 +1,102 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { unzipSync, zipSync } from 'fflate';
+import { readManifestFile, reason, recordOf, runStamp, writeAtomically } from './runFolderFiles';
+
+/** Shown when an imported zip holds no complete run (S7 criterion 22, `B:136`). */
+export const NO_RUN = 'That archive holds no Testo run.';
+
+export const exportedMessage = (file: string): string => `Testo run exported to ${file}`;
+export const exportFailedMessage = (why: string): string => `Could not export the Testo run: ${why}.`;
+
+export type ExportResult = { readonly kind: 'exported' } | { readonly kind: 'failed'; readonly reason: string };
+
+/** An import: the run moved into `runs/<id>`, a zip of no complete run, or a run of a newer `run.json` format. */
+export type ImportResult =
+  | { readonly kind: 'imported'; readonly id: string; readonly path: string }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'newer' };
+
+/**
+ * The name an export is offered under (criterion 20): [label] with each run of characters outside `[A-Za-z0-9._-]` made
+ * `-` and trimmed of `-`, `testo-run` when nothing is left, then `-<start time in epoch ms>.zip`.
+ */
+export function exportFileName(label: string, startedAt: number): string {
+  const name = label.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'testo-run';
+  return `${name}-${String(startedAt)}.zip`;
+}
+
+/** Zips every file of the run folder [folder] into [target] (criterion 20). */
+export function exportRun(folder: string, target: string): ExportResult {
+  try {
+    const entries: Record<string, Uint8Array> = {};
+    for (const file of filesIn(folder)) {
+      entries[path.relative(folder, file).split(path.sep).join('/')] = readFileSync(file);
+    }
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, zipSync(entries));
+    return { kind: 'exported' };
+  } catch (error) {
+    return { kind: 'failed', reason: reason(error) };
+  }
+}
+
+/**
+ * Imports the exported run [zip] into `<storage>/runs/` (criteria 21, 22): unpacks it into a staging folder outside
+ * `runs/`, skipping entries that would land outside it, checks its `run.json`, then moves it to the id of its start time,
+ * `-2`, `-3` on a clash, and locks it. Nothing is left behind when it is no run. [now] names the staging folder.
+ */
+export function importRun(storage: string, zip: string, now: () => number = Date.now): ImportResult {
+  const staging = path.join(storage, `import-${String(now())}`);
+  try {
+    unpack(unzipSync(readFileSync(zip)), staging);
+    const read = readManifestFile(recordOf(staging));
+    if (read.kind !== 'manifest' || !read.complete) {
+      rmSync(staging, { recursive: true, force: true });
+      return read.kind === 'newer' ? read : { kind: 'none' };
+    }
+    const runs = path.join(storage, 'runs');
+    mkdirSync(runs, { recursive: true });
+    const id = freeId(runs, runStamp(read.manifest.startedAt));
+    const target = path.join(runs, id);
+    renameSync(staging, target);
+    writeAtomically(recordOf(target), { ...read.manifest, retention: 'locked' });
+    return { kind: 'imported', id, path: target };
+  } catch {
+    rmSync(staging, { recursive: true, force: true });
+    return { kind: 'none' };
+  }
+}
+
+/** Writes [entries] under [root]; an entry that would land outside it is skipped (`KT:TestoRunArchiveTest.kt:46`). */
+function unpack(entries: Readonly<Record<string, Uint8Array>>, root: string): void {
+  mkdirSync(root, { recursive: true });
+  for (const [name, bytes] of Object.entries(entries)) {
+    const file = path.resolve(root, name);
+    const relative = path.relative(root, file);
+    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+      continue;
+    }
+    if (name.endsWith('/')) {
+      mkdirSync(file, { recursive: true });
+      continue;
+    }
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, bytes);
+  }
+}
+
+function freeId(runs: string, stamp: string): string {
+  let id = stamp;
+  for (let n = 2; existsSync(path.join(runs, id)); n++) {
+    id = `${stamp}-${String(n)}`;
+  }
+  return id;
+}
+
+function filesIn(folder: string): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(folder, entry.name);
+    return entry.isDirectory() ? filesIn(full) : [full];
+  });
+}

@@ -556,6 +556,7 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
+    "fflate": "^0.8.4",
     "globals": "^17.15.1",
     "happy-dom": "^21.0.4",
     "minimatch": "^11.0.20",
