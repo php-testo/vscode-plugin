@@ -21,6 +21,7 @@ import { distinctTargets, type CopyOutcomes } from '../testo/abstractRuns';
 import { copyOutcomes, reportAbstract, runTargets } from './abstractOutcomes';
 import type { ReportRun, ReportService } from './reports';
 import { CoverageJob, CoverageStore } from './coverage';
+import { PhpLocator } from './phpLocator';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
 import { runProcess, stopInContainer, type ProcessSpec } from '../testo/testoProcess';
@@ -44,6 +45,7 @@ export class TestRunner {
     private readonly reports?: ReportService,
     /** Lets one debug run in at a time; given only by tests. */
     private readonly debugLock: DebugRunLock = new DebugRunLock(),
+    private readonly phpLocator: PhpLocator = new PhpLocator(),
   ) {}
 
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
@@ -115,7 +117,7 @@ export class TestRunner {
           this.begin(job);
         },
         port,
-        interpreters: [...job.byFolder.keys()].map((folder) => readSettings(folder.uri).php),
+        interpreters: await Promise.all([...job.byFolder.keys()].map((folder) => this.phpLocator.binaryOf(folder, readSettings(folder.uri)))),
         phpDebugInstalled,
         checkXdebug: (php) => checkXdebug(php),
         showError: (message, offersPhpDebug) => {
@@ -264,6 +266,7 @@ export class TestRunner {
   ): Promise<void> {
     const { run } = job;
     const settings = readSettings(folder.uri);
+    const php = await this.phpLocator.binaryOf(folder, settings);
     const { executable, config, cwd } = runPathsOf(folder, settings);
     const prefix = settings.commandPrefix;
     const mapper = new PathMapper(settings.pathMappings.mappings, WINDOWS_HOST);
@@ -290,7 +293,7 @@ export class TestRunner {
       void vscode.window.showErrorMessage(message);
       return;
     }
-    if (job.coverage !== undefined && !(await job.coverage.admit(folder, settings.php, probeCommand(prefix, settings.php, mapper.toContainer(cwd)), cwd, token))) {
+    if (job.coverage !== undefined && !(await job.coverage.admit(folder, php, probeCommand(prefix, php, mapper.toContainer(cwd)), cwd, token))) {
       return;
     }
     const testoVersion = job.coverage === undefined ? undefined : installedTestoVersion(executable);
@@ -320,7 +323,7 @@ export class TestRunner {
       const testo = [...testoArguments, ...(coverage?.testoArguments ?? []), ...(report?.flags ?? [])];
       const command = processCommand({
         prefix,
-        php: settings.php,
+        php,
         phpOptions: job.debugPort === undefined ? (coverage?.phpArguments ?? []) : debugPhpOptions(job.debugPort),
         script: executable,
         testoArguments: testo,
@@ -347,7 +350,7 @@ export class TestRunner {
         command,
         startError: (reason) =>
           prefix.length === 0
-            ? `Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`
+            ? `Could not start ${php}: ${reason}. Set testo.php to the PHP interpreter.`
             : prefixStartError(prefix, reason),
         ...(job.debugPort === undefined
           ? coverage?.environment === undefined || prefix.length > 0

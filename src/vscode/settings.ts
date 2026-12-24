@@ -6,8 +6,8 @@ import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo
 
 /** The `testo.*` settings of one workspace folder, checked once where they are read. */
 export interface TestoSettings {
-  /** The PHP interpreter (`testo.php`). */
-  readonly php: string;
+  /** `testo.php` where the user set it; without it the interpreter is looked up (`src/testo/phpBinary.ts`). */
+  readonly php?: string;
   /** The Testo script, relative to the workspace folder or absolute. */
   readonly executable: string;
   readonly config?: string;
@@ -28,7 +28,6 @@ export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
   const rawPrefix = configuration.get<unknown>('commandPrefix');
   const commandPrefixSetting = { ...readCommandPrefix(rawPrefix), raw: rawPrefix };
   const settings: TestoSettings = {
-    php: nonEmptyString(configuration.get<unknown>('php')) ?? 'php',
     executable: nonEmptyString(configuration.get<unknown>('executable')) ?? 'vendor/bin/testo',
     runnerOptions: stringArray(configuration.get<unknown>('runnerOptions')) ?? ['-q', '-n', '--teamcity'],
     include: nonEmptyString(configuration.get<unknown>('include')) ?? '**/*.php',
@@ -39,8 +38,10 @@ export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
   };
   const config = nonEmptyString(configuration.get<unknown>('config'));
   const cwd = nonEmptyString(configuration.get<unknown>('cwd'));
+  const php = nonEmptyString(setByUser(configuration.inspect<unknown>('php')));
   return {
     ...settings,
+    ...(php === undefined ? {} : { php }),
     ...(config === undefined ? {} : { config }),
     ...(cwd === undefined ? {} : { cwd }),
   };
@@ -48,6 +49,11 @@ export function readSettings(scope: vscode.Uri | undefined): TestoSettings {
 
 function mappingsOf(raw: unknown, scope: vscode.Uri | undefined): PathMappingSettings & { readonly raw: unknown } {
   return { ...readPathMappings(raw, scope?.fsPath ?? '', process.platform === 'win32'), raw };
+}
+
+/** The value of a setting where the user set it, ignoring its default. */
+function setByUser(inspected: ReturnType<vscode.WorkspaceConfiguration['inspect']>): unknown {
+  return inspected?.workspaceFolderValue ?? inspected?.workspaceValue ?? inspected?.globalValue;
 }
 
 function nonEmptyString(value: unknown): string | undefined {
