@@ -21,19 +21,8 @@ import { EditorRun, startRequest } from './vscode/editorRun';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
 import { MutationArchive } from './testo/infection/archive';
-import { MutationCommands, type StartedMutationRun } from './vscode/mutation/mutationCommands';
-import { MutationDocuments } from './vscode/mutation/mutationDocuments';
-import type { ListedRun } from './testo/runFolders';
 import { latestReport, mutationCatalog } from './testo/infection/catalog';
-import { MutationEdits } from './vscode/mutation/mutationEdits';
-import { MutationOpeners } from './vscode/mutation/mutationOpeners';
-import { MutationReruns } from './vscode/mutation/mutationReruns';
-import { MutationStarter } from './vscode/mutation/mutationStarter';
-import { MutationTests } from './vscode/mutation/mutationTests';
-import { MutationLineActions } from './vscode/mutation/mutationLineActions';
-import { MutationMarks } from './vscode/mutation/mutationMarks';
-import { MutationsView } from './vscode/mutation/mutationsView';
-import type { MutationViewRow } from './testo/infection/view';
+import { registerMutations, type MutationsApi } from './vscode/mutation/registerMutations';
 import { HistoryLens } from './vscode/historyLens';
 import { PhpLocator } from './vscode/phpLocator';
 import { registerLaunchProvider, type LaunchHost } from './vscode/launchProvider';
@@ -74,15 +63,7 @@ export interface TestoExtensionApi {
   /** The files whose editor title run menu offers Testo's Run and Debug. */
   editorTestFiles(): readonly string[];
   /** The Mutations view: shows a kept mutation run, and reads its rows and message. */
-  readonly mutations: {
-    showArchived(dir: string): boolean;
-    /** Shows a started mutation run while it goes; settles once its end notice is answered. */
-    follow(launch: StartedMutationRun, title: string): Promise<void>;
-    rows(row?: MutationViewRow): MutationViewRow[];
-    message(): string | undefined;
-    /** The editor marks of the marked run (criteria 23, 24). */
-    readonly marks: MutationMarks;
-  };
+  readonly mutations: MutationsApi;
   /** What the `testo` launch configurations of Run and Debug run with. */
   readonly launch: LaunchHost;
   /** The test run profiles of `testo.profiles`. */
@@ -154,7 +135,6 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       throw new Error('a mutation run of it may still be going');
     }
     mutations.runRemoved(folder);
-    mutationMarks.refresh();
   });
   const inProgress = new RunsInProgress();
   const phpLocator = new PhpLocator(log);
@@ -190,31 +170,25 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       panel.session.select(node);
     }
   });
-  const mutationDocuments = new MutationDocuments();
-  const statusIcons = vscode.Uri.joinPath(context.extensionUri, 'media', 'panel', 'icons');
-  const workspaceRoots = (): string[] => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-  const mutations = new MutationsView(context.workspaceState, statusIcons, workspaceRoots);
-  mutations.parser = parser;
-  const mutationCommands = new MutationCommands(mutations, mutationArchive, () => reports.history.list(), (row) => history.runFolderOf(row));
-  mutationCommands.runEnded = () => { history.mutationRunEnded(); };
   history.namedRunner = (name, kind) => {
     const named = namedProfiles.find(name, kind);
     return named === undefined ? undefined : async (request, token) => { await named.runHandler(request, token); };
   };
-  mutationCommands.openOptions = (target) => { configForm.open(target); };
-  mutationCommands.optionsFallback = defaultFolder;
-  mutationCommands.optionsProfiles = () => namedProfiles.list.map((profile) => profile.name);
-  const mutationStarter = new MutationStarter(mutationArchive, mutationCommands, phpLocator);
-  const mutationReruns = new MutationReruns(mutations, mutationStarter);
-  mutationCommands.stopRerun = (dir) => mutationReruns.stop(dir);
-  const mutationEdits = new MutationEdits(mutations, (mutant) => mutations.localPath(mutant.file), parser);
-  const mutationTests = new MutationTests(mutations, coverageProfile, () =>
-    testItemsByKey(tree, new Set((vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
-  );
-  mutationStarter.namedProfiles = () => namedProfiles.list;
-  const mutationMarks = new MutationMarks(mutations, context.globalState, statusIcons, () => mutationCatalog(reports.history.list(), mutationArchive), (dir) => mutationArchive.load(dir), workspaceRoots);
-  const lineActions = new MutationLineActions(mutationMarks, mutations, (dir) => mutationCommands.showArchived(dir), mutationReruns, mutationEdits, parser);
-  runner.mutationRunEnded = (runFolder, values) => void mutationStarter.start(runFolder, true, values);
+  const mutations = registerMutations({
+    context,
+    parser,
+    archive: mutationArchive,
+    phpLocator,
+    runs: () => reports.history.list(),
+    runFolderOf: (row) => history.runFolderOf(row),
+    runEnded: () => { history.mutationRunEnded(); },
+    openOptions: (target) => { configForm.open(target); },
+    optionsFallback: defaultFolder,
+    namedProfiles: () => namedProfiles.list,
+    coverageProfile,
+    testItemsByKey: () => testItemsByKey(tree, new Set((vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
+  });
+  runner.mutationRunEnded = (runFolder, values) => void mutations.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
@@ -260,20 +234,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     history,
     ...history.register(),
-    mutationDocuments.register(),
-    mutations,
-    ...mutations.register(),
-    ...mutationCommands.register(),
-    ...mutationReruns.register(),
-    ...mutationEdits.register(),
-    ...new MutationOpeners(mutations, mutationDocuments).register(),
-    ...mutationTests.register(),
-    ...mutationMarks.register(),
-    ...lineActions.register(),
-    vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
-      const runFolder = history.runFolderOf(row);
-      return runFolder === undefined ? undefined : mutationStarter.start(runFolder, false);
-    }),
+    ...mutations.disposables,
     historyLens,
     ...historyLens.register(),
     runner.coverageStore.onDidAddPerTest(({ run, startedAt, files }) => {
@@ -294,13 +255,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     discoveryLog: () => log.lines(),
     latestReports: () => reports.latestReports(),
     editorTestFiles: () => editorRun.testFiles(),
-    mutations: {
-      showArchived: (dir) => mutationCommands.showArchived(dir),
-      follow: (launch, title) => mutationCommands.follow(launch, title),
-      rows: (row) => mutations.getChildren(row),
-      message: () => mutations.message(),
-      marks: mutationMarks,
-    },
+    mutations: mutations.api,
     launch: {
       tree,
       profileFor: (kind, name) =>
