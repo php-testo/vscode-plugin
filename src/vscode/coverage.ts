@@ -1,7 +1,7 @@
 import { stat, readFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { coverageProcess, type CoverageProcessStart } from '../coverage/coverageProcess';
-import { collectCoverage, type CoverageFiles, type CoverageProcess } from '../coverage/coverageRun';
+import { collectCoverage, type ContainerSide, type CoverageFiles, type CoverageProcess } from '../coverage/coverageRun';
 import { fileSummary, statementsOf, type MergedFile } from '../coverage/merge';
 import { listPhpModules, probeVerdict } from '../coverage/moduleProbe';
 import { coverageSettings, type CoverageSettings } from '../coverage/settings';
@@ -182,7 +182,8 @@ export class CoverageJob {
   /**
    * The start of a coverage process of [folder] in [cwd] that runs [targets] (criteria 2–5); [processFolder] is its
    * folder of the run, undefined when the run has none, which leaves only a bare `--coverage`; [containerFolder] is
-   * where the process writes its outputs as the container names it, under a prefix (S10 criterion 18).
+   * where the process writes its outputs as the container names it, and [container] how it names the files of its
+   * reports, under a prefix (S10 criteria 17, 18).
    */
   process(
     folder: vscode.WorkspaceFolder,
@@ -191,6 +192,7 @@ export class CoverageJob {
     processFolder: string | undefined,
     testoVersion: string | undefined,
     containerFolder: string | undefined,
+    container: ContainerSide | undefined,
   ): CoverageProcessHooks {
     const start = coverageProcess({
       folder: folder.uri.fsPath,
@@ -201,6 +203,7 @@ export class CoverageJob {
       processFolder,
       testoVersion,
       ...(containerFolder === undefined ? {} : { containerFolder }),
+      ...(container === undefined ? {} : { container }),
       environment: process.env,
       platform: process.platform,
     });

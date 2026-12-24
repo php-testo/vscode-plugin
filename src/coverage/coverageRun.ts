@@ -22,12 +22,20 @@ export interface CoverageProcess {
   readonly benchOnly: boolean;
   /** The reports it announced through `testoReport` (criterion 18). */
   readonly announced?: readonly AnnouncedReport[];
+  /** Under testo.commandPrefix: the working directory as the container sees it, and the way back to host paths. */
+  readonly container?: ContainerSide;
 }
 
 /** A report a process announced: its format and the paths it may have been written at, in order. */
 export interface AnnouncedReport {
   readonly format: string;
   readonly candidates: readonly string[];
+}
+
+/** How a process run in a container names files (S10 criteria 16, 17). */
+export interface ContainerSide {
+  readonly cwd: string;
+  readonly toHost: (file: string) => string;
 }
 
 /** The file system as the end of a coverage run reads it. */
@@ -74,14 +82,15 @@ export async function collectCoverage(run: EndingCoverageRun, files: CoverageFil
       if (run.cancelled()) {
         return undefined;
       }
-      const report = await freshReport(candidate, since, files);
+      // The container's clock wrote a report under a prefix, so its time says nothing (S10 criterion 16).
+      const report = await freshReport(candidate, process.container === undefined ? since : -Infinity, files);
       if (report === undefined) {
         continue;
       }
       foldersWithReport.add(process.folder);
       let reportFiles: ReportFile[];
       try {
-        reportFiles = await READERS[report.format](report.path, process.cwd, files);
+        reportFiles = hostFiles(await READERS[report.format](report.path, process.container?.cwd ?? process.cwd, files), process.container);
       } catch (error) {
         output.push(`Cannot read the coverage report ${report.path}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
@@ -127,6 +136,11 @@ async function freshReport(
     }
   }
   return undefined;
+}
+
+/** [files] of a report, with each path mapped to the host when a container wrote it (S10 criterion 17). */
+function hostFiles(files: ReportFile[], container: ContainerSide | undefined): ReportFile[] {
+  return container === undefined ? files : files.map((file) => ({ ...file, path: container.toHost(file.path) }));
 }
 
 /** The warning of criterion 21 for each folder whose processes all ran Testo with a report flag and wrote no report. */

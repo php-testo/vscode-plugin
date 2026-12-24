@@ -47,6 +47,23 @@ function testo(index: number, extra: Partial<CoverageProcess> = {}): CoveragePro
 const notCancelled = (): boolean => false;
 
 describe('collectCoverage (criteria 7, 13, 21-24)', () => {
+  it('maps the files of a report written in a container to the host (S10 criterion 17)', async () => {
+    const container = { cwd: '/app', toHost: (file: string): string => file.replace(/^\/app(?=\/|$)/, 'd:/git/proj') };
+    const absolute = '<coverage><sources><source>/app/src</source></sources><packages><package name="p"><classes><class name="m" filename="m.php"><lines><line number="1" hits="1"/></lines></class><class name="n" filename="/app/lib/n.php"><lines><line number="2" hits="1"/></lines></class></classes></package></packages></coverage>';
+    const relative = '<coverage><sources><source>src</source></sources><packages><package name="p"><classes><class name="k" filename="k.php"><lines><line number="3" hits="1"/></lines></class></classes></package></packages></coverage>';
+    const fake = files({ '/runs/1/p0/cobertura.xml': { text: absolute }, '/runs/1/p1/cobertura.xml': { text: relative } });
+    const process = (index: number): CoverageProcess => testo(index, { folder: 'd:/git/proj', cwd: 'd:/git/proj', container });
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [process(0), process(1)], cancelled: notCancelled }, fake);
+    expect(collected?.files.map((file) => file.path).sort()).toEqual(['d:/git/proj/lib/n.php', 'd:/git/proj/src/k.php', 'd:/git/proj/src/m.php']);
+  });
+
+  it('reads a report written in a container whatever its time, since the container clock wrote it (S10 criterion 16)', async () => {
+    const container = { cwd: '/w', toHost: (file: string): string => file };
+    const fake = files({ '/runs/1/p0/cobertura.xml': { text: cobertura('<line number="1" hits="1"/>'), at: SECOND - 60_000 } });
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [testo(0, { container })], cancelled: notCancelled }, fake);
+    expect(collected?.files.map((file) => file.path)).toEqual(['/w/src/m.php']);
+  });
+
   it('reads the fresh flag report of each process and merges them', async () => {
     const fake = files({
       '/runs/1/p0/cobertura.xml': { text: cobertura('<line number="1" hits="1"/><line number="2" hits="0"/>') },

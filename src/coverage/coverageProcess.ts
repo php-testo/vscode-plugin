@@ -1,7 +1,7 @@
 import type { TestLocation } from '../testo/locationHint';
 import * as path from 'node:path';
 import { coverageArguments, engineEnvironment, enginePhpArguments, engineVariables, flagReports, isBenchTarget } from './arguments';
-import type { AnnouncedReport, CoverageProcess } from './coverageRun';
+import type { AnnouncedReport, ContainerSide, CoverageProcess } from './coverageRun';
 import type { CoverageSettings } from './settings';
 
 /** One Testo process of a coverage run, before it starts. */
@@ -21,6 +21,8 @@ export interface CoverageProcessInput {
    * its staging folder, mapped (S10 criterion 18). The reports are still read from [processFolder].
    */
   readonly containerFolder?: string;
+  /** Under testo.commandPrefix: how the container names the files of its reports (S10 criteria 16, 17). */
+  readonly container?: ContainerSide;
   readonly testoVersion: string | undefined;
   /** The environment the child would inherit. */
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -90,6 +92,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
       engine: settings.engine,
       benchOnly: benches.length > 0 && !benches.includes(false),
       announced,
+      ...(input.container === undefined ? {} : { container: input.container }),
     }),
   };
 }
