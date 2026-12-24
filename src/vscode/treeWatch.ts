@@ -68,9 +68,20 @@ async function createdPath(tree: TestTree, uri: vscode.Uri): Promise<void> {
     return;
   }
   const stat = await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(() => undefined);
-  if (stat !== undefined && (stat.type & vscode.FileType.Directory) !== 0) {
-    await tree.addFolder(uri);
+  const folder = vscode.workspace.getWorkspaceFolder(uri);
+  if (folder === undefined || stat === undefined || (stat.type & vscode.FileType.Directory) === 0) {
+    return;
   }
+  // A folder created, or renamed here: its PHP files are read (spec S2, criterion 28), less `testo.exclude`, so a new
+  // `vendor/` is not read file by file.
+  const files = await vscode.workspace.findFiles(new vscode.RelativePattern(uri, '**/*.php'), readSettings(folder.uri).exclude);
+  await Promise.all(files.map((file) => tree.changedOnDisk(file)));
+}
+
+/** The PHP files of [folder] that `testo.include` and `testo.exclude` let in. */
+export async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {
+  const settings = readSettings(folder.uri);
+  return vscode.workspace.findFiles(new vscode.RelativePattern(folder, settings.include), settings.exclude);
 }
 
 function isPhp(uri: vscode.Uri): boolean {

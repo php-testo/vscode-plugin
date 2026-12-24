@@ -6,9 +6,8 @@ import { itemsOf, type ItemSpec } from '../discovery/testItems';
 import { WorkspaceIndex } from '../discovery/workspaceIndex';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
-import { readSettings } from './settings';
 import { SuiteConfigs, type DiscoveryLog } from './suiteConfigs';
-import { isInScope, watchTree } from './treeWatch';
+import { filesOf, isInScope, watchTree } from './treeWatch';
 
 /**
  * The Test Explorer tree: a file, its test classes with their methods, and its test functions; under a test, its
@@ -190,12 +189,6 @@ export class TestTree implements vscode.Disposable {
     }
   }
 
-  /** A folder created, or renamed here: the PHP files under it are read (spec S2, criterion 28). */
-  async addFolder(uri: vscode.Uri): Promise<void> {
-    const files = await vscode.workspace.findFiles(new vscode.RelativePattern(uri, '**/*.php'));
-    await Promise.all(files.map((file) => this.changedOnDisk(file)));
-  }
-
   /** A saved PHP file: the Testo config file or a file it requires rebuilds the whole tree, any other file itself. */
   async changedOnDisk(uri: vscode.Uri): Promise<void> {
     if (this.configs.isConfigFile(uri)) {
@@ -331,9 +324,4 @@ function findDescendant(item: vscode.TestItem, id: string): vscode.TestItem | un
     found ??= findDescendant(child, id);
   });
   return found;
-}
-
-async function filesOf(folder: vscode.WorkspaceFolder): Promise<vscode.Uri[]> {
-  const settings = readSettings(folder.uri);
-  return vscode.workspace.findFiles(new vscode.RelativePattern(folder, settings.include), settings.exclude);
 }
