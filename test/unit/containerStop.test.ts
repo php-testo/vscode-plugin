@@ -14,7 +14,7 @@ describe('killCommand', () => {
       'app',
       'sh',
       '-c',
-      'kill -TERM -- -"$1" 2>/dev/null || kill -TERM "$1"',
+      'kill -TERM -"$1" 2>/dev/null || kill -TERM "$1"',
       'testo',
       '42',
     ]);
