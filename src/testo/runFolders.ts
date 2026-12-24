@@ -44,7 +44,8 @@ export function clearMode(choice: string | undefined): ClearMode | undefined {
 
 /**
  * The run folders under [storage]: one per run and its `run.json` (S5 criterion 5, S7 criteria 2, 3), and the cleanup
- * at the end of each run (S7 criterion 7). [now] is the clock; [remove] deletes a run folder.
+ * at the end of each run (S7 criterion 7). [now] is the clock; [remove] deletes a run folder; [busy] tells a run folder
+ * whose mutation run may still be going, which counts as in progress (S9 criterion 27).
  */
 export class RunFolders {
   private readonly inProgress = new Set<string>();
@@ -56,6 +57,7 @@ export class RunFolders {
     private readonly remove: (folder: string) => void = (folder) => {
       rmSync(folder, { recursive: true, force: true });
     },
+    private readonly busy: (folder: string) => boolean = () => false,
   ) {}
 
   /** Creates the folder and `run.json` of a new run. */
@@ -155,7 +157,7 @@ export class RunFolders {
       if (mode === 'unlocked' && run.retention === 'locked') {
         return [];
       }
-      if (this.inProgress.has(run.id) || (run.complete && shown.has(run.id) && !kept.has(run.id))) {
+      if (this.isInProgress(run.id) || (run.complete && shown.has(run.id) && !kept.has(run.id))) {
         return this.discard(run);
       }
       if (!run.complete || kept.has(run.id)) {
@@ -163,6 +165,15 @@ export class RunFolders {
       }
       return this.delete(run.id);
     });
+  }
+
+  /** Deletes the runs no longer kept, as at the end of a run; for after a mutation run ends (S9 criterion 27). */
+  cleanUp(keep: number): string[] {
+    return this.prune(keep);
+  }
+
+  private isInProgress(id: string): boolean {
+    return this.inProgress.has(id) || this.busy(this.folderOf(id));
   }
 
   private discard(run: ArchivedRun): string[] {
@@ -209,7 +220,7 @@ export class RunFolders {
    * Deletes the runs no longer kept, except the just [ended] one; returns why a folder could not be listed or deleted,
    * going on with the others.
    */
-  private prune(keep: number, ended: string): string[] {
+  private prune(keep: number, ended?: string): string[] {
     const folder = path.join(this.storage, 'runs');
     let ids: string[];
     try {
@@ -218,7 +229,8 @@ export class RunFolders {
       return [`Cannot clean up the Testo runs in ${folder}: ${reason(error)}`];
     }
     const runs = ids.flatMap((id) => archivedRun(id, readManifestFile(recordOf(this.folderOf(id)))) ?? []);
-    return runsToDelete(runs, { keep, now: this.now(), inProgress: this.inProgress })
+    const inProgress = new Set(runs.flatMap((run) => (this.isInProgress(run.id) ? [run.id] : [])));
+    return runsToDelete(runs, { keep, now: this.now(), inProgress })
       .filter((id) => id !== ended)
       .flatMap((id) => this.delete(id));
   }
