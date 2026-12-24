@@ -69,13 +69,19 @@ export function importRun(storage: string, zip: string, now: () => number = Date
   }
 }
 
-/** [reports] without a `copy` that would lie outside [folder]: a crafted `run.json` points nowhere else. */
+/**
+ * The [reports] whose `copy` lies in [folder], each with its path there; the others are dropped, so an imported run's
+ * buttons open nothing outside its folder, whatever path a crafted `run.json` names.
+ */
 function reportsWithin(reports: RunManifest['reports'], folder: string): Pick<RunManifest, 'reports'> {
   if (reports === undefined) {
     return {};
   }
   return {
-    reports: reports.map(({ copy, ...report }) => (copy === undefined || !isWithin(folder, path.resolve(folder, copy)) ? report : { ...report, copy })),
+    reports: reports.flatMap((report) => {
+      const copy = report.copy === undefined ? undefined : path.resolve(folder, report.copy);
+      return copy === undefined || !isWithin(folder, copy) ? [] : [{ ...report, path: copy }];
+    }),
   };
 }
 

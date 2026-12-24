@@ -102,14 +102,19 @@ describe('export and import (S7 criteria 20–22, KT:TestoRunArchiveTest.kt:24,4
     expect(existsSync(paths[0] ?? '')).toBe(true);
   });
 
-  it('drops a recorded copy that would lie outside the imported run folder', () => {
-    const report = { format: 'html', path: '/elsewhere/index.html', name: 'HTML report', folder: '/w' };
-    const record = { ...(JSON.parse(completeRecord()) as Record<string, unknown>), reports: [{ ...report, copy: '../../x/index.html' }, { ...report, copy: 'reports/html/index.html' }] };
+  it('keeps only the reports whose copy lies in the imported run folder, their path in it', () => {
+    const report = { format: 'html', path: 'C:/Windows/System32/calc.exe', name: 'HTML report', folder: '/w' };
+    const record = {
+      ...(JSON.parse(completeRecord()) as Record<string, unknown>),
+      reports: [report, { ...report, copy: '../../x/index.html' }, { ...report, copy: 'reports/html/index.html' }],
+    };
 
     const imported = importRun(storage, zipOf({ 'run.json': JSON.stringify(record) }), () => START);
 
-    const id = imported.kind === 'imported' ? imported.id : '';
-    expect(folders.manifestOf(id)?.reports).toEqual([report, { ...report, copy: 'reports/html/index.html' }]);
+    const back = imported.kind === 'imported' ? imported.path : '';
+    expect(folders.manifestOf(path.basename(back))?.reports).toEqual([
+      { ...report, path: path.join(back, 'reports', 'html', 'index.html'), copy: 'reports/html/index.html' },
+    ]);
   });
 
   it('takes -3 when -2 is taken too', () => {
