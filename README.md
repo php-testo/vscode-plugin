@@ -114,7 +114,7 @@ The extension is a preview: settings and views may still change between versions
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `testo.php` | `php` | The PHP interpreter. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file. |
+| `testo.php` | empty | The PHP interpreter. Empty: the PHP of DEVSENSE PHP Tools, else `php.executablePath`, `php.validate.executablePath` or `php.debug.executablePath`, else `php` on the `PATH` (under `testo.commandPrefix`, `php`); the Testo output channel names the one it runs. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file. |
 | `testo.executable` | `vendor/bin/testo` | The Testo script, relative to the workspace folder or absolute. It always runs through PHP. |
 | `testo.config` | empty | The configuration file, passed as `--config`. Empty: Testo reads `testo.php` from the working directory. |
 | `testo.cwd` | empty | The directory Testo runs in. Empty: the directory of `testo.config` when it is named `testo.php`, else the nearest folder above the Testo script that holds `testo.php` or `composer.json`, else the workspace folder. |
