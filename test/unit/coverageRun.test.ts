@@ -57,6 +57,25 @@ describe('collectCoverage (criteria 7, 13, 21-24)', () => {
     expect(collected?.files.map((file) => file.path).sort()).toEqual(['d:/git/proj/lib/n.php', 'd:/git/proj/src/k.php', 'd:/git/proj/src/m.php']);
   });
 
+  it('maps the sources of a coverage-xml report written in a container to the host before it checks them (S10 criterion 17)', async () => {
+    const container = { cwd: '/app', toHost: (file: string): string => file.replace(/^\/app(?=\/|$)/, 'd:/git/proj') };
+    const fake = files({
+      '/runs/1/p0/coverage-xml/index.xml': {
+        text: '<phpunit><project source="/app"><directory name="/app"><file name="m.php" href="src/m.php.xml"/></directory></project></phpunit>',
+      },
+      [path.join('/runs/1/p0/coverage-xml', 'src/m.php.xml')]: { text: '<phpunit><file name="m.php"><coverage><line nr="2"><covered by="T::t"/></line></coverage></file></phpunit>' },
+      'd:/git/proj/src/m.php': { text: '<?php' },
+    });
+    const process = testo(0, {
+      folder: 'd:/git/proj',
+      cwd: 'd:/git/proj',
+      container,
+      reports: [{ format: 'coverage-xml', path: '/runs/1/p0/coverage-xml/index.xml' }],
+    });
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [process], cancelled: notCancelled }, fake);
+    expect(collected?.files.map((file) => file.path)).toEqual(['d:/git/proj/src/m.php']);
+  });
+
   it('reads a report written in a container whatever its time, since the container clock wrote it (S10 criterion 16)', async () => {
     const container = { cwd: '/w', toHost: (file: string): string => file };
     const fake = files({ '/runs/1/p0/cobertura.xml': { text: cobertura('<line number="1" hits="1"/>'), at: SECOND - 60_000 } });

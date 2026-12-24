@@ -60,11 +60,23 @@ export interface CollectedCoverage {
 }
 
 /** The reader of each format: the report at a path, read with the process's working directory (criteria 8–10). */
-const READERS: Readonly<Record<CoverageFormat, (report: string, cwd: string, files: CoverageFiles) => Promise<ReportFile[]>>> = {
-  cobertura: async (report, cwd, files) => parseCobertura(await files.read(report), cwd),
-  clover: async (report, cwd, files) => parseClover(await files.read(report), cwd),
+/**
+ * The reader of each format: [cwd] is where relative names start, and [toHost] maps every file name to the host before
+ * the rules of criteria 8–12 see it, the identity without a container (S10 criterion 17).
+ */
+const READERS: Readonly<
+  Record<CoverageFormat, (report: string, cwd: string, files: CoverageFiles, toHost: (file: string) => string) => Promise<ReportFile[]>>
+> = {
+  cobertura: async (report, cwd, files, toHost) => onHost(parseCobertura(await files.read(report), cwd), toHost),
+  clover: async (report, cwd, files, toHost) => onHost(parseClover(await files.read(report), cwd), toHost),
   'coverage-xml': parseCoverageXml,
 };
+
+const SAME = (file: string): string => file;
+
+function onHost(files: ReportFile[], toHost: (file: string) => string): ReportFile[] {
+  return files.map((file) => ({ ...file, path: toHost(file.path) }));
+}
 
 /**
  * Reads the fresh reports of every process of [run] and merges them (criteria 7, 12, 13, 21–24). Undefined when the
@@ -90,7 +102,7 @@ export async function collectCoverage(run: EndingCoverageRun, files: CoverageFil
       foldersWithReport.add(process.folder);
       let reportFiles: ReportFile[];
       try {
-        reportFiles = hostFiles(await READERS[report.format](report.path, process.container?.cwd ?? process.cwd, files), process.container);
+        reportFiles = await READERS[report.format](report.path, process.container?.cwd ?? process.cwd, files, process.container?.toHost ?? SAME);
       } catch (error) {
         output.push(`Cannot read the coverage report ${report.path}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
@@ -136,11 +148,6 @@ async function freshReport(
     }
   }
   return undefined;
-}
-
-/** [files] of a report, with each path mapped to the host when a container wrote it (S10 criterion 17). */
-function hostFiles(files: ReportFile[], container: ContainerSide | undefined): ReportFile[] {
-  return container === undefined ? files : files.map((file) => ({ ...file, path: container.toHost(file.path) }));
 }
 
 /** The warning of criterion 21 for each folder whose processes all ran Testo with a report flag and wrote no report. */

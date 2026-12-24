@@ -14,11 +14,17 @@ interface IndexEntry {
 /**
  * The files of a coverage-xml report read through its [index] (criterion 10): each `<file href>` is the source file
  * `<project source>/<href without .xml>`, a relative source resolved against [cwd]; each `<line nr>` of its per-file
- * XML is executed and lists its `<covered by>` tests; `<totals><lines total>` is its executable line count. An entry
- * whose per-file XML or source file does not exist is skipped. Rejects when a document is not well formed.
+ * XML is executed and lists its `<covered by>` tests; `<totals><lines total>` is its executable line count. Each source
+ * file goes through [toHost] first, since a container names it in its own paths (S10 criterion 17). An entry whose
+ * per-file XML or source file does not exist is skipped. Rejects when a document is not well formed.
  */
-export async function parseCoverageXml(index: string, cwd: string, files: CoverageFiles): Promise<ReportFile[]> {
-  const entries = readIndex(await files.read(index), path.dirname(index), cwd);
+export async function parseCoverageXml(
+  index: string,
+  cwd: string,
+  files: CoverageFiles,
+  toHost: (file: string) => string = (file) => file,
+): Promise<ReportFile[]> {
+  const entries = readIndex(await files.read(index), path.dirname(index), cwd).map((entry) => ({ ...entry, source: toHost(entry.source) }));
   const found: ReportFile[] = [];
   for (const entry of entries) {
     if ((await files.modifiedAt(entry.xml)) === undefined || (await files.modifiedAt(entry.source)) === undefined) {
