@@ -1,13 +1,15 @@
 import type { Parser } from 'web-tree-sitter';
 import { readDeclarations, type DeclaredClass, type FileDeclarations } from './declarations';
 import { testsOf, type FoundTests, type Subclass } from './findTests';
-import { symbolsOf, type SymbolTable } from './symbols';
+import { symbolsOf, type DuplicateClass, type SymbolTable } from './symbols';
 import type { DiscoveryRules } from './testoRules';
 
 /** The declarations of the workspace's PHP files, by path, and the tests they make. */
 export class WorkspaceIndex {
   private readonly files = new Map<string, FileDeclarations>();
   private symbols: SymbolTable | undefined;
+  /** The duplicates {@link newDuplicates} gave, by key, while they last. */
+  private reported = new Set<string>();
 
   constructor(private readonly parser: Parser) {}
 
@@ -32,6 +34,15 @@ export class WorkspaceIndex {
       return { classes: [], functions: [] };
     }
     return testsOf(file, this.table(), rules, (cls) => this.subclassesOf(cls, rulesFor));
+  }
+
+  /** The class names declared twice that are new since the last call: each is reported once while it lasts. */
+  newDuplicates(): DuplicateClass[] {
+    const current = this.table().duplicates;
+    const keyOf = (duplicate: DuplicateClass): string => [duplicate.fqn.toLowerCase(), duplicate.first, duplicate.other].join('|');
+    const fresh = current.filter((duplicate) => !this.reported.has(keyOf(duplicate)));
+    this.reported = new Set(current.map(keyOf));
+    return fresh;
   }
 
   /** The concrete classes that extend [cls] at any depth and lie in a suite, in path order. */

@@ -1,7 +1,7 @@
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
-import { errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
+import { duplicateLine, errorLine, fileLine, scanLine } from '../discovery/discoveryLog';
 import { inScope } from '../discovery/fileScope';
 import type { DiscoveryRules } from '../discovery/findTests';
 import { itemsOf, type ItemSpec } from '../discovery/testItems';
@@ -159,6 +159,13 @@ export class TestTree implements vscode.Disposable {
         this.rebuild(uri, 'info');
       }
     }
+    this.warnDuplicates();
+  }
+
+  private warnDuplicates(): void {
+    for (const duplicate of this.index.newDuplicates()) {
+      this.log.warn(duplicateLine(duplicate));
+    }
   }
 
   /** Keeps the tree in step with saved files, documents being edited and the scope settings. */
@@ -244,6 +251,7 @@ export class TestTree implements vscode.Disposable {
   update(uri: vscode.Uri, source: string, level: 'info' | 'trace' = 'trace'): void {
     this.index.set(normalizePath(uri.fsPath), source);
     this.rebuild(uri, level);
+    this.warnDuplicates();
   }
 
   /** Rebuilds the items of one file from the index. */
@@ -282,6 +290,7 @@ export class TestTree implements vscode.Disposable {
     const path = normalizePath(uri.fsPath);
     this.index.delete(path);
     this.removeItems(path);
+    this.warnDuplicates();
   }
 
   /** The file's items leave the tree; the file stays in the index, where it may hold a parent or a provider. */

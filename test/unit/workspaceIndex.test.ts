@@ -160,3 +160,30 @@ describe('WorkspaceIndex: updates', () => {
     expect(treeOf(index, 'ProvidedChild.php')).toEqual([]);
   });
 });
+
+describe('WorkspaceIndex: a class declared twice (spec S2, criterion 26)', () => {
+  const declares = (name: string, method: string): string =>
+    `<?php namespace App; use Testo\\Test; final class ${name} { #[Test] public function ${method}(): void {} }`;
+
+  it('follows the first file in path order and reports each duplicate once', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set('/ws/b/Twice.php', declares('Twice', 'second'));
+    index.set('/ws/a/Twice.php', declares('TWICE', 'first'));
+    index.set('/ws/c/Once.php', declares('Once', 'only'));
+    expect(index.newDuplicates()).toEqual([{ fqn: '\\App\\TWICE', first: '/ws/a/Twice.php', other: '/ws/b/Twice.php' }]);
+    expect(index.newDuplicates()).toEqual([]);
+    index.set('/ws/c/Once.php', declares('Once', 'edited'));
+    expect(index.newDuplicates()).toEqual([]);
+  });
+
+  it('reports a duplicate again after it was gone', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set('/ws/a/Twice.php', declares('Twice', 'first'));
+    index.set('/ws/b/Twice.php', declares('Twice', 'second'));
+    index.newDuplicates();
+    index.delete('/ws/b/Twice.php');
+    expect(index.newDuplicates()).toEqual([]);
+    index.set('/ws/b/Twice.php', declares('Twice', 'second'));
+    expect(index.newDuplicates()).toHaveLength(1);
+  });
+});

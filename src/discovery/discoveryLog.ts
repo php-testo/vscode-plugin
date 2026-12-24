@@ -1,4 +1,5 @@
 import type { FoundTests } from './findTests';
+import type { DuplicateClass } from './symbols';
 import type { SuiteScope, TestoSuites } from './testoConfig';
 
 /** Where a workspace folder's discovery starts from, for {@link configLines}. */
@@ -51,4 +52,9 @@ export function fileLine(path: string, found: FoundTests | undefined): string {
 /** [what] went wrong, with the message of [error]. */
 export function errorLine(what: string, error: unknown): string {
   return `${what}: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+/** The warning for a class name two files declare (spec S2, criterion 26). */
+export function duplicateLine(duplicate: DuplicateClass): string {
+  return `Class ${duplicate.fqn} is declared in ${duplicate.first} and in ${duplicate.other}; discovery follows ${duplicate.first}.`;
 }
