@@ -8,7 +8,8 @@ export interface SliceClock {
   pause(): Promise<void>;
 }
 
-const REAL_CLOCK: SliceClock = {
+/** The clock of the extension: wall time, and a yield to the event loop. */
+export const REAL_CLOCK: SliceClock = {
   now: () => performance.now(),
   pause: () =>
     new Promise((resolve) => {

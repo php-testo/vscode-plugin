@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
 import { loadPhpParser } from '../../src/discovery/phpParser';
+import { REAL_CLOCK, type SliceClock } from '../../src/discovery/timeSlices';
 import { WorkspaceIndex } from '../../src/discovery/workspaceIndex';
 import { renderTree } from './foundTree';
 
@@ -223,26 +224,31 @@ describe('WorkspaceIndex: updates', () => {
 });
 
 describe('WorkspaceIndex: indexing at start-up (#529)', () => {
-  it('reads 3 000 files without holding the thread for 500 ms at a time', async () => {
+  // 3 000 parses take about 1 s alone and several under a loaded machine: vitest's 5 s default cut a full run short (#563).
+  it('reads 3 000 files without holding the thread for 500 ms at a time', { timeout: 60_000 }, async () => {
     // One synchronous loop over 3 000 files held the extension host's thread for about 0.8 s, 6 000 for 2.1 s: VS Code
     // reports the host unresponsive after 3 s.
     const source = readFileSync('test/fixtures/workspace/tests/CalculatorTest.php', 'utf8');
     const sources = Array.from({ length: 3000 }, (_, i) => [`/ws/tests/F${String(i)}.php`, source.replace('CalculatorTest', `C${String(i)}`)] as const);
     const index = new WorkspaceIndex(parser);
-    let longest = 0;
-    let last = performance.now();
-    const monitor = setInterval(() => {
-      const now = performance.now();
-      longest = Math.max(longest, now - last);
-      last = now;
-    }, 5);
-    await index.setAll(sources);
-    // One more tick, so the monitor sees a block that lasted to the end.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    clearInterval(monitor);
+    // The extension's clock and yield, timing each stretch the index holds the thread between two yields. A timer
+    // polling the event loop would also count the time other processes of a loaded machine take the CPU (#563).
+    const holds: number[] = [];
+    let held = performance.now();
+    const clock: SliceClock = {
+      now: () => REAL_CLOCK.now(),
+      pause: async () => {
+        holds.push(performance.now() - held);
+        await REAL_CLOCK.pause();
+        held = performance.now();
+      },
+    };
+    await index.setAll(sources, clock);
+    holds.push(performance.now() - held);
     expect(index.pathsUnder('/ws/tests')).toHaveLength(3000);
-    // The plain loop held it for about 800 ms; 500 leaves room for a loaded machine.
-    expect(longest).toBeLessThan(500);
+    expect(holds.length).toBeGreaterThan(1);
+    // The plain loop held it for about 800 ms; a slice is 50 ms and one file.
+    expect(Math.max(...holds)).toBeLessThan(500);
   });
 });
 
