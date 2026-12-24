@@ -62,6 +62,11 @@ describe('coverageProcess', () => {
     expect(started.exited(true).reports).toEqual([]);
   });
 
+  it('names no output path under a prefix either when the run has no folder', () => {
+    const started = coverageProcess(input({ processFolder: undefined, container: { cwd: '/srv', toHost: (file) => file } }));
+    expect(started.testoArguments).toEqual(['--coverage', '--type=!bench']);
+  });
+
   it('leaves out --type=!bench when any target is a bench, and counts the process bench-only when all are', () => {
     const mixed = coverageProcess(input({ targets: [TEST, BENCH] }));
     expect(mixed.testoArguments).not.toContain('--type=!bench');
