@@ -169,7 +169,8 @@ export class TestRunner {
   private keysOf(items: readonly vscode.TestItem[]): string[] {
     return items.flatMap((item) => {
       const location = this.tree.locationOf(item);
-      const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
+      // The folder of the location, not of the item: a copy of an abstract test is declared in another file.
+      const folder = location === undefined ? undefined : vscode.workspace.getWorkspaceFolder(vscode.Uri.file(location.path));
       return location === undefined || folder === undefined ? [] : [locationKey(folder.name, folder.uri.fsPath, location)];
     });
   }
