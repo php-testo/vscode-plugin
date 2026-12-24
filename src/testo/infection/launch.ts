@@ -184,7 +184,6 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     spec.archive.writeSummary(dir, run, info);
   };
 
-  const stopMutation = spec.stop;
   let infection: ReturnType<typeof startInfection>;
   try {
     assembleCoverage(spec.reports, coverage);
@@ -196,25 +195,7 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       ...(spec.settings === undefined ? {} : { settings: spec.settings }),
       ...(spec.filter === undefined ? {} : { filter: spec.filter }),
     });
-    infection = startInfection({
-      command: spec.command(args, startedAt),
-      cwd: spec.cwd,
-      ...(spec.environment === undefined ? {} : { environment: spec.environment }),
-      stream,
-      coverage,
-      onReleased,
-      ...(stopMutation === undefined ? {} : { stopInContainer: (closed: Promise<void>) => stopMutation(closed, startedAt) }),
-      warn: (message) => {
-        run.appendLog(message);
-      },
-      // B:300 on every unconfirmed stop, a later «Use Stop to try again» too (`KI:TestoToolProcess.kt:38-44`).
-      onUnconfirmed: (reason) => {
-        run.appendLog(unconfirmedText(reason));
-      },
-      ...(spec.spawn === undefined ? {} : { spawn: spec.spawn }),
-      ...(spec.killTree === undefined ? {} : { killTree: spec.killTree }),
-      ...(spec.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: spec.stopTimeoutMs }),
-    });
+    infection = startRunInfection(spec, run, { args, startedAt, stream, coverage, onReleased });
   } catch (error) {
     // The reports could not be copied: nothing was started, so the inputs go at once.
     const reason = error instanceof Error ? error.message : String(error);
@@ -264,6 +245,42 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       return infection.holdsProcess;
     },
   };
+}
+
+/** What a mutation run and its reruns start Infection with (criteria 9, 18). */
+export type InfectionHost = Pick<MutationLaunchSpec, 'command' | 'cwd' | 'environment' | 'stop' | 'spawn' | 'killTree' | 'stopTimeoutMs'>;
+
+/** One start of Infection for [run]: what it writes, where its coverage copy is, and what runs once its process is gone. */
+export interface RunInfectionStart {
+  readonly args: readonly string[];
+  readonly startedAt: number;
+  readonly stream: MutationStream;
+  readonly coverage: string;
+  readonly onReleased: () => void;
+}
+
+/** Starts Infection on [host] for [run], with its warnings and every unconfirmed stop in the run's log. */
+export function startRunInfection(host: InfectionHost, run: MutationRun, start: RunInfectionStart): ReturnType<typeof startInfection> {
+  const stopMutation = host.stop;
+  return startInfection({
+    command: host.command(start.args, start.startedAt),
+    cwd: host.cwd,
+    ...(host.environment === undefined ? {} : { environment: host.environment }),
+    stream: start.stream,
+    coverage: start.coverage,
+    onReleased: start.onReleased,
+    ...(stopMutation === undefined ? {} : { stopInContainer: (closed: Promise<void>) => stopMutation(closed, start.startedAt) }),
+    warn: (message) => {
+      run.appendLog(message);
+    },
+    // B:300 on every unconfirmed stop, a later «Use Stop to try again» too (`KI:TestoToolProcess.kt:38-44`).
+    onUnconfirmed: (reason) => {
+      run.appendLog(unconfirmedText(reason));
+    },
+    ...(host.spawn === undefined ? {} : { spawn: host.spawn }),
+    ...(host.killTree === undefined ? {} : { killTree: host.killTree }),
+    ...(host.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: host.stopTimeoutMs }),
+  });
 }
 
 /** [info] without the unconfirmed stop of a process that has closed since. */

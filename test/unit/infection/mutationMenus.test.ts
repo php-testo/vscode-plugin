@@ -70,3 +70,25 @@ describe('Tests and Copy Mutation ID of a mutant row (spec S9, criterion 22)', (
     expect(when).not.toMatch(/listMultiSelection/);
   });
 });
+
+// #508 review of S9.4, point 6: what IDEA disables is not offered. Apply, Revert and Ignore change one mutant
+// (`singleOrNull`); Rerun Escaped Mutants needs an escaped mutant (`KI:TestoMutationActions.kt:116-117`).
+describe('menus that need one mutant or an escaped one (spec S9, criteria 18, 20, 21)', () => {
+  const rowEntries = (command: string): readonly MenuEntry[] => (menus['view/item/context'] ?? []).filter((entry) => entry.command === command);
+
+  it.each(['testo.mutations.apply', 'testo.mutations.revert', 'testo.mutations.ignore'])('offers %s on one row only', (command) => {
+    const entries = rowEntries(command);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry.when).toMatch(/!listMultiSelection/);
+    }
+  });
+
+  it('offers Rerun Escaped Mutants only with an escaped mutant shown', () => {
+    const entries = Object.values(menus).flat().filter((entry) => entry.command === 'testo.mutations.rerunEscaped' && entry.when !== 'false');
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry.when).toMatch(/testo\.mutations\.hasEscaped/);
+    }
+  });
+});

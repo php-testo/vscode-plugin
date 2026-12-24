@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { runWithProfile } from './profileRuns';
 import { dynamicLaunches, emptyPathsNotice, innermostAt, launchError, lineAppliesTo, profileProblem, readLaunch, splitLine, type LaunchKind, type LaunchProfile } from '../testo/launchConfig';
 import { normalizePath } from '../testo/locationHint';
 import type { TestTree } from './testTree';
@@ -55,11 +56,7 @@ export class TestoLaunchProvider implements vscode.DebugConfigurationProvider {
     if (items?.length === 0) {
       return undefined;
     }
-    // A token nobody cancels: Stop in Test Results ends the run through the run's own token, which the runner follows.
-    const never = new vscode.CancellationTokenSource();
-    void Promise.resolve(profile.runHandler(new vscode.TestRunRequest(items, undefined, profile), never.token)).finally(() => {
-      never.dispose();
-    });
+    void runWithProfile(profile, items);
     return undefined;
   }
 

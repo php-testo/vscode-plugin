@@ -50,7 +50,6 @@ export class MutationCommands {
     const view = this.view;
     const command = (id: string, run: (row: MutationViewRow | undefined) => unknown): vscode.Disposable =>
       vscode.commands.registerCommand(id, (row?: MutationViewRow) => run(row));
-    const mutant = (row: MutationViewRow | undefined) => (row?.kind === 'mutant' ? row.mutant : undefined);
     return [
       command('testo.mutations.groupByFile', () => { view.setGrouping('file'); }),
       command('testo.mutations.groupByMutator', () => { view.setGrouping('mutator'); }),
@@ -64,10 +63,7 @@ export class MutationCommands {
       command('testo.mutations.pin', () => { view.setPinned(true); }),
       command('testo.mutations.unpin', () => { view.setPinned(false); }),
       command('testo.mutations.stop', () => { const shown = view.shown; return shown?.stop?.() ?? (shown === undefined ? undefined : this.stopRerun(shown.dir)); }),
-      command('testo.mutations.showDiff', (row) => { const each = mutant(row); return each === undefined ? undefined : view.showDiff(each); }),
-      command('testo.mutations.showOutput', (row) => view.showOutput(mutant(row))),
       command('testo.mutations.options', () => { this.openOptions?.(this.optionsTarget()); }),
-      command('testo.mutations.editSource', (row) => { const each = mutant(row); return each === undefined ? undefined : view.editSource(each); }),
     ];
   }
 
