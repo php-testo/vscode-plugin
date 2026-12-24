@@ -27,7 +27,13 @@ export const DEFAULT_INFECTION_SETTINGS: InfectionSettings = {
   options: [],
 };
 
-const SCOPES: readonly string[] = ['covered', 'git-lines', 'all'];
+/** The scopes `testo.infection.scope` takes. */
+export const INFECTION_SCOPES: readonly string[] = ['covered', 'git-lines', 'all'];
+
+/** Whether [value] is a threads value: empty, max or a whole number from 1, spaces at its ends aside. */
+export function isInfectionThreads(value: string): boolean {
+  return /^(|max|[1-9][0-9]*)$/.test(value.trim());
+}
 
 /** The settings read through [get] by key under `testo.infection`; a value outside its type or choices gets the default (criterion 8). */
 export function readInfectionSettings(get: (key: keyof InfectionSettings) => unknown): InfectionSettings {
@@ -42,9 +48,9 @@ export function readInfectionSettings(get: (key: keyof InfectionSettings) => unk
   const scope = get('scope');
   const options = get('options');
   return {
-    scope: typeof scope === 'string' && SCOPES.includes(scope) ? (scope as InfectionScope) : DEFAULT_INFECTION_SETTINGS.scope,
+    scope: typeof scope === 'string' && INFECTION_SCOPES.includes(scope) ? (scope as InfectionScope) : DEFAULT_INFECTION_SETTINGS.scope,
     gitDiffBase: text('gitDiffBase'),
-    threads: text('threads'),
+    threads: isInfectionThreads(text('threads')) ? text('threads').trim() : DEFAULT_INFECTION_SETTINGS.threads,
     onlyCoveringTestCases: flag('onlyCoveringTestCases'),
     withUncovered: flag('withUncovered'),
     timeoutsAsEscaped: flag('timeoutsAsEscaped'),

@@ -1039,6 +1039,8 @@
           "type": "string",
           "default": "",
           "scope": "resource",
+          "pattern": "^\\s*(max|[1-9][0-9]*)?\\s*$",
+          "patternErrorMessage": "Empty, max or a whole number from 1.",
           "description": "Infection's --threads: a number or max; empty: Infection's default."
         },
         "testo.infection.onlyCoveringTestCases": {

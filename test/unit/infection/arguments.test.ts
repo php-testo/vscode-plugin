@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coveredFilter, infectionArguments, MAX_FILTER_LENGTH, pathFilter } from '../../../src/testo/infection/arguments';
-import { DEFAULT_INFECTION_SETTINGS, readInfectionSettings } from '../../../src/testo/infection/settings';
+import { DEFAULT_INFECTION_SETTINGS, isInfectionThreads, readInfectionSettings } from '../../../src/testo/infection/settings';
 
 // Cases from testo-plugin `src/test/kotlin/com/github/xepozz/testo/infection/TestoInfectionTest.kt`.
 const BASE = [
@@ -150,5 +150,14 @@ describe('readInfectionSettings (spec S9, criterion 8)', () => {
       options: [],
     });
     expect(readInfectionSettings(() => undefined)).toEqual(DEFAULT_INFECTION_SETTINGS);
+  });
+});
+
+describe('the threads rule (review 50849e4, 3)', () => {
+  it('reads empty, max or a whole number from 1, trimmed, and the default for anything else', () => {
+    const threads = (value: unknown): string => readInfectionSettings((key) => (key === 'threads' ? value : undefined)).threads;
+    expect([' 4 ', 'max', '', 'auto', '0', '2.5'].map(threads)).toEqual(['4', 'max', '', '', '', '']);
+    expect(['4', ' max ', '', '12'].every(isInfectionThreads)).toBe(true);
+    expect(['auto', '0', '-1', '1 2'].some(isInfectionThreads)).toBe(false);
   });
 });
