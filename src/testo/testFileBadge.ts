@@ -14,8 +14,8 @@ export interface BadgeInput {
   readonly source: () => string | undefined;
   /** `testo.decorations.testFiles` of its folder. */
   readonly enabled: boolean;
-  /** Whether its workspace folder has the Testo executable or a Testo config file. */
-  readonly configured: boolean;
+  /** Whether its workspace folder has the Testo executable or a Testo config file; asked only after the cheap checks. */
+  readonly configured: () => boolean;
   /** The rules of its suite; undefined outside every suite location. */
   readonly rules: DiscoveryRules | undefined;
 }
@@ -23,7 +23,7 @@ export interface BadgeInput {
 /** Whether the file of [input] is a Testo file that gets the badge (criterion 14). */
 export function hasTestFileBadge(input: BadgeInput, parser: Parser): boolean {
   const { path, source, rules } = input;
-  if (!input.enabled || !input.configured || rules === undefined || extname(path).toLowerCase() !== '.php') {
+  if (extname(path).toLowerCase() !== '.php' || rules === undefined || !input.enabled || !input.configured()) {
     return false;
   }
   const text = source();
