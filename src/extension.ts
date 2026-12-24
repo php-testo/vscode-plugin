@@ -10,6 +10,9 @@ import { registerCoverageProfile } from './vscode/coverage';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { ReportService } from './vscode/reports';
+import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
+import { SuiteConfigs } from './vscode/suiteConfigs';
+import type { RunScope } from './testo/runScope';
 import { TestRunner } from './vscode/testRunner';
 import { affectsMinLogLevel, readMinLogLevel } from './vscode/settings';
 import { TestTree } from './vscode/testTree';
@@ -51,7 +54,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     throw error;
   }
   const controller = vscode.tests.createTestController('testo', 'Testo');
-  const tree = new TestTree(controller, parser, log);
+  const configs = new SuiteConfigs(parser, log);
+  const tree = new TestTree(controller, parser, log, configs);
   const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action));
   panel.session.setMinLevel(readMinLogLevel());
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
@@ -72,6 +76,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   context.subscriptions.push(
     controller,
     tree,
+    configs,
     { dispose: () => { parser.delete(); } },
     reports,
     vscode.commands.registerCommand('testo.refresh', () => tree.discoverAll()),
@@ -79,6 +84,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     vscode.commands.registerCommand('testo.runPath', (clicked?: vscode.Uri, selected?: vscode.Uri[]) =>
       runPaths(runner, tree, selected ?? (clicked === undefined ? [] : [clicked])),
     ),
+    vscode.languages.registerCodeLensProvider({ language: 'php', scheme: 'file' }, new RunLensProvider(parser, configs)),
+    vscode.commands.registerCommand(RUN_SCOPE_COMMAND, (folderUri: vscode.Uri, scope: RunScope) => {
+      const folder = vscode.workspace.getWorkspaceFolder(folderUri);
+      return folder === undefined ? undefined : runner.runScope(folder, scope);
+    }),
     vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
     vscode.workspace.onDidChangeConfiguration((event) => {

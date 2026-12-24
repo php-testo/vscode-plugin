@@ -9,6 +9,7 @@ import { debugEnvironment, debugPhpOptions, debugSessionConfiguration } from '..
 import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import type { TestLocation } from '../testo/locationHint';
 import { folderProblem, PathMapper } from '../testo/pathMapping';
+import { scopeInContainer, scopeInvocation, type RunScope } from '../testo/runScope';
 import { SettingNotices } from '../testo/settingNotices';
 import { nodeStagingFs, outputFolder, RunStaging } from '../testo/staging';
 import { checkXdebug } from '../testo/xdebugCheck';
@@ -43,7 +44,16 @@ export class TestRunner {
   ) {}
 
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken): Promise<void> {
-    const job = this.startJob(request, undefined);
+    await this.runJob(this.startJob(request, undefined), token);
+  }
+
+  /** Runs [scope] from a CodeLens in one Testo process of [folder], under a test run of its own (spec S2, 29–31). */
+  async runScope(folder: vscode.WorkspaceFolder, scope: RunScope): Promise<void> {
+    const job: RunJob = { ...this.startJob(new vscode.TestRunRequest(), undefined), byFolder: new Map([[folder, undefined]]), scope };
+    await this.runJob(job, job.run.token);
+  }
+
+  private async runJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
     this.begin(job);
     try {
       await this.runFolders(job, token);
@@ -207,10 +217,11 @@ export class TestRunner {
       this.tell(run, folder, problem, 'error');
       return;
     }
-    const invocations = buildInvocations(targets, cwd, {
-      runnerOptions: settings.runnerOptions,
-      ...(config === undefined ? {} : { config: mapper.toContainer(config) }),
-    });
+    const options = { runnerOptions: settings.runnerOptions, ...(config === undefined ? {} : { config: mapper.toContainer(config) }) };
+    const invocations =
+      job.scope === undefined
+        ? buildInvocations(targets, cwd, options)
+        : { argumentLists: [scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options)], targetLists: [[]], outside: [] };
     for (const outside of invocations.outside) {
       const notice = `Skipped ${outside}: it is outside the working directory ${cwd}.`;
       run.appendOutput(`${notice}\r\n`);
@@ -356,6 +367,8 @@ interface RunJob {
   readonly debugPort?: number;
   /** The coverage side of a run of the Coverage profile. */
   coverage?: CoverageJob;
+  /** What a run from a CodeLens selects in place of targets. */
+  readonly scope?: RunScope;
 }
 
 function profileOf(job: RunJob): ProfileKind {

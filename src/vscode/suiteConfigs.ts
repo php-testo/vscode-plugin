@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import { configLines } from '../discovery/discoveryLog';
 import type { DiscoveryRules } from '../discovery/findTests';
+import type { ConfigReach } from '../discovery/runLenses';
 import { configFileOf, readTestoConfig, rulesForFile, type TestoSuites } from '../discovery/testoConfig';
 import { normalizePath } from '../testo/locationHint';
 import { runPathsOf } from './runPaths';
@@ -12,8 +13,12 @@ import { readSettings } from './settings';
 export type DiscoveryLog = Pick<vscode.LogOutputChannel, 'info' | 'trace' | 'warn' | 'error'>;
 
 /** What the Testo config file of each workspace folder says, read once until {@link clear}. */
-export class SuiteConfigs {
+export class SuiteConfigs implements vscode.Disposable {
   private readonly configs = new Map<string, TestoSuites>();
+  private readonly configFiles = new Map<string, string | undefined>();
+  private readonly clearedEmitter = new vscode.EventEmitter<void>();
+  /** Fires when the readings are forgotten, because a config file may have changed. */
+  readonly onDidClear = this.clearedEmitter.event;
 
   constructor(
     private readonly parser: Parser,
@@ -23,6 +28,19 @@ export class SuiteConfigs {
   /** Forgets every reading, so the next use reads the config files again. */
   clear(): void {
     this.configs.clear();
+    this.configFiles.clear();
+    this.clearedEmitter.fire();
+  }
+
+  dispose(): void {
+    this.clearedEmitter.dispose();
+  }
+
+  /** The config file of [folder] and the files its reading reached; undefined when the folder has none. */
+  reachOf(folder: vscode.WorkspaceFolder): ConfigReach | undefined {
+    const reached = this.of(folder).files;
+    const configFile = this.configFiles.get(folder.uri.fsPath);
+    return configFile === undefined ? undefined : { configFile, reached };
   }
 
   /** The rules of the file at [path]; undefined outside every workspace folder and every suite location. */
@@ -51,6 +69,7 @@ export class SuiteConfigs {
     });
     const config = readTestoConfig({ runDirectory: paths.cwd, configFile, readFile, parser: this.parser });
     this.configs.set(folder.uri.fsPath, config);
+    this.configFiles.set(folder.uri.fsPath, configFile);
     const reading = { folder: normalizePath(folder.uri.fsPath), runDirectory: normalizePath(paths.cwd), configFile, config };
     for (const line of configLines(reading)) {
       this.log.info(line);

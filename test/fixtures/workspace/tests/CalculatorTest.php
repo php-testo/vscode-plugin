@@ -10,7 +10,7 @@ use Testo\Test;
 
 final class CalculatorTest
 {
-    #[Test]
+    #[Test, \Testo\Filter\Group('arithmetic')]
     public function adds(): void
     {
         Assert::same(1 + 1, 2);

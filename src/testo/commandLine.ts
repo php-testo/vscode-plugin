@@ -77,12 +77,7 @@ export function buildInvocations(
   workingDirectory: string,
   options: CommandOptions,
 ): Invocations {
-  const base = [
-    'run',
-    ...options.runnerOptions,
-    ...(options.runnerOptions.includes(TEAMCITY) ? [] : [TEAMCITY]),
-    ...(options.config === undefined ? [] : ['--config', options.config]),
-  ];
+  const base = baseArguments(options);
   if (targets === undefined) {
     return { argumentLists: [base], targetLists: [[]], outside: [] };
   }
@@ -121,6 +116,16 @@ export function buildInvocations(
   ]);
   const targetLists = processes.map(({ selectors }) => selectors.map((selector) => selector.target));
   return { argumentLists, targetLists, outside };
+}
+
+/** `run`, the runner options with `--teamcity`, and `--config` when given: what every process starts with. */
+export function baseArguments(options: CommandOptions): string[] {
+  return [
+    'run',
+    ...options.runnerOptions,
+    ...(options.runnerOptions.includes(TEAMCITY) ? [] : [TEAMCITY]),
+    ...(options.config === undefined ? [] : ['--config', options.config]),
+  ];
 }
 
 /**

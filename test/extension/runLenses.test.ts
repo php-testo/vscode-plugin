@@ -1,0 +1,38 @@
+import * as assert from 'node:assert/strict';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import type { TestoExtensionApi } from '../../src/extension';
+import { activateTesto, recordOutcomes } from './testItems';
+
+/** The lenses VS Code shows in [file] of the fixture workspace, resolved. */
+async function lensesIn(file: string): Promise<vscode.CodeLens[]> {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder, 'the fixture workspace is open');
+  const uri = vscode.Uri.file(path.join(folder.uri.fsPath, file));
+  await vscode.workspace.openTextDocument(uri);
+  return (await vscode.commands.executeCommand<vscode.CodeLens[] | undefined>('vscode.executeCodeLensProvider', uri)) ?? [];
+}
+
+describe('Testo run lenses (spec S2, criteria 29-31)', () => {
+  let api: TestoExtensionApi;
+
+  before(async () => {
+    api = await activateTesto();
+  });
+
+  it('shows «Run all» and one «Run suite» per suite in the config file', async () => {
+    const titles = (await lensesIn('testo.php')).map((lens) => lens.command?.title);
+    assert.deepEqual(titles, ['Run all', 'Run suite Unit', 'Run suite Sources']);
+  });
+
+  // S2 exit check S2.4: a group lens runs the group alone.
+  it('runs the tests of a group from its lens', async function () {
+    this.timeout(120000);
+    const lens = (await lensesIn('tests/CalculatorTest.php')).find((candidate) => candidate.command?.title === 'Run group arithmetic');
+    assert.ok(lens?.command, 'the group has a lens');
+    const outcomes = recordOutcomes(api.controller);
+    const args: unknown[] = lens.command.arguments ?? [];
+    await vscode.commands.executeCommand(lens.command.command, ...args);
+    assert.deepEqual([...outcomes.entries()], [['adds', 'passed']], 'only the test of the group runs');
+  });
+});
