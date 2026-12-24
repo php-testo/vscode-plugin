@@ -105,6 +105,22 @@ describe('coverageProcess', () => {
     ]);
   });
 
+  it('looks for a report announced in a container where the host can read it (S10 criterion 16)', () => {
+    const started = coverageProcess(input());
+    const container = {
+      stagingFolder: '/srv/.testo-staging/r1/p0',
+      processFolder: '/storage/runs/r1/p0',
+      toHost: (name: string): string => name.replace(/^\/srv(?=\/|$)/, '/app'),
+    };
+    started.announce({ format: 'clover', path: '/srv/.testo-staging/r1/p0/clover.xml', relativePath: 'clover.xml' }, container);
+    expect(started.exited(true).announced).toEqual([
+      {
+        format: 'clover',
+        candidates: ['/storage/runs/r1/p0/clover.xml', '/app/.testo-staging/r1/p0/clover.xml', '/srv/.testo-staging/r1/p0/clover.xml', path.join('/app', 'clover.xml')],
+      },
+    ]);
+  });
+
   // A real Testo 0.10 coverage-xml run of the fixture workspace from d:/… names every file by a slug such as
   // D__git_…_src_math.php.xml, because Xdebug reports D:\… and Testo's root test is case-sensitive; from D:/… it
   // writes src/math.php.xml (spec S6, risks: drive-letter case).

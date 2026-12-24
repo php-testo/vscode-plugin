@@ -331,7 +331,7 @@ export class TestRunner {
           job.copies,
           (announced) => {
             job.reports?.announce(index, cwd, folder.uri.fsPath, announced, reportContainer);
-            coverage?.announce(announced);
+            coverage?.announce(announced, reportContainer);
           },
           toHost,
         ),
