@@ -6,6 +6,8 @@ The first preview release on the Visual Studio Marketplace and Open VSX.
 
 ### Features
 
+* start in Testo projects only (a `testo.php`, `testo/testo` in Composer, or Testo installed in `vendor`); in another
+  PHP project show no Testo view or menu entry, and start once Testo appears there
 * discover Testo tests by Testo's rules: test classes, methods and functions, benchmarks, inline tests, data providers
   and their data sets
 * read suite locations and plugins from the Testo configuration file

@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { TestoExtensionApi } from '../../src/extension';
+import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import { DebugRunLock } from '../../src/testo/debugRun';
 import type { RunObserver } from '../../src/testo/runObserver';
 import { TestRunner } from '../../src/vscode/testRunner';
@@ -90,10 +90,37 @@ describe('Testo in the Test Explorer', () => {
     if (php !== undefined && php !== '') {
       await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
     }
-    const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
-    api = await extension.activate();
+    api = await (await extension.activate()).api;
     await api.discovered;
+  });
+
+  it('takes the fixture for a Testo project and shows every Testo view, welcome text and menu entry only there', async () => {
+    const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
+    assert.ok(extension);
+    assert.equal((await extension.activate()).enabled(), true);
+    const json = extension.packageJSON as {
+      activationEvents: string[];
+      contributes: {
+        views: Record<string, { id: string; when?: string }[]>;
+        viewsWelcome: { view: string; when?: string }[];
+        menus: Record<string, { command: string; when?: string }[]>;
+      };
+    };
+    assert.deepEqual(json.activationEvents, ['workspaceContains:**/testo.php', 'workspaceContains:**/composer.json', 'onLanguage:php']);
+    const gated = [
+      ...Object.values(json.contributes.views).flat().map((view) => [view.id, view.when]),
+      ...json.contributes.viewsWelcome.map((welcome) => [welcome.view, welcome.when]),
+      ...Object.entries(json.contributes.menus).flatMap(([menu, entries]) =>
+        entries.filter((entry) => entry.when !== 'false').map((entry) => [`${menu} ${entry.command}`, entry.when]),
+      ),
+    ];
+    assert.deepEqual(
+      gated.filter(([, when]) => !(when ?? '').startsWith('testo.enabled')),
+      [],
+      'every entry starts with testo.enabled',
+    );
   });
 
   it('shows the test files, classes, methods and functions of the workspace', () => {
@@ -141,8 +168,8 @@ describe('Testo in the Test Explorer', () => {
     assert.deepEqual(
       entries.map((entry) => [entry.command, entry.when]),
       [
-        ['testo.runFile', 'resourcePath in testo.testFiles'],
-        ['testo.debugFile', 'resourcePath in testo.testFiles'],
+        ['testo.runFile', 'testo.enabled && resourcePath in testo.testFiles'],
+        ['testo.debugFile', 'testo.enabled && resourcePath in testo.testFiles'],
       ],
     );
     const commands = new Map(json.contributes.commands.map((command) => [command.command, command]));

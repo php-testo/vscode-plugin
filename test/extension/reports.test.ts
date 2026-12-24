@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { TestoExtensionApi } from '../../src/extension';
+import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 
 describe('Testo reports', () => {
   let api: TestoExtensionApi;
@@ -12,9 +12,9 @@ describe('Testo reports', () => {
     if (php !== undefined && php !== '') {
       await vscode.workspace.getConfiguration('testo').update('php', php, vscode.ConfigurationTarget.Global);
     }
-    const extension = vscode.extensions.getExtension<TestoExtensionApi>('testo.testo-vscode');
+    const extension = vscode.extensions.getExtension<TestoExports>('testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
-    api = await extension.activate();
+    api = await (await extension.activate()).api;
     await api.discovered;
   });
 

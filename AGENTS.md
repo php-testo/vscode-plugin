@@ -11,7 +11,7 @@ npm run typecheck        # must be clean
 npm run lint             # must be clean
 npm test                 # vitest unit tests, must exit 0 (a worker error still prints «passed»)
 npm run build            # esbuild bundle and the two WASM files into dist/
-npm run test:extension   # a real VS Code on test/fixtures/workspace
+npm run test:extension   # a real VS Code on test/fixtures/workspace, then on test/fixtures/plain-php (no Testo)
 ```
 
 - `test:extension` needs `composer install --working-dir=test/fixtures/workspace` first.
