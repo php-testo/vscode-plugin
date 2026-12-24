@@ -268,6 +268,19 @@ describe('what a save writes (criterion 16)', () => {
     expect(model.writes().profiles).toEqual({ user: [], workspace: [{ name: 'Db' }, { name: 'Unnamed', kinds: ['run', 'debug'] }] });
   });
 
+  it('drops the hidden entries of the same name with a deleted profile, so none of them goes live', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db', groups: ['db'] }, { name: 'Other' }, { name: ' Db ', groups: ['slow'] }]));
+    selectProfile(model, 'Db');
+    model.remove();
+    expect(model.writes().profiles).toEqual({ workspace: [{ name: 'Other' }] });
+  });
+
+  it('drops the hidden entries of the old name with a renamed profile (review 50849e4, 4)', () => {
+    const model = new FormModel(snapshot([], [{ name: 'A' }, { name: 'A', settings: { php: 'php7' } }]));
+    model.setName(selectProfile(model, 'A'), 'B');
+    expect(model.writes().profiles).toEqual({ workspace: [{ name: 'B' }] });
+  });
+
   it('writes a renamed profile under its new name, its filters as lists', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db', groups: ['db'] }]));
     const id = selectProfile(model, 'Db');

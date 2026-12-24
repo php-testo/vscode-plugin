@@ -50,7 +50,12 @@ function profileList(raw: unknown, source: ProfileSource, original: readonly Dra
   const before = ofSource(original);
   const after = ofSource(current);
   const kept = new Map(after.map((draft) => [draft.id, draft]));
-  const removed = new Set(before.filter((draft) => !kept.has(draft.id)).flatMap((draft) => (draft.rawIndex === undefined ? [] : [draft.rawIndex])));
+  // A deleted or renamed profile takes the entries `readProfiles` hid under its old name with it.
+  const removed = new Set(
+    before
+      .filter((draft) => draft.rawIndex !== undefined && kept.get(draft.id)?.name.trim() !== draft.name)
+      .flatMap((draft) => entriesNamed(raw, draft.name).filter((index) => index !== draft.rawIndex || !kept.has(draft.id))),
+  );
   const patched = new Map<number, unknown>();
   for (const old of before) {
     const now = kept.get(old.id);
@@ -67,6 +72,17 @@ function profileList(raw: unknown, source: ProfileSource, original: readonly Dra
     ...entries.flatMap((entry, index) => (removed.has(index) ? [] : [patched.has(index) ? patched.get(index) : entry])),
     ...added.map((draft) => patch(undefined, undefined, draft)),
   ];
+}
+
+/** The indexes of [raw]'s entries named [name]: the one the form shows and the duplicates `readProfiles` hides. */
+function entriesNamed(raw: unknown, name: string): number[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.flatMap((entry: unknown, index) => {
+    const entryName = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>)['name'] : undefined;
+    return typeof entryName === 'string' && entryName.trim() === name ? [index] : [];
+  });
 }
 
 /** [entry] with the fields [now] changed from [old]: every field of a new entry that is not empty. */
