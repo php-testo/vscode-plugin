@@ -74,12 +74,18 @@ export function enginePhpArguments(engine: CoverageEngine): string[] {
   return engine === 'pcov' ? ['-dpcov.enabled=1'] : [];
 }
 
-/** The child's whole environment for [engine]: [inherited] with `XDEBUG_MODE=coverage` for Xdebug; else undefined. */
+/** The variables the extension sets for PHP for [engine]: `XDEBUG_MODE=coverage` for Xdebug; else none. */
+export function engineVariables(engine: CoverageEngine): Record<string, string> {
+  return engine === 'xdebug' ? { XDEBUG_MODE: 'coverage' } : {};
+}
+
+/** The child's whole environment for [engine]: [inherited] with {@link engineVariables}; undefined when it sets none. */
 export function engineEnvironment(
   engine: CoverageEngine,
   inherited: Readonly<Record<string, string | undefined>>,
 ): Record<string, string | undefined> | undefined {
-  return engine === 'xdebug' ? { ...inherited, XDEBUG_MODE: 'coverage' } : undefined;
+  const variables = engineVariables(engine);
+  return Object.keys(variables).length === 0 ? undefined : { ...inherited, ...variables };
 }
 
 /**

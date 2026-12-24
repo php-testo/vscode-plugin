@@ -36,6 +36,8 @@ describe('coverageProcess', () => {
     ]);
     expect(started.phpArguments).toEqual([]);
     expect(started.environment).toEqual({ PATH: '/bin', XDEBUG_MODE: 'coverage' });
+    // Under testo.commandPrefix these go through env inside the wrapper (S10 criterion 11).
+    expect(started.variables).toEqual({ XDEBUG_MODE: 'coverage' });
     expect(started.notes).toEqual([]);
     expect(started.exited(true)).toEqual({
       folder: '/app',
@@ -77,6 +79,7 @@ describe('coverageProcess', () => {
     const pcov = coverageProcess(input({ settings: { ...DEFAULTS, engine: 'pcov' } }));
     expect(pcov.phpArguments).toEqual(['-dpcov.enabled=1']);
     expect(pcov.environment).toBeUndefined();
+    expect(pcov.variables).toEqual({});
     expect(coverageProcess(input({ settings: { ...DEFAULTS, engine: 'none' } })).environment).toBeUndefined();
   });
 

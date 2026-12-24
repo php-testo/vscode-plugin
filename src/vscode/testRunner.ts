@@ -315,6 +315,7 @@ export class TestRunner {
         mapper,
         cwd,
         pidFile: staged?.pidFile ?? '',
+        ...(coverage === undefined ? {} : { variables: coverage.variables }),
       });
       const toHost = (file: string): string => mapper.toHost(file);
       const spec: ProcessSpec = {
@@ -335,7 +336,7 @@ export class TestRunner {
             ? `Could not start ${settings.php}: ${reason}. Set testo.php to the PHP interpreter.`
             : prefixStartError(prefix, reason),
         ...(job.debugPort === undefined
-          ? coverage?.environment === undefined
+          ? coverage?.environment === undefined || prefix.length > 0
             ? {}
             : { environment: coverage.environment }
           : { environment: debugEnvironment(process.env, WINDOWS_HOST) }),
