@@ -42,5 +42,23 @@ describe('Testo reports', () => {
       { format: 1, profile: 'run', folders: [vscode.workspace.workspaceFolders?.[0]?.uri.fsPath], label: 'All tests', request: 'all', retention: 'auto', cancelled: false, reports },
     );
     assert.equal(typeof record['endedAt'], 'number');
+    // S7 criterion 3: the processes, counts and verdict of the run. The fixture: adds, two data sets, a function and two
+    // inline tests in src/math.php pass; failsOnPurpose fails; skipped is skipped.
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    const processes = record['processes'] as { folder: string; cwd: string; command: string[]; exitCode: number | null }[];
+    assert.equal(processes.length, 1);
+    assert.equal(processes[0]?.folder, folder?.name);
+    assert.equal(path.resolve(processes[0]?.cwd ?? ''), path.resolve(folder?.uri.fsPath ?? '-'));
+    assert.ok(processes[0]?.command.some((part) => part.includes('testo')));
+    assert.ok(typeof processes[0]?.exitCode === 'number' && processes[0].exitCode !== 0);
+    assert.deepEqual(record['counts'], { passed: 6, failed: 1, skipped: 1 });
+    assert.equal(record['verdict'], 'failure');
+    // S7 criterion 1: output.log holds the run's events from its start to its end.
+    const events = fs.readFileSync(path.join(runFolder, 'output.log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { e: string });
+    assert.equal(events[0]?.e, 'runStarted');
+    assert.equal(events.at(-1)?.e, 'runEnded');
+    // S7 criterion 4: tests.txt keys the started tests by folder name and relative path.
+    const tests = fs.readFileSync(path.join(runFolder, 'tests.txt'), 'utf8').split('\n');
+    assert.ok(tests.includes(`${folder?.name ?? ''}/tests/CalculatorTest.php::\\Fixture\\Tests\\CalculatorTest::adds`), tests.join('\n'));
   });
 });
