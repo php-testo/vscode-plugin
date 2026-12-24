@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
-import { historyRow, panelRunContext, type RunColour } from '../testo/historyRows';
+import { historyRow, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
 import { repeatNotice, repeatProfile, repeatRequest } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
@@ -48,6 +48,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope) => Promise<void>,
     /** Whether a run is in progress, one whose folder could not be made included (criterion 14). */
     private readonly running: () => boolean,
+    /** Whether a mutation run of [run] wrote its HTML report (S9 criterion 2). */
+    private readonly hasMutationReport: (run: ListedRun) => boolean = () => false,
   ) {
     this.subscriptions = [
       this.changed,
@@ -92,7 +94,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     const item = new vscode.TreeItem(row.label, vscode.TreeItemCollapsibleState.None);
     item.description = row.description;
     item.iconPath = new vscode.ThemeIcon(ICONS[row.icon], new vscode.ThemeColor(COLOURS[row.colour]));
-    item.contextValue = `testoRun-${run.manifest.retention}`;
+    item.contextValue = runContextValue(run.manifest, this.hasMutationReport(run));
     item.command = { command: 'testo.history.replay', title: 'Replay', arguments: [run] };
     return item;
   }
@@ -125,6 +127,16 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   private shown(): Shown | undefined {
     const live = this.reports.currentRunId();
     return this.shownReplay ?? (live === undefined ? undefined : { id: live, replay: false });
+  }
+
+  /** The folder of [row], or of the run the panel shows when there is no row. */
+  runFolderOf(row: ListedRun | undefined): string | undefined {
+    return this.target(row)?.path;
+  }
+
+  /** A mutation run ended: «Open Mutation Report» may apply now (S9 criterion 2). */
+  mutationRunEnded(): void {
+    this.refresh();
   }
 
   /** The run a command acts on: the clicked row, else the run the panel shows, in progress or not. */
@@ -290,5 +302,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     void vscode.commands.executeCommand('setContext', 'testo.panel.replay', context.replay);
     void vscode.commands.executeCommand('setContext', 'testo.panel.retention', context.retention);
     void vscode.commands.executeCommand('setContext', 'testo.panel.complete', manifest?.endedAt !== undefined);
+    const report = shown !== undefined && manifest?.endedAt !== undefined && this.hasMutationReport({ id: shown.id, path: this.reports.history.pathOf(shown.id), manifest });
+    void vscode.commands.executeCommand('setContext', 'testo.panel.mutationReport', report);
   }
 }

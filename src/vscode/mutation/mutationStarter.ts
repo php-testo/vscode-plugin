@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { infectionContainer } from '../../testo/infection/container';
 import { startMutationRun } from '../../testo/infection/launch';
+import { manifestRefusal } from '../../testo/infection/mutationProfile';
 import { LiveMutationRuns, mutationStart } from '../../testo/infection/mutationStart';
 import { readInfectionSettings } from '../../testo/infection/settings';
 import { PathMapper } from '../../testo/pathMapping';
@@ -11,7 +12,7 @@ import { readManifestFile, recordOf } from '../../testo/runFolderFiles';
 import type { RunManifest } from '../../testo/runManifest';
 import type { PhpLocator } from '../phpLocator';
 import { runPathsOf } from '../runPaths';
-import { readSettings } from '../settings';
+import { readSettings, settingReader, type ProfileValues } from '../settings';
 import type { MutationCommands, StartedMutationRun } from './mutationCommands';
 
 const WINDOWS_HOST = process.platform === 'win32';
@@ -27,24 +28,52 @@ export class MutationStarter {
   ) {}
 
   /** One mutation run per process of the run in [runFolder]; [afterProfileRun]: it follows a run of the Mutation profile. */
-  async start(runFolder: string, afterProfileRun: boolean): Promise<void> {
+  async start(runFolder: string, afterProfileRun: boolean, values?: ProfileValues): Promise<void> {
     const read = readManifestFile(recordOf(runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
-    const count = Math.max(manifest?.processes?.length ?? 0, 1);
-    for (let index = 0; index < count; index++) {
-      await this.startProcess(runFolder, manifest, index, afterProfileRun);
+    const refusal = afterProfileRun || manifest === undefined ? undefined : manifestRefusal(manifest);
+    if (refusal !== undefined) {
+      void vscode.window.showErrorMessage(refusal);
+      return;
+    }
+    const processes = manifest?.processes?.length ?? 0;
+    if (processes === 0 && afterProfileRun) {
+      // The profile run already said why it started no process.
+      return;
+    }
+    for (let index = 0; index < Math.max(processes, 1); index++) {
+      // Reserved before the first await, so a second start meanwhile sees the process busy (criterion 5).
+      const reserved = this.live.reserve(runFolder, index);
+      try {
+        await this.startProcess(runFolder, manifest, index, afterProfileRun, values, !reserved);
+      } catch (error) {
+        void vscode.window.showErrorMessage(`Mutation testing: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        if (reserved) {
+          this.live.unreserve(runFolder, index);
+        }
+      }
     }
   }
 
-  private async startProcess(runFolder: string, manifest: RunManifest | undefined, index: number, afterProfileRun: boolean): Promise<void> {
+  private async startProcess(
+    runFolder: string,
+    manifest: RunManifest | undefined,
+    index: number,
+    afterProfileRun: boolean,
+    values: ProfileValues | undefined,
+    busy: boolean,
+  ): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.find((each) => each.name === manifest?.processes?.[index]?.folder);
-    const settings = folder === undefined ? undefined : readSettings(folder.uri);
+    const settings = folder === undefined ? undefined : readSettings(folder.uri, values);
+    const paths = folder === undefined || settings === undefined ? undefined : runPathsOf(folder, settings);
     const decision = mutationStart({
       manifest,
       runFolder,
       processIndex: index,
-      testoExecutable: folder === undefined || settings === undefined ? '' : runPathsOf(folder, settings).executable,
-      busy: this.live.get(runFolder, index) !== undefined,
+      testoExecutable: paths?.executable ?? '',
+      cwd: paths?.cwd,
+      busy,
       afterProfileRun,
     });
     switch (decision.kind) {
@@ -76,7 +105,7 @@ export class MutationStarter {
       processIndex: index,
       variables: settings.env,
     });
-    const infection = vscode.workspace.getConfiguration('testo.infection', folder.uri);
+    const setting = settingReader(folder.uri, values);
     const launch = startMutationRun({
       archive: this.archive,
       runFolder,
@@ -86,7 +115,7 @@ export class MutationStarter {
       command: (args, startedAt) => container.command(args, startedAt),
       cwd: decision.cwd,
       ...(prefix.length > 0 || Object.keys(settings.env).length === 0 ? {} : { environment: baseEnvironment(process.env, settings.env, WINDOWS_HOST) }),
-      settings: readInfectionSettings((key) => infection.get(key)),
+      settings: readInfectionSettings((key) => setting(`infection.${key}`)),
       toInterpreter: (hostPath) => container.toInterpreter(hostPath),
       toHost: (interpreterPath) => container.toHost(interpreterPath),
       ...(container.staging === undefined ? {} : { staging: container.staging }),

@@ -68,3 +68,12 @@ export function panelRunContext(shown: { readonly replay: boolean } | undefined,
   const run = shown !== undefined && retention !== undefined;
   return { run, replay: run && shown.replay, retention: retention ?? 'auto' };
 }
+
+/**
+ * The `contextValue` of a history row: `testoRun-<retention>`, then `-complete` once the run ended, then `-report`
+ * when a mutation run of it wrote its HTML report (S9 criterion 2, `KI:TestoMutationActions.kt:162,166`).
+ */
+export function runContextValue(manifest: Pick<RunManifest, 'retention' | 'endedAt'>, hasMutationReport: boolean): string {
+  const complete = manifest.endedAt !== undefined;
+  return `testoRun-${manifest.retention}${complete ? '-complete' : ''}${complete && hasMutationReport ? '-report' : ''}`;
+}

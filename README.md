@@ -107,7 +107,12 @@ The extension is a preview: settings and views may still change between versions
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
   its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
-  **Select Mutation Run…** lists the kept runs, pinned ones first. Starting mutation testing comes in a later version.
+  **Select Mutation Run…** lists the kept runs, pinned ones first. The **Mutation** profile in the Test Explorer's
+  coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
+  always written, then starts Infection over each process whose tests all passed. On a complete run, in the Testo
+  panel or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
+  runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists. Infection is looked
+  for next to Testo, in `vendor/bin`, `tools/infection` or as a `.phar`.
 - **Run configurations.** **Testo: Edit Run Configurations**, or the gear of a Testo profile in the Test Explorer,
   opens a form over `testo.profiles` and each folder's defaults: Test runner, Command line, Filter and Reports, with
   the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
@@ -131,6 +136,8 @@ The extension is a preview: settings and views may still change between versions
   [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug) extension (checked with 1.40.2).
 - For the Coverage profile: Xdebug or PCOV in the PHP of `testo.php`, and Testo 0.10.17 or later (0.10.41 for
   `testo.coverage.level`).
+- For mutation testing: what the Coverage profile needs, and Infection with the Testo bridge:
+  `composer require --dev infection/infection testo/bridge-infection`.
 
 ## Settings
 
@@ -150,7 +157,7 @@ The extension is a preview: settings and views may still change between versions
 | `testo.coverage.engine` | `xdebug` | The extension a coverage run enables: `xdebug` (`XDEBUG_MODE=coverage`), `pcov` (`-dpcov.enabled=1`) or `none`. Testo picks the driver itself. |
 | `testo.coverage.options` | `["--type=!bench"]` | Options added to coverage runs only. `--type=!bench` is left out for a run of a benchmark. |
 | `testo.debug.port` | `9003` | The port a debug run listens on for Xdebug, one for the whole workspace. Change it when a debug listener of your own uses 9003. |
-| `testo.profiles` | `[]` | Named run configurations: `{ name, kinds, types, suites, groups, excludeGroups, settings }`. Each shows under its name in the Test Explorer run menus of its kinds (`run`, `debug`, `coverage`; `mutation` comes with mutation testing), adds `--type`, `--suite` and `--group` for its filter, and runs with its `settings` (the keys above without `testo.`) over the folder's. Read from user and workspace settings together; a workspace entry wins on a shared name. **Testo: Edit Run Configurations** edits them in a form. |
+| `testo.profiles` | `[]` | Named run configurations: `{ name, kinds, types, suites, groups, excludeGroups, settings }`. Each shows under its name in the Test Explorer run menus of its kinds (`run`, `debug`, `coverage`, `mutation`), adds `--type`, `--suite` and `--group` for its filter, and runs with its `settings` (the keys above without `testo.`) over the folder's. Read from user and workspace settings together; a workspace entry wins on a shared name. **Testo: Edit Run Configurations** edits them in a form. |
 
 ## Development
 

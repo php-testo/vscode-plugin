@@ -296,19 +296,19 @@
         "command": "testo.history.keep",
         "title": "Keep",
         "category": "Testo",
-        "toggled": "view == testo.panel && testo.panel.retention == auto || view == testo.history && viewItem == testoRun-auto"
+        "toggled": "view == testo.panel && testo.panel.retention == auto || view == testo.history && viewItem =~ /^testoRun-auto(-|$)/"
       },
       {
         "command": "testo.history.discard",
         "title": "Do Not Keep",
         "category": "Testo",
-        "toggled": "view == testo.panel && testo.panel.retention == discard || view == testo.history && viewItem == testoRun-discard"
+        "toggled": "view == testo.panel && testo.panel.retention == discard || view == testo.history && viewItem =~ /^testoRun-discard(-|$)/"
       },
       {
         "command": "testo.history.lock",
         "title": "Lock",
         "category": "Testo",
-        "toggled": "view == testo.panel && testo.panel.retention == locked || view == testo.history && viewItem == testoRun-locked"
+        "toggled": "view == testo.panel && testo.panel.retention == locked || view == testo.history && viewItem =~ /^testoRun-locked(-|$)/"
       },
       {
         "command": "testo.history.clear",
@@ -331,6 +331,21 @@
       {
         "command": "testo.history.reveal",
         "title": "Reveal in File Explorer",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutate",
+        "title": "Mutate",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutationRuns",
+        "title": "Mutation Runs…",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.openMutationReport",
+        "title": "Open Mutation Report",
         "category": "Testo"
       },
       {
@@ -459,6 +474,21 @@
           "group": "files@2"
         },
         {
+          "command": "testo.mutate",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete",
+          "group": "mutation@1"
+        },
+        {
+          "command": "testo.mutationRuns",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete",
+          "group": "mutation@2"
+        },
+        {
+          "command": "testo.openMutationReport",
+          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete && testo.panel.mutationReport",
+          "group": "mutation@3"
+        },
+        {
           "command": "testo.history.import",
           "when": "testo.enabled && view == testo.history",
           "group": "navigation@1"
@@ -558,6 +588,18 @@
         {
           "command": "testo.newTestForClass",
           "when": "testo.enabled && editorLangId == php"
+        },
+        {
+          "command": "testo.mutate",
+          "when": "testo.enabled && testo.panel.run && testo.panel.complete"
+        },
+        {
+          "command": "testo.mutationRuns",
+          "when": "testo.enabled && testo.panel.run && testo.panel.complete"
+        },
+        {
+          "command": "testo.openMutationReport",
+          "when": "testo.enabled && testo.panel.run && testo.panel.complete && testo.panel.mutationReport"
         },
         {
           "command": "testo.runPath",
@@ -691,6 +733,21 @@
           "command": "testo.history.replay",
           "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "1_run@1"
+        },
+        {
+          "command": "testo.mutate",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-\\w+-complete/",
+          "group": "2_mutation@1"
+        },
+        {
+          "command": "testo.mutationRuns",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-\\w+-complete/",
+          "group": "2_mutation@2"
+        },
+        {
+          "command": "testo.openMutationReport",
+          "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-\\w+-complete-report$/",
+          "group": "2_mutation@3"
         },
         {
           "command": "testo.history.repeat",

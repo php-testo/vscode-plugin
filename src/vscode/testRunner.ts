@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
-import type { CoverageSettings } from '../coverage/settings';
 import { buildInvocations, processArguments } from '../testo/commandLine';
-import { mutationCoverageFormats, mutationRunnerOptions, planRefusal } from '../testo/infection/mutationProfile';
+import { mutationCoverageSettings, mutationRunnerOptions, planRefusal } from '../testo/infection/mutationProfile';
 import { applyProfile, baseEnvironment, processLaunch } from '../testo/profileRun';
 import type { TestoProfile } from '../testo/profiles';
 import { containerCwdWarning, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
@@ -45,8 +44,8 @@ export class TestRunner {
   /** The run-time keys of the named profile of the latest run that began; the panel maps its paths with them. */
   shownProfile: ProfileValues | undefined;
 
-  /** Hears of the run folder of each ended run of the Mutation profile, and whether it was stopped. */
-  mutationRunEnded: ((runFolder: string, stopped: boolean) => void) | undefined;
+  /** Hears of the run folder of each ended run of the Mutation profile, and of its named profile's run-time keys. */
+  mutationRunEnded: ((runFolder: string, values: ProfileValues | undefined) => void) | undefined;
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -95,16 +94,15 @@ export class TestRunner {
     if (this.refused(job, planRefusal(counts))) {
       return;
     }
-    const stopped = await this.coverageJob(job, token);
+    await this.coverageJob(job, token);
     const folder = job.reports?.path;
     if (folder !== undefined) {
-      this.mutationRunEnded?.(folder, stopped);
+      this.mutationRunEnded?.(folder, job.profile?.settings);
     }
   }
 
-  /** Runs [job] with coverage; true when it was stopped. */
-  private async coverageJob(job: RunJob, token: vscode.CancellationToken): Promise<boolean> {
-    const adjust = job.mutation ? (settings: CoverageSettings): CoverageSettings => ({ ...settings, formats: mutationCoverageFormats(settings.formats) }) : undefined;
+  private async coverageJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
+    const adjust = job.mutation ? mutationCoverageSettings : undefined;
     job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, Date.now(), this.tree, job.profile?.settings, adjust);
     const stop = eitherStop(token, job.run.token);
     this.begin(job);
@@ -114,7 +112,6 @@ export class TestRunner {
     } finally {
       this.endJob(job, stop.isCancellationRequested);
     }
-    return stop.isCancellationRequested;
   }
 
   /** The `testo.commandPrefix` of each folder of [job]. */

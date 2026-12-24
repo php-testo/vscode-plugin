@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   mutationCoverageFormats,
+  mutationCoverageSettings,
+  manifestRefusal,
   mutationRunnerOptions,
   ONE_PROCESS_PER_FOLDER,
   planRefusal,
@@ -40,5 +42,25 @@ describe('mutationCoverageFormats (criterion 1)', () => {
 
   it('keeps the formats as they are when coverage-xml is one of them', () => {
     expect(mutationCoverageFormats(['coverage-xml', 'clover'])).toEqual(['coverage-xml', 'clover']);
+  });
+});
+
+describe('manifestRefusal («Mutate» on a run, criterion 2)', () => {
+  const process = (folder: string) => ({ folder, cwd: '/' + folder, command: [], exitCode: 0 });
+
+  it('refuses a run whose folder had two processes', () => {
+    expect(manifestRefusal({ processes: [process('a'), process('b'), process('a')] })).toBe(ONE_PROCESS_PER_FOLDER);
+  });
+
+  it('lets one process per folder through, and a run with no processes recorded (readiness tells why)', () => {
+    expect(manifestRefusal({ processes: [process('a'), process('b')] })).toBeUndefined();
+    expect(manifestRefusal({})).toBeUndefined();
+  });
+});
+
+describe('mutationCoverageSettings (criterion 1: the forced reports win over the user\'s)', () => {
+  it('adds coverage-xml and drops the report flags of testo.coverage.options, keeping the rest', () => {
+    const settings = { formats: ['clover'] as const, level: 'line' as const, engine: 'xdebug' as const, options: ['--coverage-xml=build/xml', '--stop-on-failure'] };
+    expect(mutationCoverageSettings(settings)).toEqual({ formats: ['clover', 'coverage-xml'], level: 'line', engine: 'xdebug', options: ['--stop-on-failure'] });
   });
 });

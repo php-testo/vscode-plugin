@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import { runColour, type RunColour } from '../historyRows';
 import type { ListedRun } from '../runFolders';
 import { processRoots, readSummary, type MutationArchive } from './archive';
+import { HTML_REPORT } from './launch';
 import type { PickerRun } from './viewText';
 
 /** A kept mutation run of a Testo run in the history. */
@@ -41,4 +42,17 @@ export function mutationCatalog(runs: readonly ListedRun[], archive: Pick<Mutati
       });
     }),
   );
+}
+
+/** The entries of [entries] that mutate the Testo run [testoRunId] (criterion 2, «Mutation Runs…» of a run). */
+export function runEntries(entries: readonly CatalogEntry[], testoRunId: string): CatalogEntry[] {
+  return entries.filter((entry) => entry.testoRunId === testoRunId);
+}
+
+/** The HTML report of the newest mutation run of [testoRunId] that wrote one (criterion 2, «Open Mutation Report»). */
+export function latestReport(entries: readonly CatalogEntry[], testoRunId: string, isFile: (file: string) => boolean): string | undefined {
+  return runEntries(entries, testoRunId)
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map((entry) => path.join(entry.dir, HTML_REPORT))
+    .find(isFile);
 }
