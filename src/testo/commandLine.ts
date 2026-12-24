@@ -59,6 +59,8 @@ export const SELECTOR_BUDGET = 8000;
 export interface Invocations {
   /** One argument list per Testo process, each after the script path. */
   readonly argumentLists: readonly (readonly string[])[];
+  /** The targets each process of {@link argumentLists} runs, in the same order; none for a run of everything. */
+  readonly targetLists: readonly (readonly TestLocation[])[];
   readonly outside: readonly string[];
 }
 
@@ -79,7 +81,7 @@ export function buildInvocations(
     ...(options.config === undefined ? [] : ['--config', options.config]),
   ];
   if (targets === undefined) {
-    return { argumentLists: [base], outside: [] };
+    return { argumentLists: [base], targetLists: [[]], outside: [] };
   }
   const outside: string[] = [];
   const whole: Selector[] = [];
@@ -92,16 +94,17 @@ export function buildInvocations(
     }
     const filter = filterOf(target);
     if (filter === undefined) {
-      whole.push({ path });
+      whole.push({ path, target });
     } else {
       const type = testTypeOf(target);
       const groups = filtered.get(type) ?? [];
-      addSharingNoTest(groups, { path, filter, test: testKey(target) });
+      addSharingNoTest(groups, { path, filter, test: testKey(target), target });
       filtered.set(type, groups);
     }
   }
   // The working directory as a target already covers every other whole target.
-  const wholeGroups = whole.some((selector) => selector.path === '') ? [{ path: '' }] : whole;
+  const everything = whole.find((selector) => selector.path === '');
+  const wholeGroups = everything === undefined ? whole : [everything];
   const processes: { type?: string; selectors: Selector[] }[] = withinBudget(wholeGroups).map((selectors) => ({ selectors }));
   for (const [type, groups] of filtered) {
     for (const selectors of groups.flatMap((group) => withinBudget(group))) {
@@ -113,7 +116,8 @@ export function buildInvocations(
     ...(type === undefined ? [] : ['--type', type]),
     ...selectorArguments(selectors),
   ]);
-  return { argumentLists, outside };
+  const targetLists = processes.map(({ selectors }) => selectors.map((selector) => selector.target));
+  return { argumentLists, targetLists, outside };
 }
 
 /**
@@ -167,6 +171,7 @@ interface Selector {
   readonly filter?: string;
   /** The method or function the filter selects in, for {@link addSharingNoTest}. */
   readonly test?: string;
+  readonly target: TestLocation;
 }
 
 function selectorArguments(selectors: readonly Selector[]): string[] {

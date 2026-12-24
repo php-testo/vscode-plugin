@@ -3,5 +3,5 @@ dist/
 out/
 .vscode-test/
 *.vsix
-coverage/
+/coverage/
 .idea/

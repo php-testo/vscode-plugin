@@ -1,0 +1,82 @@
+import * as path from 'node:path';
+import { isAtLeast } from '../testo/installedVersion';
+import type { CoverageEngine, CoverageFormat, CoverageSettings } from './settings';
+
+/** The first Testo with `--coverage-level` (spec S6, assumption 2). */
+export const COVERAGE_LEVEL_TESTO = '0.10.41';
+
+const NOT_BENCH = '--type=!bench';
+
+/** One format's flag, the path it is given, and the file read back; IDEA's order (`K:launch/TestoCoverageArguments.kt`). */
+const FLAGS: readonly { format: CoverageFormat; flag: string; target: string; read: readonly string[] }[] = [
+  { format: 'clover', flag: '--coverage-clover', target: 'clover.xml', read: ['clover.xml'] },
+  { format: 'cobertura', flag: '--coverage-cobertura', target: 'cobertura.xml', read: ['cobertura.xml'] },
+  { format: 'coverage-xml', flag: '--coverage-xml', target: 'coverage-xml', read: ['coverage-xml', 'index.xml'] },
+];
+
+/** What one coverage process is started with besides the Run profile's arguments. */
+export interface CoveragePlan {
+  readonly settings: CoverageSettings;
+  /** The installed Testo version; undefined when unknown, which counts as too old for `--coverage-level`. */
+  readonly testoVersion: string | undefined;
+  /** The process's own folder of the run, `<run folder>/p<N>`. */
+  readonly processFolder: string;
+  /** Whether the process targets a bench item, which `--type=!bench` would leave with nothing to run. */
+  readonly benchTarget: boolean;
+}
+
+/**
+ * The coverage arguments of one Testo process (criteria 2–4): a report flag per format into its folder, or a bare
+ * `--coverage`; the level; then the coverage options.
+ */
+export function coverageArguments(plan: CoveragePlan): string[] {
+  const { settings, processFolder } = plan;
+  const reports = FLAGS.filter(({ format }) => settings.formats.includes(format)).map(
+    ({ flag, target }) => `${flag}=${path.join(processFolder, target)}`,
+  );
+  const level = levelOf(plan);
+  return [
+    ...(reports.length === 0 ? ['--coverage'] : reports),
+    ...(level === undefined ? [] : [`--coverage-level=${level}`]),
+    ...settings.options.filter((option) => !(plan.benchTarget && option === NOT_BENCH)),
+  ];
+}
+
+/** The `--coverage-level` to send; `auto` is `branch` only where IDEA sends it (`K:launch/TestoCoverageArguments.kt:45-50`). */
+function levelOf({ settings, testoVersion }: CoveragePlan): string | undefined {
+  if (!isAtLeast(testoVersion, COVERAGE_LEVEL_TESTO)) {
+    return undefined;
+  }
+  if (settings.level !== 'auto') {
+    return settings.level;
+  }
+  const branchFormat = settings.formats.includes('cobertura') || settings.formats.includes('clover');
+  return settings.engine === 'xdebug' && branchFormat ? 'branch' : undefined;
+}
+
+/** A report a coverage process is asked to write, and the file to read it from. */
+export interface FlagReport {
+  readonly format: CoverageFormat;
+  readonly path: string;
+}
+
+/** The reports the flags of [formats] write into [processFolder]; coverage-xml is read through its `index.xml`. */
+export function flagReports(formats: readonly CoverageFormat[], processFolder: string): FlagReport[] {
+  return FLAGS.filter(({ format }) => formats.includes(format)).map(({ format, read }) => ({
+    format,
+    path: path.join(processFolder, ...read),
+  }));
+}
+
+/** The PHP arguments, before the Testo script, that enable [engine] (criterion 5). */
+export function enginePhpArguments(engine: CoverageEngine): string[] {
+  return engine === 'pcov' ? ['-dpcov.enabled=1'] : [];
+}
+
+/** The child's whole environment for [engine]: [inherited] with `XDEBUG_MODE=coverage` for Xdebug; else undefined. */
+export function engineEnvironment(
+  engine: CoverageEngine,
+  inherited: Readonly<Record<string, string | undefined>>,
+): Record<string, string | undefined> | undefined {
+  return engine === 'xdebug' ? { ...inherited, XDEBUG_MODE: 'coverage' } : undefined;
+}
