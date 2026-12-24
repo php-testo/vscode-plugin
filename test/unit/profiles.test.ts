@@ -131,6 +131,10 @@ describe('readProfiles (S11 criteria 1, 4, 5)', () => {
             'coverage.engine': 'phpdbg',
             'coverage.formats_': [],
             'infection.threads': 'max',
+            'infection.scope': 'git-lines',
+            'infection.options': ['--min-msi=80'],
+            'infection.withUncovered': 'yes',
+            'infection.scope_': 'all',
           },
         },
       ],
@@ -148,6 +152,9 @@ describe('readProfiles (S11 criteria 1, 4, 5)', () => {
       'coverage.level': 'branch',
       'coverage.options': [],
       'reports.junit': true,
+      'infection.threads': 'max',
+      'infection.scope': 'git-lines',
+      'infection.options': ['--min-msi=80'],
     });
     expect(warnings).toEqual([
       'testo.profiles: P: settings.include is not a run-time setting.',
@@ -157,7 +164,8 @@ describe('readProfiles (S11 criteria 1, 4, 5)', () => {
       'testo.profiles: P: settings.env has a value of the wrong type.',
       'testo.profiles: P: settings.coverage.engine has a value of the wrong type.',
       'testo.profiles: P: settings.coverage.formats_ is not a run-time setting.',
-      'testo.profiles: P: settings.infection.threads is not supported yet.',
+      'testo.profiles: P: settings.infection.withUncovered has a value of the wrong type.',
+      'testo.profiles: P: settings.infection.scope_ is not a run-time setting.',
     ]);
   });
 

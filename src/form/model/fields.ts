@@ -1,7 +1,7 @@
 /** A section of the form, in the order it shows them (spec S11, criterion 12). */
-export type FormSection = 'Test runner' | 'Command line' | 'Filter' | 'Reports' | 'Coverage';
+export type FormSection = 'Test runner' | 'Command line' | 'Filter' | 'Reports' | 'Coverage' | 'Mutation';
 
-export const SECTIONS: readonly FormSection[] = ['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage'];
+export const SECTIONS: readonly FormSection[] = ['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation'];
 
 /** How a field edits its value: one line, a list of strings, on or off, environment variables, or one of [FieldSpec.options]. */
 export type FieldKind = 'text' | 'list' | 'boolean' | 'env' | 'choice';
@@ -9,10 +9,13 @@ export type FieldKind = 'text' | 'list' | 'boolean' | 'env' | 'choice';
 /** A key a field edits: a run-time key without `testo.`, or one of a named profile's own filter lists. */
 export type FieldKey = SettingKey | FilterKey;
 
-/** The run-time keys the form edits (criterion 12; Mutation comes with the Mutation profile). */
+/** The run-time keys the form edits (criterion 12). */
 export type SettingKey =
   | 'config' | 'runnerOptions' | 'php' | 'phpOptions' | 'executable' | 'cwd' | 'env' | 'reports.html' | 'reports.junit'
-  | 'coverage.engine' | 'coverage.level' | 'coverage.formats' | 'coverage.options';
+  | 'coverage.engine' | 'coverage.level' | 'coverage.formats' | 'coverage.options'
+  | 'infection.scope' | 'infection.gitDiffBase' | 'infection.threads' | 'infection.onlyCoveringTestCases'
+  | 'infection.withUncovered' | 'infection.timeoutsAsEscaped' | 'infection.mutators' | 'infection.staticAnalysisTool'
+  | 'infection.options';
 
 /** A named profile's filter lists (criterion 1); the folder defaults have none. */
 export type FilterKey = 'types' | 'suites' | 'groups' | 'excludeGroups';
@@ -31,7 +34,7 @@ export interface FieldSpec {
   readonly options?: readonly string[];
 }
 
-/** Every field, in the order the form shows them; the hints of Filter, Reports and Coverage are IDEA's (`ED:122-197`). */
+/** Every field, in the order the form shows them; the hints of Filter, Reports, Coverage and Mutation are IDEA's (`ED:122-261`). */
 export const FIELDS: readonly FieldSpec[] = [
   {
     key: 'config',
@@ -120,7 +123,7 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Preferred engine',
     kind: 'choice',
     options: ['xdebug', 'pcov', 'none'],
-    note: 'Engine used to collect code coverage',
+    note: 'xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1; Testo picks the driver',
   },
   {
     key: 'coverage.level',
@@ -144,6 +147,52 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Additional options',
     kind: 'list',
     note: 'Arguments added to Coverage runs only, e.g. --coverage-level=branch. The default keeps benchmarks out of coverage',
+  },
+  {
+    key: 'infection.scope',
+    section: 'Mutation',
+    label: 'Mutate',
+    kind: 'choice',
+    options: ['covered', 'git-lines', 'all'],
+    note: '--filter with the files the run covers, --git-diff-lines, or no filter at all; Infection takes only one of them',
+  },
+  {
+    key: 'infection.gitDiffBase',
+    section: 'Mutation',
+    label: 'Git base',
+    kind: 'text',
+    note: '--git-diff-base for "Lines changed in git", e.g. origin/main; empty is Infection\'s default',
+  },
+  { key: 'infection.threads', section: 'Mutation', label: 'Threads', kind: 'text', note: '--threads=<n|max>; empty leaves it to infection.json5' },
+  {
+    key: 'infection.onlyCoveringTestCases',
+    section: 'Mutation',
+    label: '--only-covering-test-cases',
+    kind: 'boolean',
+    note: 'Run only the tests covering the mutated line',
+  },
+  { key: 'infection.withUncovered', section: 'Mutation', label: '--with-uncovered', kind: 'boolean', note: 'Mutate uncovered code too' },
+  { key: 'infection.timeoutsAsEscaped', section: 'Mutation', label: '--with-timeouts', kind: 'boolean', note: 'Count timeouts as escaped' },
+  {
+    key: 'infection.mutators',
+    section: 'Mutation',
+    label: 'Mutators',
+    kind: 'text',
+    note: '--mutators, e.g. @default,-MethodCallRemoval; empty leaves it to infection.json5',
+  },
+  {
+    key: 'infection.staticAnalysisTool',
+    section: 'Mutation',
+    label: 'Static analysis',
+    kind: 'text',
+    note: '--static-analysis-tool: a mutant the tool rejects counts as killed; empty leaves it off',
+  },
+  {
+    key: 'infection.options',
+    section: 'Mutation',
+    label: 'Additional options',
+    kind: 'list',
+    note: 'Appended to the Infection command line last, so they win over the fields above',
   },
 ];
 

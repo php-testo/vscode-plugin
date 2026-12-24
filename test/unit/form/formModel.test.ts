@@ -21,6 +21,10 @@ const app: FolderSnapshot = {
     'coverage.level': 'auto',
     'coverage.formats': ['cobertura', 'coverage-xml'],
     'coverage.options': ['--type=!bench'],
+    'infection.scope': 'covered',
+    'infection.threads': '',
+    'infection.withUncovered': false,
+    'infection.options': [],
   },
   ownEnv: { APP_ENV: 'test' },
   widerEnv: [{ name: 'SHARED', value: 'user', level: 'User' }],
@@ -62,10 +66,10 @@ describe('the left list and the sections (criterion 12)', () => {
 
   it('shows Filter and the header for a named profile only, the folder choice in a multi-root workspace only', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }], [app, lib]));
-    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage']);
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage', 'Mutation']);
     expect(model.view().header).toBeUndefined();
     selectProfile(model, 'Db');
-    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage']);
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation']);
     expect(model.view().header?.folders?.map((folder) => folder.name)).toEqual(['app', 'lib']);
     const single = new FormModel(snapshot([], [{ name: 'Db' }]));
     selectProfile(single, 'Db');
@@ -90,32 +94,54 @@ describe('the flag notes (criterion 13)', () => {
   });
 });
 
-describe('the Coverage section (criteria 12, 13, 15, 17)', () => {
-  it('shows the coverage keys in IDEA\'s order, with IDEA\'s hints', () => {
+describe('the Coverage and Mutation sections (criteria 12, 13, 15, 17)', () => {
+  it('shows the coverage and Infection keys in IDEA\'s order, with IDEA\'s hints', () => {
     const model = new FormModel(snapshot([], []));
     const sections = model.view().sections;
     expect(sections.find((section) => section.title === 'Coverage')?.fields.map((one) => one.key)).toEqual([
       'coverage.engine', 'coverage.level', 'coverage.formats', 'coverage.options',
     ]);
-    expect(field(model, 'coverage.engine').note).toBe('Engine used to collect code coverage');
+    expect(sections.find((section) => section.title === 'Mutation')?.fields.map((one) => one.key)).toEqual([
+      'infection.scope', 'infection.gitDiffBase', 'infection.threads', 'infection.onlyCoveringTestCases', 'infection.withUncovered',
+      'infection.timeoutsAsEscaped', 'infection.mutators', 'infection.staticAnalysisTool', 'infection.options',
+    ]);
+    expect(field(model, 'coverage.engine').note).toBe('xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1; Testo picks the driver');
+    expect(field(model, 'infection.threads').note).toBe('--threads=<n|max>; empty leaves it to infection.json5');
+    expect(field(model, 'infection.options').note).toBe('Appended to the Infection command line last, so they win over the fields above');
   });
 
   it("offers a choice key's values, and the folder's value as a profile's inherit", () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }]));
     expect(field(model, 'coverage.engine')).toMatchObject({ kind: 'choice', value: 'pcov', options: ['xdebug', 'pcov', 'none'], inheritable: false });
+    expect(field(model, 'infection.scope')).toMatchObject({ kind: 'choice', value: 'covered', options: ['covered', 'git-lines', 'all'] });
     selectProfile(model, 'Db');
     expect(field(model, 'coverage.engine')).toMatchObject({ value: null, placeholder: 'pcov', inheritable: true });
     expect(field(model, 'coverage.formats')).toMatchObject({ kind: 'list', options: ['cobertura', 'clover', 'coverage-xml'] });
   });
 
-  it('writes the coverage keys a profile sets', () => {
+  it('writes the coverage and Infection keys a profile sets', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }]));
     const id = selectProfile(model, 'Db');
     model.setField(id, 'coverage.level', 'branch');
-    model.setField(id, 'coverage.options', ['--min-coverage=80']);
+    model.setField(id, 'infection.withUncovered', true);
+    model.setField(id, 'infection.options', ['--min-msi=80']);
     expect(model.writes().profiles.workspace).toEqual([
-      { name: 'Db', settings: { 'coverage.level': 'branch', 'coverage.options': ['--min-coverage=80'] } },
+      { name: 'Db', settings: { 'coverage.level': 'branch', 'infection.withUncovered': true, 'infection.options': ['--min-msi=80'] } },
     ]);
+  });
+
+  it('refuses threads other than empty, max or a whole number from 1', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const id = selectProfile(model, 'Db');
+    for (const threads of ['4', 'max', ' 2 ']) {
+      model.setField(id, 'infection.threads', threads);
+      expect(field(model, 'infection.threads').error).toBeUndefined();
+    }
+    for (const threads of ['0', 'abc', '1.5', '-2']) {
+      model.setField(id, 'infection.threads', threads);
+      expect(field(model, 'infection.threads').error).toBe('Threads is empty, max or a whole number from 1.');
+      expect(model.view().canSave).toBe(false);
+    }
   });
 
   it('refuses a coverage format Testo does not write', () => {
