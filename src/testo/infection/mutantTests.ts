@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { readXml } from '../../coverage/xml';
+import { readFileXml } from '../../coverage/coverageXml';
 import { coveredSourceFiles } from './coverageCopy';
 import type { MutantTest } from './viewText';
 import { isRecord } from '../jsonShape';
@@ -122,23 +122,9 @@ export class CoveringTestIndex {
     } catch {
       return byLine;
     }
-    let line: MutantTest[] | undefined;
-    readXml(text, {
-      open(element) {
-        if (element.name === 'line') {
-          const number = Number(element.attributes['nr']);
-          line = Number.isInteger(number) ? [] : undefined;
-          if (line !== undefined) {
-            byLine.set(number, line);
-          }
-        } else if (element.name === 'covered') {
-          const test = testOf(element.attributes['by']);
-          if (test !== undefined) {
-            line?.push(test);
-          }
-        }
-      },
-    });
+    for (const [line, references] of readFileXml(text).tests) {
+      byLine.set(line, references.flatMap((reference) => testOf(reference) ?? []));
+    }
     return byLine;
   }
 }

@@ -148,7 +148,7 @@ export class MutationCommands {
       this.view.show(ended);
       await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
     } else if (choice === OPEN_REPORT) {
-      await vscode.env.openExternal(vscode.Uri.file(report));
+      await openMutationReport(report);
     }
   }
 
@@ -194,7 +194,7 @@ export class MutationCommands {
       void vscode.window.showInformationMessage('No mutation report for this run yet.');
       return;
     }
-    await vscode.env.openExternal(vscode.Uri.file(report));
+    await openMutationReport(report);
   }
 
   /**
@@ -220,4 +220,9 @@ export class MutationCommands {
       void vscode.window.showErrorMessage(`Cannot read the mutation run in ${picked.dir}.`);
     }
   }
+}
+
+/** Opens Infection's HTML report [report] in the browser (criteria 2, 11). */
+async function openMutationReport(report: string): Promise<void> {
+  await vscode.env.openExternal(vscode.Uri.file(report));
 }
