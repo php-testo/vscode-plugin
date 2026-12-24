@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { endedManifest, readManifest, startManifest, type RunManifest } from '../../src/testo/runManifest';
+
+const STARTED = startManifest({
+  profile: 'debug',
+  folders: ['/w'],
+  label: 'UserTest and 2 more',
+  startedAt: 1_700_000_000_000,
+  request: { include: ['w/tests/UserTest.php::\\UserTest'], exclude: [] },
+  versions: { extension: '0.0.1', testo: '0.10.41' },
+});
+
+describe('startManifest (S7 criterion 2)', () => {
+  it('writes format 1, the profile id, label, start, request, versions and retention auto, and is not complete', () => {
+    expect(STARTED).toEqual({
+      format: 1,
+      profile: 'debug',
+      folders: ['/w'],
+      label: 'UserTest and 2 more',
+      startedAt: 1_700_000_000_000,
+      request: { include: ['w/tests/UserTest.php::\\UserTest'], exclude: [] },
+      versions: { extension: '0.0.1', testo: '0.10.41' },
+      retention: 'auto',
+    });
+  });
+});
+
+describe('endedManifest (S7 criterion 3)', () => {
+  it('adds the processes, counts, verdict, reports, cancelled and endedAt, keeping what the start wrote', () => {
+    const ended = endedManifest(STARTED, {
+      processes: [{ folder: 'w', cwd: '/w', command: ['php', 'vendor/bin/testo'], exitCode: 1 }],
+      counts: { passed: 3, failed: 1 },
+      verdict: 'failure',
+      reports: [{ format: 'html', path: '/s/r.html', name: 'HTML report', folder: '/w' }],
+      cancelled: false,
+      endedAt: 1_700_000_004_000,
+    });
+
+    expect(ended).toMatchObject({ ...STARTED, cancelled: false, endedAt: 1_700_000_004_000, verdict: 'failure', counts: { passed: 3, failed: 1 } });
+    expect(ended.processes).toHaveLength(1);
+  });
+});
+
+describe('readManifest (S7 criteria 3, 16)', () => {
+  it('reads back a started and an ended manifest; only the ended one is complete', () => {
+    const ended: RunManifest = endedManifest(STARTED, { processes: [], counts: {}, reports: [], cancelled: true, endedAt: 1_700_000_001_000 });
+
+    expect(readManifest(JSON.stringify(STARTED))).toEqual({ kind: 'manifest', manifest: STARTED, complete: false });
+    expect(readManifest(JSON.stringify(ended))).toEqual({ kind: 'manifest', manifest: ended, complete: true });
+  });
+
+  it('tells a newer format apart from a file that is not a manifest', () => {
+    expect(readManifest(JSON.stringify({ ...STARTED, format: 2 }))).toEqual({ kind: 'newer' });
+    expect(readManifest('{')).toEqual({ kind: 'invalid' });
+    expect(readManifest(JSON.stringify({ ...STARTED, label: 7 }))).toEqual({ kind: 'invalid' });
+  });
+
+  it('reads a run.json that S5 wrote, with no format, as not a manifest', () => {
+    expect(readManifest(JSON.stringify({ profile: 'run', folders: ['/w'] }))).toEqual({ kind: 'invalid' });
+  });
+});
