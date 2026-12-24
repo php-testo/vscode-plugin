@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandOptions } from '../../src/testo/commandLine';
-import { scopeInContainer, scopeInvocation, scopeLabel, scopeTitle } from '../../src/testo/runScope';
+import { freeArguments } from '../../src/testo/commandLine';
+import { argumentsText, scopeInContainer, scopeInvocation, scopeLabel, scopeTitle } from '../../src/testo/runScope';
 
 // testo-plugin testData/baseline/command-run.txt: `run -q -n --teamcity` with the default runner options.
 const OPTIONS: CommandOptions = { runnerOptions: ['-q', '-n', '--teamcity'] };
@@ -68,5 +69,53 @@ describe('the names of a scope (S2 criteria 29–31; S7 0.6, criterion 2)', () =
 
     expect([group, suite, config].map(scopeTitle)).toEqual(['Run group db, slow', 'Run suite Unit', 'Run all']);
     expect([group, suite, config].map(scopeLabel)).toEqual(['Group db, slow', 'Suite Unit', 'testo.php']);
+  });
+});
+
+describe('the arguments scope (spec S8, criterion 16)', () => {
+  it('adds the free arguments after the base, the configured config file included', () => {
+    expect(scopeInvocation({ kind: 'arguments', arguments: ['--group', 'a b'] }, { ...OPTIONS, config: 'conf/testo.php' })).toEqual([
+      ...BASE,
+      '--config',
+      'conf/testo.php',
+      '--group',
+      'a b',
+    ]);
+  });
+
+  it('runs the base alone with no arguments', () => {
+    expect(scopeInvocation({ kind: 'arguments', arguments: [] }, OPTIONS)).toEqual(BASE);
+  });
+
+  it('names the run after the arguments, quoting one with a space', () => {
+    expect(scopeTitle({ kind: 'arguments', arguments: ['--group', 'a b'] })).toBe('Run with arguments --group "a b"');
+    expect(scopeLabel({ kind: 'arguments', arguments: ['--group', 'a b'] })).toBe('Arguments --group "a b"');
+    expect(scopeLabel({ kind: 'arguments', arguments: [] })).toBe('Arguments');
+  });
+
+  it('is the same in a container: the arguments are the user\'s', () => {
+    const scope = { kind: 'arguments', arguments: ['--config', 'd:/p/testo.php'] } as const;
+    expect(scopeInContainer(scope, () => '/app/testo.php')).toEqual(scope);
+  });
+});
+
+describe('the arguments scope and --config (spec S8, criterion 16; S8.5 review 2)', () => {
+  it('leaves the configured config file out when the arguments name one, bare or with a value', () => {
+    const options = { ...OPTIONS, config: 'conf/testo.php' };
+    expect(scopeInvocation({ kind: 'arguments', arguments: ['--config', 'other.php'] }, options)).toEqual([...BASE, '--config', 'other.php']);
+    expect(scopeInvocation({ kind: 'arguments', arguments: ['--config=other.php'] }, options)).toEqual([...BASE, '--config=other.php']);
+  });
+});
+
+describe('argumentsText (S8.5 review 4)', () => {
+  it('writes arguments so that freeArguments reads them back', () => {
+    const args = ['--group', 'a b', '', 'say "hi"', "it's"];
+    expect(argumentsText(args)).toBe(`--group "a b" "" 'say "hi"' "it's"`);
+    expect(freeArguments(argumentsText(args))).toEqual(args);
+  });
+
+  it('quotes a leading run, which freeArguments would drop', () => {
+    expect(freeArguments(argumentsText(['run', 'x']))).toEqual(['run', 'x']);
+    expect(freeArguments(argumentsText(['testo', 'run']))).toEqual(['testo', 'run']);
   });
 });

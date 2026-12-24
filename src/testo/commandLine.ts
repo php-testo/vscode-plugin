@@ -254,3 +254,59 @@ function relativePath(path: string, directory: string): string | undefined {
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
+
+/** Whether [args] name a config file: `--config`, bare or as `--config=value`. */
+export function namesConfig(args: readonly string[]): boolean {
+  return passes(args, '--config');
+}
+
+/**
+ * [text] split at spaces outside single or double quotes, the quotes dropped (spec S8, Q4). A quoted part joins the
+ * text around it; an unclosed quote runs to the end.
+ */
+export function splitArguments(text: string): string[] {
+  return splitQuoted(text).map((part) => part.text);
+}
+
+/**
+ * The arguments of «Testo: Run with Arguments…» (spec S8, criterion 16): [text] split as {@link splitArguments}, a
+ * leading unquoted `testo run` or `run` dropped, since the base already starts with `run`.
+ */
+export function freeArguments(text: string): string[] {
+  const parts = splitQuoted(text);
+  const bare = (index: number, word: string): boolean => {
+    const part = parts.at(index);
+    return part !== undefined && part.text === word && !part.quoted;
+  };
+  const drop = bare(0, 'testo') && bare(1, 'run') ? 2 : bare(0, 'run') ? 1 : 0;
+  return parts.slice(drop).map((part) => part.text);
+}
+
+function splitQuoted(text: string): { text: string; quoted: boolean }[] {
+  const parts: { text: string; quoted: boolean }[] = [];
+  let current: { text: string; quoted: boolean } | undefined;
+  let quote: string | undefined;
+  for (const char of text) {
+    if (quote !== undefined) {
+      if (char === quote) {
+        quote = undefined;
+      } else if (current !== undefined) {
+        current.text += char;
+      }
+    } else if (char === ' ') {
+      current = undefined;
+    } else {
+      if (current === undefined) {
+        current = { text: '', quoted: false };
+        parts.push(current);
+      }
+      if (char === '"' || char === "'") {
+        quote = char;
+        current.quoted = true;
+      } else {
+        current.text += char;
+      }
+    }
+  }
+  return parts;
+}

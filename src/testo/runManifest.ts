@@ -147,6 +147,8 @@ function isScope(value: unknown): value is RunScope {
       return typeof value['config'] === 'string' && typeof value['suite'] === 'string';
     case 'config':
       return typeof value['config'] === 'string';
+    case 'arguments':
+      return isStringList(value['arguments']);
     default:
       return false;
   }

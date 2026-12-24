@@ -124,6 +124,13 @@ describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
     expect(scopeRequest({ kind: 'group', groups: ['db', 'slow'] }, API)).toEqual({ scope: { kind: 'group', groups: ['db', 'slow'] }, folder: 'api' });
   });
 
+  it('records and repeats a run with arguments as written (spec S8, criterion 16)', () => {
+    const scope = { kind: 'arguments', arguments: ['--config', 'D:\\work\\api\\testo.php'] } as const;
+
+    expect(scopeRequest(scope, API)).toEqual({ scope, folder: 'api' });
+    expect(repeatRequest({ scope, folder: 'api' }, [WEB, API], items())).toEqual({ kind: 'scope', folder: API, scope, missing: [] });
+  });
+
   it('repeats the same scope in the folder of its name, else the only folder', () => {
     const recorded = { scope: { kind: 'config', config: 'conf/testo.php' }, folder: 'api' } as const;
 

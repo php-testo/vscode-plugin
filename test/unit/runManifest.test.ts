@@ -93,4 +93,11 @@ describe('readManifest: a CodeLens scope (S7 0.6, criterion 2)', () => {
     expect(readManifest(JSON.stringify(scoped))).toMatchObject({ kind: 'manifest', manifest: { request: { folder: 'w', scope: { suite: 'Unit' } } } });
     expect(readManifest(JSON.stringify({ ...scoped, request: { scope: { kind: 'file' }, folder: 'w' } }))).toEqual({ kind: 'invalid' });
   });
+
+  it('reads back a run with arguments (spec S8, criterion 16) and refuses arguments that are not strings', () => {
+    const scoped = startManifest({ ...STARTED, request: { scope: { kind: 'arguments', arguments: ['--group', 'a b'] }, folder: 'w' } });
+
+    expect(readManifest(JSON.stringify(scoped))).toMatchObject({ kind: 'manifest', manifest: { request: { scope: { arguments: ['--group', 'a b'] } } } });
+    expect(readManifest(JSON.stringify({ ...scoped, request: { scope: { kind: 'arguments', arguments: [1] }, folder: 'w' } }))).toEqual({ kind: 'invalid' });
+  });
 });

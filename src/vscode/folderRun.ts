@@ -12,6 +12,7 @@ import { folderProblem, PathMapper } from '../testo/pathMapping';
 import { scopeInContainer, scopeInvocation } from '../testo/runScope';
 import { SettingNotices } from '../testo/settingNotices';
 import { outputFolder } from '../testo/staging';
+import { testoNotFound } from '../testo/testoTask';
 import { runProcess, stopInContainer, type ProcessSpec } from '../testo/testoProcess';
 import { PhpLocator } from './phpLocator';
 import type { RunJob } from './runJob';
@@ -53,7 +54,7 @@ export class FolderRunner {
       job.observer.notice(folder.uri.fsPath, notice, false);
     }
     if (!existsSync(executable)) {
-      const message = `Testo is not found at ${executable}. Install testo/testo with Composer or set testo.executable.`;
+      const message = testoNotFound(executable);
       run.appendOutput(`${message}\r\n`);
       job.observer.notice(folder.uri.fsPath, message, true);
       void vscode.window.showErrorMessage(message);
