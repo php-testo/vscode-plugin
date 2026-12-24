@@ -28,7 +28,30 @@ function editorOf(field: FieldView, groups: readonly string[], set: SetValue): H
       return withInherit(field, set, listEditor(field, groups, set));
     case 'env':
       return withInherit(field, set, envEditor(field, set));
+    case 'choice':
+      return choiceEditor(field, set);
   }
+}
+
+/** A folder's choice offers its values; a profile's offers «inherit (<folder's value>)» first (criterion 15). */
+function choiceEditor(field: FieldView, set: SetValue): HTMLElement {
+  const select = element('select', 'choice');
+  const values = field.options ?? [];
+  const entries: [string, string][] = values.map((value) => [value, value]);
+  if (field.inheritable) {
+    entries.unshift(['inherit', `inherit (${typeof field.placeholder === 'string' ? field.placeholder : ''})`]);
+  }
+  for (const [value, text] of entries) {
+    const option = element('option', '', text);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = typeof field.value === 'string' ? field.value : 'inherit';
+  focusKey(select, field.key);
+  select.addEventListener('change', () => {
+    set(field.inheritable && select.value === 'inherit' ? null : select.value);
+  });
+  return select;
 }
 
 function textEditor(field: FieldView, set: SetValue): HTMLElement {
@@ -91,7 +114,7 @@ function copyOf(value: FieldValue | undefined): FieldValue {
   return Array.isArray(value) ? [...(value as readonly string[])] : [];
 }
 
-/** Tags with a text box: Enter adds one; Groups suggest the `#[Group]` names of the test tree (criterion 14). */
+/** Tags with a text box: Enter adds one; Groups suggest the `#[Group]` names of the test tree (criterion 14), a closed list its values. */
 function listEditor(field: FieldView, groups: readonly string[], set: SetValue): HTMLElement {
   const unset = field.value === null;
   const items = (unset ? field.placeholder ?? [] : field.value) as readonly string[];
@@ -115,12 +138,13 @@ function listEditor(field: FieldView, groups: readonly string[], set: SetValue):
   input.type = 'text';
   input.placeholder = 'Type a name and press Enter';
   focusKey(input, `${field.key}:new`);
-  if (field.offersGroups) {
-    const listId = `groups-${field.key}`;
+  const suggested = field.options ?? (field.offersGroups ? groups : undefined);
+  if (suggested !== undefined) {
+    const listId = `${field.options === undefined ? 'groups' : 'options'}-${field.key}`;
     input.setAttribute('list', listId);
-    const options = groups.map((group) => {
+    const options = suggested.map((value) => {
       const option = element('option', '');
-      option.value = group;
+      option.value = value;
       return option;
     });
     list.append(Object.assign(element('datalist', '', ...options), { id: listId }));

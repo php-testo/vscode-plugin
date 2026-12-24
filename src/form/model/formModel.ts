@@ -1,6 +1,6 @@
 import { PROFILE_KINDS, type ProfileKind } from '../../testo/profiles';
 import { draftsOf, folderId, newProfileName, type Draft, type EnvRow, type FieldValue, type FolderDraft, type ProfileDraft, type SettingsSnapshot, type WiderVariable } from './drafts';
-import { FIELDS, SECTIONS, isFilterKey, type FieldKey, type FieldKind, type FormSection, type SettingKey } from './fields';
+import { FIELDS, SECTIONS, isFilterKey, type FieldKey, type FieldSpec, type FormSection, type SettingKey } from './fields';
 import { validate, type FieldError } from './validation';
 import { writesOf, type FormWrites } from './writes';
 import { emptyOf, fieldView, type FieldView } from './fieldView';
@@ -109,10 +109,11 @@ export class FormModel {
    * and a folder's or a filter's field becomes empty. A value of another shape than the field's is ignored.
    */
   setField(id: string, key: FieldKey, value: FieldValue | null): void {
-    const kind = FIELDS.find((field) => field.key === key)?.kind;
-    if (kind === undefined || (value !== null && !fits(kind, value))) {
+    const field = FIELDS.find((candidate) => candidate.key === key);
+    if (field === undefined || (value !== null && !fits(field, value))) {
       return;
     }
+    const kind = field.kind;
     const clean = value === null ? null : normalise(value);
     this.drafts = this.drafts.map((draft) => {
       if (draft.id !== id) {
@@ -344,8 +345,10 @@ export class FormModel {
 }
 
 /** Whether [value] has the shape of a field of [kind]. */
-function fits(kind: FieldKind, value: FieldValue): boolean {
-  switch (kind) {
+function fits(field: FieldSpec, value: FieldValue): boolean {
+  switch (field.kind) {
+    case 'choice':
+      return typeof value === 'string' && (field.options ?? []).includes(value);
     case 'text':
       return typeof value === 'string';
     case 'boolean':

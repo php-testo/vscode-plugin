@@ -17,6 +17,10 @@ const app: FolderSnapshot = {
     env: { APP_ENV: 'test', SHARED: 'user' },
     'reports.html': true,
     'reports.junit': false,
+    'coverage.engine': 'pcov',
+    'coverage.level': 'auto',
+    'coverage.formats': ['cobertura', 'coverage-xml'],
+    'coverage.options': ['--type=!bench'],
   },
   ownEnv: { APP_ENV: 'test' },
   widerEnv: [{ name: 'SHARED', value: 'user', level: 'User' }],
@@ -58,10 +62,10 @@ describe('the left list and the sections (criterion 12)', () => {
 
   it('shows Filter and the header for a named profile only, the folder choice in a multi-root workspace only', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }], [app, lib]));
-    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Reports']);
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage']);
     expect(model.view().header).toBeUndefined();
     selectProfile(model, 'Db');
-    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports']);
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage']);
     expect(model.view().header?.folders?.map((folder) => folder.name)).toEqual(['app', 'lib']);
     const single = new FormModel(snapshot([], [{ name: 'Db' }]));
     selectProfile(single, 'Db');
@@ -83,6 +87,41 @@ describe('the flag notes (criterion 13)', () => {
     expect(field(model, 'config').note).toContain('--config');
     expect(field(model, 'reports.html').note).toContain('--log-html');
     expect(field(model, 'reports.junit').note).toContain('--log-junit');
+  });
+});
+
+describe('the Coverage section (criteria 12, 13, 15, 17)', () => {
+  it('shows the coverage keys in IDEA\'s order, with IDEA\'s hints', () => {
+    const model = new FormModel(snapshot([], []));
+    const sections = model.view().sections;
+    expect(sections.find((section) => section.title === 'Coverage')?.fields.map((one) => one.key)).toEqual([
+      'coverage.engine', 'coverage.level', 'coverage.formats', 'coverage.options',
+    ]);
+    expect(field(model, 'coverage.engine').note).toBe('Engine used to collect code coverage');
+  });
+
+  it("offers a choice key's values, and the folder's value as a profile's inherit", () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    expect(field(model, 'coverage.engine')).toMatchObject({ kind: 'choice', value: 'pcov', options: ['xdebug', 'pcov', 'none'], inheritable: false });
+    selectProfile(model, 'Db');
+    expect(field(model, 'coverage.engine')).toMatchObject({ value: null, placeholder: 'pcov', inheritable: true });
+    expect(field(model, 'coverage.formats')).toMatchObject({ kind: 'list', options: ['cobertura', 'clover', 'coverage-xml'] });
+  });
+
+  it('writes the coverage keys a profile sets', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }]));
+    const id = selectProfile(model, 'Db');
+    model.setField(id, 'coverage.level', 'branch');
+    model.setField(id, 'coverage.options', ['--min-coverage=80']);
+    expect(model.writes().profiles.workspace).toEqual([
+      { name: 'Db', settings: { 'coverage.level': 'branch', 'coverage.options': ['--min-coverage=80'] } },
+    ]);
+  });
+
+  it('refuses a coverage format Testo does not write', () => {
+    const model = new FormModel(snapshot([], []));
+    model.setField(model.view().selected, 'coverage.formats', ['clover', 'html']);
+    expect(field(model, 'coverage.formats').error).toBe('html is not one of cobertura, clover, coverage-xml.');
   });
 });
 

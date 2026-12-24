@@ -10,7 +10,7 @@ const snapshot: SettingsSnapshot = {
     {
       uri: 'file:///app',
       name: 'app',
-      values: { php: 'php', executable: 'vendor/bin/testo', runnerOptions: ['-q'], 'reports.html': true, 'reports.junit': false },
+      values: { php: 'php', executable: 'vendor/bin/testo', runnerOptions: ['-q'], 'reports.html': true, 'reports.junit': false, 'coverage.engine': 'pcov', 'coverage.formats': ['cobertura'] },
       ownEnv: {},
       widerEnv: [{ name: 'SHARED', value: 'user', level: 'User' }],
     },
@@ -76,9 +76,9 @@ beforeEach(() => {
 describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
   it('lists the folder defaults and the profiles, and shows the sections in order', () => {
     expect([...container.querySelectorAll('.entry')].map((entry) => entry.textContent)).toEqual(['appFolder defaults', 'DbWorkspace']);
-    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Reports']);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage']);
     selectDb();
-    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports']);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage']);
     expect(container.querySelector<HTMLInputElement>('.header input.text')?.value).toBe('Db');
   });
 
@@ -108,6 +108,30 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     const select = field('reports.html').querySelector('select');
     expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(['inherit (on)', 'on', 'off']);
     expect(select?.value).toBe('inherit');
+  });
+
+  it("offers a choice key's values to the folder, and inherit (<folder's value>) first to a profile", () => {
+    const folderSelect = field('coverage.engine').querySelector('select');
+    expect([...(folderSelect?.options ?? [])].map((option) => option.textContent)).toEqual(['xdebug', 'pcov', 'none']);
+    expect(folderSelect?.value).toBe('pcov');
+    selectDb();
+    const select = field('coverage.engine').querySelector('select');
+    expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(['inherit (pcov)', 'xdebug', 'pcov', 'none']);
+    expect(select?.value).toBe('inherit');
+    if (select === null) {
+      throw new Error('no select');
+    }
+    select.value = 'none';
+    select.dispatchEvent(new Event('change'));
+    expect(posted.at(-1)).toMatchObject({ type: 'setField', key: 'coverage.engine', value: 'none' });
+    select.value = 'inherit';
+    select.dispatchEvent(new Event('change'));
+    expect(posted.at(-1)).toMatchObject({ type: 'setField', key: 'coverage.engine', value: null });
+  });
+
+  it('offers the values a closed list takes', () => {
+    expect([...container.querySelectorAll('#options-coverage\\.formats option')].map((option) => (option as HTMLOptionElement).value))
+      .toEqual(['cobertura', 'clover', 'coverage-xml']);
   });
 
   it('adds a group tag on Enter and offers the tree groups', () => {

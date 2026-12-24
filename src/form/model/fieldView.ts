@@ -22,6 +22,8 @@ export interface FieldView {
   /** A profile's run-time key can be unset («inherit»); a folder's and a filter's cannot. */
   readonly inheritable: boolean;
   readonly offersGroups: boolean;
+  /** A choice's values, or the only values a list takes. */
+  readonly options?: readonly string[];
   readonly inherited?: readonly InheritedVariable[];
   readonly error?: string;
 }
@@ -44,6 +46,7 @@ export function fieldView(
     kind: field.kind,
     note: field.note,
     offersGroups: field.offersGroups === true,
+    ...(field.options === undefined ? {} : { options: field.options }),
     ...(error === undefined ? {} : { error }),
   };
   if (shown === undefined || shown.kind === 'folder') {
@@ -73,5 +76,5 @@ function folderVariables(folder: FolderDraft | undefined, wider: readonly WiderV
 
 /** The value of an empty field of [kind]. */
 export function emptyOf(kind: FieldKind): FieldValue {
-  return kind === 'text' ? '' : kind === 'boolean' ? false : [];
+  return kind === 'text' || kind === 'choice' ? '' : kind === 'boolean' ? false : [];
 }
