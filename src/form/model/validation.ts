@@ -1,4 +1,5 @@
 import { profileNameProblem } from '../../testo/profiles';
+import { isInfectionThreads } from '../../testo/infection/settings';
 import type { Draft, EnvRow, FieldValue, ProfileDraft } from './drafts';
 import { FIELDS, isFilterKey, type FieldKey, type SettingKey } from './fields';
 
@@ -26,7 +27,7 @@ export function validate(drafts: readonly Draft[]): FieldError[] {
       errors.push({ entryId: draft.id, key: 'env', reason: envProblem });
     }
     const threads = values['infection.threads'];
-    if (typeof threads === 'string' && !/^(|max|[1-9][0-9]*)$/.test(threads.trim())) {
+    if (typeof threads === 'string' && !isInfectionThreads(threads)) {
       errors.push({ entryId: draft.id, key: 'infection.threads', reason: 'Threads is empty, max or a whole number from 1.' });
     }
     errors.push(...closedListErrors(draft.id, values));

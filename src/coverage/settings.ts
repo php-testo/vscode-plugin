@@ -16,9 +16,10 @@ export interface CoverageSettings {
   readonly options: readonly string[];
 }
 
-const FORMATS: readonly CoverageFormat[] = ['cobertura', 'clover', 'coverage-xml'];
-const LEVELS: readonly CoverageLevel[] = ['auto', 'line', 'branch', 'path'];
-const ENGINES: readonly CoverageEngine[] = ['xdebug', 'pcov', 'none'];
+/** The values each coverage setting takes; the form and `testo.profiles` check against the same lists. */
+export const COVERAGE_FORMATS: readonly CoverageFormat[] = ['cobertura', 'clover', 'coverage-xml'];
+export const COVERAGE_LEVELS: readonly CoverageLevel[] = ['auto', 'line', 'branch', 'path'];
+export const COVERAGE_ENGINES: readonly CoverageEngine[] = ['xdebug', 'pcov', 'none'];
 
 const DEFAULTS: CoverageSettings = {
   formats: ['cobertura', 'coverage-xml'],
@@ -30,9 +31,9 @@ const DEFAULTS: CoverageSettings = {
 /** [raw] setting values, each outside its type replaced by its default (criterion 25). */
 export function coverageSettings(raw: Readonly<Record<keyof CoverageSettings, unknown>>): CoverageSettings {
   return {
-    formats: [...new Set(listOf(raw.formats, (value): value is CoverageFormat => oneOf(FORMATS, value), DEFAULTS.formats))],
-    level: oneOf(LEVELS, raw.level) ? raw.level : DEFAULTS.level,
-    engine: oneOf(ENGINES, raw.engine) ? raw.engine : DEFAULTS.engine,
+    formats: [...new Set(listOf(raw.formats, (value): value is CoverageFormat => oneOf(COVERAGE_FORMATS, value), DEFAULTS.formats))],
+    level: oneOf(COVERAGE_LEVELS, raw.level) ? raw.level : DEFAULTS.level,
+    engine: oneOf(COVERAGE_ENGINES, raw.engine) ? raw.engine : DEFAULTS.engine,
     options: listOf(raw.options, (value): value is string => typeof value === 'string', DEFAULTS.options),
   };
 }

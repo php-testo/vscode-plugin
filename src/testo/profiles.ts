@@ -1,3 +1,6 @@
+import { COVERAGE_ENGINES, COVERAGE_FORMATS, COVERAGE_LEVELS } from '../coverage/settings';
+import { INFECTION_SCOPES, isInfectionThreads } from './infection/settings';
+
 /** A kind of run a named profile offers (spec S11, criterion 1). */
 export type ProfileKind = 'run' | 'debug' | 'coverage' | 'mutation';
 
@@ -35,7 +38,7 @@ type Check = (value: unknown) => boolean;
 const isString: Check = (value) => typeof value === 'string';
 const isBoolean: Check = (value) => typeof value === 'boolean';
 const oneOf =
-  (...allowed: string[]): Check =>
+  (...allowed: readonly string[]): Check =>
   (value) =>
     typeof value === 'string' && allowed.includes(value);
 
@@ -53,13 +56,13 @@ const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
   phpOptions: isStrings,
   'reports.html': isBoolean,
   'reports.junit': isBoolean,
-  'coverage.formats': (value) => Array.isArray(value) && value.every(oneOf('cobertura', 'clover', 'coverage-xml')),
-  'coverage.level': oneOf('auto', 'line', 'branch', 'path'),
-  'coverage.engine': oneOf('xdebug', 'pcov', 'none'),
+  'coverage.formats': (value) => Array.isArray(value) && value.every(oneOf(...COVERAGE_FORMATS)),
+  'coverage.level': oneOf(...COVERAGE_LEVELS),
+  'coverage.engine': oneOf(...COVERAGE_ENGINES),
   'coverage.options': isStrings,
-  'infection.scope': oneOf('covered', 'git-lines', 'all'),
+  'infection.scope': oneOf(...INFECTION_SCOPES),
   'infection.gitDiffBase': isString,
-  'infection.threads': (value) => typeof value === 'string' && /^(|max|[1-9][0-9]*)$/.test(value),
+  'infection.threads': (value) => typeof value === 'string' && isInfectionThreads(value),
   'infection.onlyCoveringTestCases': isBoolean,
   'infection.withUncovered': isBoolean,
   'infection.timeoutsAsEscaped': isBoolean,

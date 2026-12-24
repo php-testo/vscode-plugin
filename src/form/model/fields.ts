@@ -1,3 +1,6 @@
+import { COVERAGE_ENGINES, COVERAGE_FORMATS, COVERAGE_LEVELS } from '../../coverage/settings';
+import { INFECTION_SCOPES } from '../../testo/infection/settings';
+
 /** A section of the form, in the order it shows them (spec S11, criterion 12). */
 export type FormSection = 'Test runner' | 'Command line' | 'Filter' | 'Reports' | 'Coverage' | 'Mutation';
 
@@ -122,7 +125,7 @@ export const FIELDS: readonly FieldSpec[] = [
     section: 'Coverage',
     label: 'Preferred engine',
     kind: 'choice',
-    options: ['xdebug', 'pcov', 'none'],
+    options: COVERAGE_ENGINES,
     note: 'xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1; Testo picks the driver',
   },
   {
@@ -130,7 +133,7 @@ export const FIELDS: readonly FieldSpec[] = [
     section: 'Coverage',
     label: 'Level',
     kind: 'choice',
-    options: ['auto', 'line', 'branch', 'path'],
+    options: COVERAGE_LEVELS,
     note: '--coverage-level=<line|branch|path>; auto leaves it to testo.php, or collects branches when Xdebug and Cobertura or Clover are on. Branch and path need Xdebug',
   },
   {
@@ -138,7 +141,7 @@ export const FIELDS: readonly FieldSpec[] = [
     section: 'Coverage',
     label: 'Reports',
     kind: 'list',
-    options: ['cobertura', 'clover', 'coverage-xml'],
+    options: COVERAGE_FORMATS,
     note: 'Reports a Coverage run requests: --coverage-clover / --coverage-cobertura / --coverage-xml; all are applied together',
   },
   {
@@ -153,7 +156,7 @@ export const FIELDS: readonly FieldSpec[] = [
     section: 'Mutation',
     label: 'Mutate',
     kind: 'choice',
-    options: ['covered', 'git-lines', 'all'],
+    options: INFECTION_SCOPES,
     note: '--filter with the files the run covers, --git-diff-lines, or no filter at all; Infection takes only one of them',
   },
   {

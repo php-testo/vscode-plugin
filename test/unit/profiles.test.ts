@@ -169,6 +169,13 @@ describe('readProfiles (S11 criteria 1, 4, 5)', () => {
     ]);
   });
 
+  it('takes a threads value by the rule Infection settings use, trimmed (review 50849e4, 3)', () => {
+    const { profiles, warnings } = readProfiles({ user: undefined, workspace: [{ name: 'P', settings: { 'infection.threads': '4 ' } }, { name: 'Q', settings: { 'infection.threads': 'auto' } }] });
+
+    expect(profiles.map((profile) => profile.settings)).toEqual([{ 'infection.threads': '4 ' }, {}]);
+    expect(warnings).toEqual(['testo.profiles: Q: settings.infection.threads has a value of the wrong type.']);
+  });
+
   it('leaves out settings that are not an object', () => {
     const { profiles, warnings } = readProfiles({ user: undefined, workspace: [{ name: 'P', settings: ['php'] }] });
 
