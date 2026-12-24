@@ -12,6 +12,11 @@ class FakeSink implements PanelSink {
   opened: [string, string | undefined][] = [];
   files: [string, number][] = [];
   stored: string[] = [];
+  reports: [string, string][] = [];
+
+  report(path: string, action: string): void {
+    this.reports.push([path, action]);
+  }
 
   storeLevel(level: string): void {
     this.stored.push(level);
@@ -173,5 +178,36 @@ describe('PanelSession', () => {
     session.collapseAll();
 
     expect(sink.posted).toEqual([{ type: 'expand' }, { type: 'collapse' }]);
+  });
+});
+
+describe('PanelSession: report buttons (S5 criteria 15–19)', () => {
+  const BUTTON = {
+    path: '/r/report.html',
+    label: 'HTML report',
+    look: 'waiting',
+    tooltip: 'Waiting for the test run to finish',
+    menu: [{ action: 'tab', label: 'Open in VS Code', enabled: true }],
+  } as const;
+
+  it('posts the report buttons of the run in its state, and clears them when the next run starts', () => {
+    session.runStarted(['C:/p']);
+    session.reports([BUTTON]);
+    timer.fire();
+
+    expect(states().at(-1)?.state.reports).toEqual([BUTTON]);
+
+    session.runStarted(['C:/p']);
+    expect(states().at(-1)?.state.reports).toEqual([]);
+  });
+
+  it('hands a click on a button or its menu to the extension', () => {
+    session.receive({ type: 'report', path: '/r/report.html', action: 'press' });
+    session.receive({ type: 'report', path: '/r/report.html', action: 'copy' });
+
+    expect(sink.reports).toEqual([
+      ['/r/report.html', 'press'],
+      ['/r/report.html', 'copy'],
+    ]);
   });
 });

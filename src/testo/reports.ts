@@ -1,9 +1,10 @@
 import { HTML_REPORT_TESTO } from './commandLine';
 import { writtenReportPath, type WrittenReport } from './runFolders';
+import type { OpenIn, ReportButton, ReportLook, ReportMenuAction, ReportMenuItem } from './reportButton';
 import type { RunEvent } from './runReader';
 
-/** Where a report opens: a VS Code tab or the browser. */
-export type OpenIn = 'tab' | 'browser';
+export type { OpenIn, ReportButton, ReportLook, ReportMenuAction, ReportMenuItem } from './reportButton';
+
 /** Where a written report opens on its own when its run ends, if at all. */
 export type AutoOpen = 'never' | OpenIn;
 
@@ -46,13 +47,102 @@ export interface RunEnd {
   readonly notify: boolean;
 }
 
-/** The report decisions of one run: the version line, the armed and muted reports, and what its end does. */
+/** What the extension does for a report button: open the report, reveal its file, or copy its path. */
+export type ReportEffect =
+  | ({ readonly kind: 'open' } & ReportOpening)
+  | { readonly kind: 'reveal' | 'copy'; readonly path: string };
+
+// The IDEA plugin's texts, B:50-53.
+const TOOLTIPS: Readonly<Record<ReportLook, string>> = {
+  armed: 'The report will open when the run finishes — click to cancel',
+  waiting: 'Waiting for the test run to finish',
+  ready: 'Open the report',
+  missing: 'Testo announced this report but did not write it in this run',
+};
+
+/** The title VS Code gives its own `revealFileInOS` command on [platform]. */
+export function revealLabel(platform: NodeJS.Platform): string {
+  switch (platform) {
+    case 'win32':
+      return 'Reveal in File Explorer';
+    case 'darwin':
+      return 'Reveal in Finder';
+    default:
+      return 'Open Containing Folder';
+  }
+}
+
+/**
+ * The reports of one run as its decisions see them: the version line, the announced HTML reports and their buttons,
+ * the armed and muted reports, and what its end does. Armed reports are keyed by the path Testo announced.
+ */
 export class RunReports {
   private noticed = false;
   private muted = false;
   private readonly armed = new Map<string, OpenIn>();
+  /** The announced HTML reports by path, in announcement order. */
+  private readonly announced = new Map<string, string>();
+  /** Set when the run ended: its written HTML reports by announced path. */
+  private written: Map<string, WrittenReport> | undefined;
 
   constructor(private readonly settings: Pick<ReportSettings, 'autoOpen' | 'notify'>) {}
+
+  /** Testo announced [report]; only an HTML report gets a button. */
+  announce(report: { readonly format: string; readonly path: string; readonly name: string }): void {
+    if (report.format === 'html' && !this.announced.has(report.path)) {
+      this.announced.set(report.path, report.name);
+    }
+  }
+
+  /** The buttons of the announced HTML reports; [reveal] is the label of the menu's Reveal entry. */
+  buttons(reveal: string): ReportButton[] {
+    const labels = numberedNames([...this.announced.values()]);
+    return [...this.announced.keys()].map((path, index) => {
+      const look = this.lookOf(path);
+      return { path, label: labels[index] ?? '', look, tooltip: TOOLTIPS[look], menu: this.menuOf(look, reveal) };
+    });
+  }
+
+  /** A click on the button of [path]: the report to open, or undefined when the click armed or disarmed it (criterion 18). */
+  press(path: string, openIn: OpenIn): ReportOpening | undefined {
+    switch (this.announced.has(path) ? this.lookOf(path) : undefined) {
+      case 'ready':
+        return this.opening(path, openIn);
+      case 'armed':
+        this.disarm(path);
+        return undefined;
+      case 'waiting':
+        this.arm(path, openIn);
+        return undefined;
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * What a [action] on the button of [path] does, with [openIn] the way a press opens: open, reveal or copy the written
+   * report; undefined when it armed, disarmed, or has nothing to act on (criteria 18, 19).
+   */
+  act(path: string, action: 'press' | ReportMenuAction, openIn: OpenIn): ReportEffect | undefined {
+    if (action === 'reveal' || action === 'copy') {
+      const report = this.written?.get(path);
+      return report === undefined ? undefined : { kind: action, path: report.path };
+    }
+    const opening = action === 'press' ? this.press(path, openIn) : this.choose(path, action);
+    return opening === undefined ? undefined : { kind: 'open', ...opening };
+  }
+
+  /** The menu's «Open in VS Code» or «Open in Browser» for [path]: the report to open, or undefined when it armed it. */
+  choose(path: string, how: OpenIn): ReportOpening | undefined {
+    if (!this.announced.has(path)) {
+      return undefined;
+    }
+    if (this.written === undefined) {
+      this.arm(path, how);
+      return undefined;
+    }
+    return this.opening(path, how);
+  }
 
   /** The line for a folder whose HTML report was left out for its Testo version, the first time in the run (criterion 4). */
   versionNotice(needsNewerTesto: boolean): string | undefined {
@@ -74,18 +164,50 @@ export class RunReports {
     this.muted = true;
   }
 
-  /** What the end of the run does with the [written] reports of its processes; a [cancelled] run opens nothing. */
-  end(cancelled: boolean, written: readonly WrittenReport[]): RunEnd {
+  /**
+   * What the end of the run does with the [written] reports of its processes; a [cancelled] run opens nothing.
+   * [announcedPaths] maps a written path to the path Testo announced, where they differ.
+   */
+  end(cancelled: boolean, written: readonly WrittenReport[], announcedPaths: ReadonlyMap<string, string> = new Map()): RunEnd {
     const html = distinctHtmlReports(written);
+    this.written = new Map(html.map((report) => [announcedPaths.get(report.path) ?? report.path, report]));
     const lines = html.map((report) => `HTML report: ${report.path}`);
     if (cancelled) {
       return { lines, open: [], notify: false };
     }
-    const open = html.flatMap((report): ReportOpening[] => {
-      const how = this.armed.get(report.path) ?? (this.muted || this.settings.autoOpen === 'never' ? undefined : this.settings.autoOpen);
+    const open = [...this.written].flatMap(([announced, report]): ReportOpening[] => {
+      const how = this.armed.get(announced) ?? this.autoOpen();
       return how === undefined ? [] : [{ report, how }];
     });
     return { lines, open, notify: this.settings.notify && open.length < html.length };
+  }
+
+  private autoOpen(): OpenIn | undefined {
+    return this.muted || this.settings.autoOpen === 'never' ? undefined : this.settings.autoOpen;
+  }
+
+  private lookOf(path: string): ReportLook {
+    if (this.written !== undefined) {
+      return this.written.has(path) ? 'ready' : 'missing';
+    }
+    return this.armed.has(path) || this.autoOpen() !== undefined ? 'armed' : 'waiting';
+  }
+
+  private menuOf(look: ReportLook, reveal: string): ReportMenuItem[] {
+    const canOpen = look !== 'missing';
+    const ways: ReportMenuItem[] = [
+      { action: 'tab', label: 'Open in VS Code', enabled: canOpen },
+      { action: 'browser', label: 'Open in Browser', enabled: canOpen },
+    ];
+    if (look !== 'ready') {
+      return ways;
+    }
+    return [...ways, { action: 'reveal', label: reveal, enabled: true }, { action: 'copy', label: 'Copy Path', enabled: true }];
+  }
+
+  private opening(path: string, how: OpenIn): ReportOpening | undefined {
+    const report = this.written?.get(path);
+    return report === undefined ? undefined : { report, how };
   }
 }
 
@@ -96,6 +218,7 @@ export class RunReports {
 export class AnnouncedReports {
   private readonly announced = new Map<number, { cwd: string; folder: string; reports: Extract<RunEvent, { kind: 'report' }>[] }>();
   private readonly found: WrittenReport[] = [];
+  private readonly paths = new Map<string, string>();
 
   constructor(private readonly startedAt: number) {}
 
@@ -114,6 +237,7 @@ export class AnnouncedReports {
       const at = entry === undefined ? undefined : writtenReportPath(report, entry.cwd, this.startedAt);
       if (entry !== undefined && at !== undefined) {
         this.found.push({ format: report.format, path: at, name: report.name, folder: entry.folder });
+        this.paths.set(at, report.path);
       }
     }
   }
@@ -121,6 +245,11 @@ export class AnnouncedReports {
   /** The reports of the exited processes that were written, in announcement order. */
   written(): readonly WrittenReport[] {
     return this.found;
+  }
+
+  /** The path Testo announced for each written path. */
+  announcedPaths(): ReadonlyMap<string, string> {
+    return this.paths;
   }
 }
 

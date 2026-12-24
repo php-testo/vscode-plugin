@@ -1,7 +1,8 @@
 import type { RunObserver } from '../vscode/runObserver';
 import { DEFAULT_LOG_LEVEL, type LogLevel } from './model/logLevel';
 import { RunModel, type PanelState } from './model/runModel';
-import type { HostMessage, ViewState, WebviewMessage } from './protocol';
+import type { ReportButton } from '../testo/reportButton';
+import type { HostMessage, ReportAction, ViewState, WebviewMessage } from './protocol';
 
 /** What the session needs from the webview view: the VS Code side, or a fake in tests. */
 export interface PanelSink {
@@ -16,6 +17,8 @@ export interface PanelSink {
   openFile(path: string, line: number): void;
   /** Writes the level the user picked into the user setting `testo.console.minLogLevel`. */
   storeLevel(level: LogLevel): void;
+  /** The user pressed the report button of [path], or picked an entry of its menu (S5 criteria 18, 19). */
+  report(path: string, action: ReportAction): void;
 }
 
 /** Runs [task] after [delay] milliseconds. */
@@ -87,6 +90,12 @@ export class PanelSession implements RunObserver {
     this.changed();
   }
 
+  /** The report buttons of the run as they stand now (S5 criteria 15–17). */
+  reports(buttons: readonly ReportButton[]): void {
+    this.model.setReports(buttons);
+    this.changed();
+  }
+
   runEnded(stopped: boolean): void {
     this.model.runEnded(stopped);
     this.flush();
@@ -114,6 +123,9 @@ export class PanelSession implements RunObserver {
         }
         return;
       }
+      case 'report':
+        this.sink.report(message.path, message.action);
+        return;
       case 'openFile':
         this.sink.openFile(message.path, message.line);
         return;

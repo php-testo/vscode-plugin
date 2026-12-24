@@ -48,9 +48,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
   }
   const controller = vscode.tests.createTestController('testo', 'Testo');
   const tree = new TestTree(controller, parser, log);
-  const panel = new PanelView(context.extensionUri, tree);
+  const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action));
   panel.session.setMinLevel(readMinLogLevel());
-  const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log);
+  const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
+    panel.session.reports(buttons);
+  });
   const runner = new TestRunner(controller, tree, panel.session, reports);
   controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request, token) => runner.run(request, token), true);
   const debugProfile = controller.createRunProfile(

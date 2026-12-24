@@ -6,7 +6,7 @@ import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
 import { newNonce, panelHtml } from './html';
 import { PanelSession, type PanelSink } from './panelSession';
-import { parseWebviewMessage, type HostMessage } from './protocol';
+import { parseWebviewMessage, type HostMessage, type ReportAction } from './protocol';
 
 export const PANEL_VIEW_ID = 'testo.panel';
 
@@ -18,6 +18,8 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly tree: TestTree,
+    /** A press of a report button, or an entry of its menu (S5 criteria 18, 19). */
+    readonly report: (path: string, action: ReportAction) => void,
   ) {}
 
   get resolved(): boolean {

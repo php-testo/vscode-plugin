@@ -10,6 +10,7 @@ import {
   reportSettings,
   reportTabHtml,
   reportTabKey,
+  revealLabel,
   RunReports,
   type ReportSettings,
 } from '../../src/testo/reports';
@@ -179,5 +180,184 @@ describe('AnnouncedReports (criteria 6, 7)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// Tooltips from the IDEA bundle, B:50-53.
+const ARMED = 'The report will open when the run finishes — click to cancel';
+const WAITING = 'Waiting for the test run to finish';
+const READY = 'Open the report';
+const MISSING = 'Testo announced this report but did not write it in this run';
+const REVEAL = 'Reveal in File Explorer';
+
+describe('RunReports: the panel buttons (criteria 15–17)', () => {
+  it('shows one button per distinct announced HTML report path, a repeated name numbered « 2»', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'junit', path: JUNIT_W.path, name: 'JUnit report' });
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'html', path: HTML_V.path, name: 'HTML report' });
+
+    expect(run.buttons(REVEAL).map((button) => [button.path, button.label])).toEqual([
+      [HTML_W.path, 'HTML report'],
+      [HTML_V.path, 'HTML report 2'],
+    ]);
+  });
+
+  it('is grey while the run goes on with autoOpen never, green with autoOpen on', () => {
+    const never = new RunReports(SETTINGS);
+    never.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    const auto = new RunReports({ ...SETTINGS, autoOpen: 'browser' });
+    auto.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+
+    expect(never.buttons(REVEAL)[0]).toMatchObject({ look: 'waiting', tooltip: WAITING });
+    expect(auto.buttons(REVEAL)[0]).toMatchObject({ look: 'armed', tooltip: ARMED });
+  });
+
+  it('turns blue once its report is written, and stays grey when it is not', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'html', path: HTML_V.path, name: 'HTML report' });
+    run.end(false, [HTML_W]);
+
+    expect(run.buttons(REVEAL).map((button) => [button.look, button.tooltip])).toEqual([
+      ['ready', READY],
+      ['missing', MISSING],
+    ]);
+  });
+
+  it('takes a report found under its relativePath as written for the path Testo announced', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: '/container/report.html', name: 'HTML report' });
+    run.end(false, [HTML_W], new Map([[HTML_W.path, '/container/report.html']]));
+
+    expect(run.buttons(REVEAL)[0]).toMatchObject({ path: '/container/report.html', look: 'ready' });
+  });
+
+  it('turns blue after a cancelled run too', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.end(true, [HTML_W]);
+
+    expect(run.buttons(REVEAL)[0]?.look).toBe('ready');
+  });
+});
+
+describe('RunReports: a click on a button (criterion 18)', () => {
+  it('arms a grey button the way openIn names, and the report opens that way at the end', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+
+    expect(run.press(HTML_W.path, 'browser')).toBeUndefined();
+    expect(run.buttons(REVEAL)[0]?.look).toBe('armed');
+    expect(run.end(false, [HTML_W]).open).toEqual([{ report: HTML_W, how: 'browser' }]);
+  });
+
+  it('disarms a green button and mutes auto-open for this run', () => {
+    const run = new RunReports({ ...SETTINGS, autoOpen: 'tab' });
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'html', path: HTML_V.path, name: 'HTML report' });
+
+    run.press(HTML_W.path, 'tab');
+
+    expect(run.buttons(REVEAL).map((button) => button.look)).toEqual(['waiting', 'waiting']);
+    expect(run.end(false, [HTML_W, HTML_V])).toMatchObject({ open: [], notify: true });
+  });
+
+  it('opens a blue button the way openIn names, and does nothing on a grey one after the run', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'html', path: HTML_V.path, name: 'HTML report' });
+    run.end(false, [HTML_W]);
+
+    expect(run.press(HTML_W.path, 'tab')).toEqual({ report: HTML_W, how: 'tab' });
+    expect(run.press(HTML_V.path, 'tab')).toBeUndefined();
+    expect(run.buttons(REVEAL)[1]?.look).toBe('missing');
+  });
+
+  it('ignores a path it never announced', () => {
+    const run = new RunReports(SETTINGS);
+
+    expect(run.press('/elsewhere.html', 'tab')).toBeUndefined();
+    expect(run.buttons(REVEAL)).toEqual([]);
+  });
+});
+
+describe('RunReports: a button menu (criterion 19)', () => {
+  it('offers the two ways to open before the report is written, and arms the one chosen', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+
+    expect(run.buttons(REVEAL)[0]?.menu).toEqual([
+      { action: 'tab', label: 'Open in VS Code', enabled: true },
+      { action: 'browser', label: 'Open in Browser', enabled: true },
+    ]);
+    expect(run.choose(HTML_W.path, 'browser')).toBeUndefined();
+    expect(run.end(false, [HTML_W]).open).toEqual([{ report: HTML_W, how: 'browser' }]);
+  });
+
+  it('adds Reveal and Copy Path once the report is written, and opens it the way chosen', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.end(false, [HTML_W]);
+
+    expect(run.buttons(REVEAL)[0]?.menu).toEqual([
+      { action: 'tab', label: 'Open in VS Code', enabled: true },
+      { action: 'browser', label: 'Open in Browser', enabled: true },
+      { action: 'reveal', label: REVEAL, enabled: true },
+      { action: 'copy', label: 'Copy Path', enabled: true },
+    ]);
+    expect(run.choose(HTML_W.path, 'browser')).toEqual({ report: HTML_W, how: 'browser' });
+  });
+
+  it('greys out the ways to open of a report the ended run did not write', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.end(false, []);
+
+    expect(run.buttons(REVEAL)[0]?.menu.map((item) => item.enabled)).toEqual([false, false]);
+    expect(run.choose(HTML_W.path, 'tab')).toBeUndefined();
+  });
+});
+
+describe('revealLabel (criterion 19)', () => {
+  it('names VS Code’s own Reveal command as each platform shows it', () => {
+    expect(revealLabel('win32')).toBe('Reveal in File Explorer');
+    expect(revealLabel('darwin')).toBe('Reveal in Finder');
+    expect(revealLabel('linux')).toBe('Open Containing Folder');
+  });
+});
+
+describe('AnnouncedReports: the announced path of each written report', () => {
+  it('maps a report found under its relativePath to the path Testo announced', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'testo-announced-'));
+    try {
+      writeFileSync(path.join(dir, 'report.html'), '<html></html>');
+      const reports = new AnnouncedReports(Date.now() - 1000);
+      reports.announce(0, dir, '/w', { kind: 'report', format: 'html', path: '/container/report.html', name: 'HTML report', relativePath: 'report.html' });
+      reports.exited(0);
+
+      expect(reports.announcedPaths()).toEqual(new Map([[path.join(dir, 'report.html'), '/container/report.html']]));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('RunReports.act: what a press or a menu entry does (criteria 18, 19)', () => {
+  it('opens, reveals or copies the written report, and arms one not written yet', () => {
+    const run = new RunReports(SETTINGS);
+    run.announce({ format: 'html', path: HTML_W.path, name: 'HTML report' });
+    run.announce({ format: 'html', path: HTML_V.path, name: 'HTML report' });
+
+    expect(run.act(HTML_V.path, 'browser', 'tab')).toBeUndefined();
+    expect(run.buttons(REVEAL)[1]?.look).toBe('armed');
+
+    run.end(false, [HTML_W]);
+    expect(run.act(HTML_W.path, 'press', 'browser')).toEqual({ kind: 'open', report: HTML_W, how: 'browser' });
+    expect(run.act(HTML_W.path, 'tab', 'browser')).toEqual({ kind: 'open', report: HTML_W, how: 'tab' });
+    expect(run.act(HTML_W.path, 'reveal', 'tab')).toEqual({ kind: 'reveal', path: HTML_W.path });
+    expect(run.act(HTML_W.path, 'copy', 'tab')).toEqual({ kind: 'copy', path: HTML_W.path });
+    expect(run.act(HTML_V.path, 'reveal', 'tab')).toBeUndefined();
   });
 });

@@ -1,6 +1,12 @@
 import type { PanelState } from './model/runModel';
 import { LOG_LEVELS, type LogLevel } from './model/logLevel';
 import { toStatus, type TestoStatus } from './model/status';
+import type { ReportMenuAction } from '../testo/reportButton';
+
+/** What the user did with a report button: pressed it, or picked a menu entry (S5 criteria 18, 19). */
+export type ReportAction = 'press' | ReportMenuAction;
+
+const REPORT_ACTIONS: readonly ReportAction[] = ['press', 'tab', 'browser', 'reveal', 'copy'];
 
 /** What the panel's view state holds besides the run: kept by the host, so a view that was hidden gets it back. */
 export interface ViewState {
@@ -26,7 +32,9 @@ export type WebviewMessage =
   | { readonly type: 'open'; readonly nodeId: string }
   | { readonly type: 'setLevel'; readonly level: LogLevel }
   /** A `path:N`-style reference clicked in an output tab (criterion 43); [line] counts from 1. */
-  | { readonly type: 'openFile'; readonly path: string; readonly line: number };
+  | { readonly type: 'openFile'; readonly path: string; readonly line: number }
+  /** A report button of the summary row, by the path Testo announced. */
+  | { readonly type: 'report'; readonly path: string; readonly action: ReportAction };
 
 /** The message the webview posted, checked; undefined when it is not one the protocol knows. */
 export function parseWebviewMessage(value: unknown): WebviewMessage | undefined {
@@ -62,6 +70,11 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
       const line = message['line'];
       const valid = typeof path === 'string' && path !== '' && typeof line === 'number' && Number.isInteger(line) && line > 0;
       return valid ? { type: 'openFile', path, line } : undefined;
+    }
+    case 'report': {
+      const path = message['path'];
+      const action = REPORT_ACTIONS.find((each) => each === message['action']);
+      return typeof path === 'string' && path !== '' && action !== undefined ? { type: 'report', path, action } : undefined;
     }
     default:
       return undefined;

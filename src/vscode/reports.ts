@@ -10,8 +10,12 @@ import {
   reportSettings,
   reportTabHtml,
   reportTabKey,
+  revealLabel,
   RunReports,
   type OpenIn,
+  type ReportButton,
+  type ReportEffect,
+  type ReportMenuAction,
   type ReportSettings,
 } from '../testo/reports';
 import { RunFolders, type ProfileKind, type RunFolder, type WrittenReport } from '../testo/runFolders';
@@ -42,10 +46,14 @@ export class ReportService implements vscode.Disposable {
   private readonly tabs = new Map<string, vscode.WebviewPanel>();
   private latest: readonly WrittenReport[] = [];
   private loads = 0;
+  /** The latest started run: the one the panel shows. */
+  private current: ReportRun | undefined;
 
+  /** [buttons] hears the report buttons of the latest run each time they change (criteria 15–17). */
   constructor(
     storage: vscode.Uri,
     private readonly log: ReportLog,
+    private readonly buttons: (buttons: readonly ReportButton[]) => void = () => undefined,
   ) {
     this.folders = new RunFolders(storage.fsPath);
   }
@@ -59,7 +67,36 @@ export class ReportService implements vscode.Disposable {
       this.log.error(`Cannot create the Testo run folder, so this run writes no report: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
-    return new ReportRun(folder, new RunReports(readReportSettings(undefined)), (id, written) => this.ended(id, written));
+    const run = new ReportRun(
+      folder,
+      new RunReports(readReportSettings(undefined)),
+      (id, written) => this.ended(id, written),
+      (buttons) => {
+        if (this.current === run) {
+          this.buttons(buttons);
+        }
+      },
+    );
+    this.current = run;
+    return run;
+  }
+
+  /** The user pressed the report button of [path] in the panel, or picked [action] in its menu (criteria 18, 19). */
+  async act(path: string, action: 'press' | ReportMenuAction): Promise<void> {
+    const effect = this.current?.act(path, action, readReportSettings(undefined).openIn);
+    switch (effect?.kind) {
+      case 'open':
+        await this.open(effect.report, effect.how);
+        return;
+      case 'reveal':
+        await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(effect.path));
+        return;
+      case 'copy':
+        await vscode.env.clipboard.writeText(effect.path);
+        return;
+      case undefined:
+        return;
+    }
   }
 
   /** The written reports of the latest ended run. */
@@ -150,6 +187,7 @@ export class ReportRun {
     private readonly folder: RunFolder,
     private readonly decisions: RunReports,
     private readonly ended: (id: string, written: readonly WrittenReport[]) => RunEndActions,
+    private readonly buttons: (buttons: readonly ReportButton[]) => void,
   ) {
     this.announced = new AnnouncedReports(folder.startedAt);
   }
@@ -170,6 +208,19 @@ export class ReportRun {
   /** Testo of process [index], started in [cwd] for workspace folder [folder], announced [report] (criterion 6). */
   announce(index: number, cwd: string, folder: string, report: ReportEvent): void {
     this.announced.announce(index, cwd, folder, report);
+    this.decisions.announce(report);
+    this.showButtons();
+  }
+
+  /** A press of the report button of [path], or the menu entry [action] (criteria 18, 19). */
+  act(path: string, action: 'press' | ReportMenuAction, openIn: OpenIn): ReportEffect | undefined {
+    const effect = this.decisions.act(path, action, openIn);
+    this.showButtons();
+    return effect;
+  }
+
+  private showButtons(): void {
+    this.buttons(this.decisions.buttons(REVEAL_LABEL));
   }
 
   /** Process [index] has exited (criterion 7). */
@@ -183,7 +234,8 @@ export class ReportRun {
    */
   end(cancelled: boolean): { folder: string; text: string }[] {
     const written = this.announced.written();
-    const decided = this.decisions.end(cancelled, written);
+    const decided = this.decisions.end(cancelled, written, this.announced.announcedPaths());
+    this.showButtons();
     const actions = this.ended(this.folder.id, written);
     for (const { report, how } of decided.open) {
       void actions.open(report, how);
@@ -198,6 +250,9 @@ export class ReportRun {
     return decided.lines.map((text) => ({ folder: written.find((report) => text.endsWith(report.path))?.folder ?? '', text }));
   }
 }
+
+/** The label VS Code gives `revealFileInOS` here. */
+const REVEAL_LABEL = revealLabel(process.platform);
 
 /** The number of [report]'s name among the distinct HTML reports of its run: 1, 2 … (criterion 15). */
 function nameNumber(report: WrittenReport, written: readonly WrittenReport[]): number {
