@@ -1,10 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RunModel } from '../../src/panel/model/runModel';
 import { RunRecorder } from '../../src/testo/runArchive';
 import type { RunObserver } from '../../src/testo/runObserver';
-import { ReplayClock, replayLog, replayReports } from '../../src/testo/runReplay';
+import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, ReplayClock, replayLog, replayReports } from '../../src/testo/runReplay';
 
 const FIXTURE = readFileSync(path.join(__dirname, '..', 'fixtures', 'teamcity', 'fail.txt'), 'utf8').split(/\r?\n/).filter((line) => line !== '');
 const START = 1_700_000_000_000;
@@ -102,5 +103,27 @@ describe('replayReports (S7 criterion 15)', () => {
       ['d:/proj/run/p0/html/index.html', 'HTML report 2', 'ready'],
     ]);
     expect(reports.act(reports.buttons('Reveal')[0]?.path ?? '', 'press', 'tab')).toMatchObject({ kind: 'open', how: 'tab' });
+  });
+});
+
+describe('loadReplay (S7 criteria 14, 16)', () => {
+  it('reads run.json and output.log; a newer format or no complete run.json is no replay', () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'testo-replay-'));
+    try {
+      const manifest = { format: 1, profile: 'run', folders: [], label: 'L', startedAt: 1, request: 'all', versions: { extension: '1' }, retention: 'auto', endedAt: 2 };
+      writeFileSync(path.join(folder, 'run.json'), JSON.stringify(manifest));
+      writeFileSync(path.join(folder, 'output.log'), '{"e":"runEnded","t":1,"stopped":false}\n');
+      expect(loadReplay(folder)).toMatchObject({ kind: 'replay', manifest: { label: 'L' }, log: '{"e":"runEnded","t":1,"stopped":false}\n' });
+
+      writeFileSync(path.join(folder, 'run.json'), JSON.stringify({ ...manifest, endedAt: undefined }));
+      expect(loadReplay(folder)).toEqual({ kind: 'invalid' });
+
+      writeFileSync(path.join(folder, 'run.json'), JSON.stringify({ format: 2 }));
+      expect(loadReplay(folder)).toEqual({ kind: 'newer' });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    expect(REPLAY_NEWER).toBe('This Testo run was recorded by a newer extension.');
+    expect(REPLAY_BUSY).toBe('Wait for the current Testo run to end before loading a replay.');
   });
 });
