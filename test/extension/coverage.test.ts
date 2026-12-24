@@ -117,5 +117,14 @@ describe('Testo coverage', () => {
       fromTest?.map((detail) => [detail instanceof vscode.StatementCoverage ? (detail.location as vscode.Position).line : -1, detail.executed]),
       [[12, true]],
     );
+    // The lens above sum counts the test that covers it (19).
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(math.uri.fsPath));
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri);
+    const covering = lenses.filter((lens) => lens.command?.command === 'testo.coveringTests');
+    assert.deepEqual(
+      covering.map((lens) => [lens.range.start.line, lens.command?.title, lens.command?.arguments?.[0] as string[]]),
+      [[10, '1 covering test', [method.id]]],
+    );
   });
 });

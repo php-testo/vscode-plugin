@@ -7,6 +7,7 @@ import type { PanelState } from './panel/model/runModel';
 import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
 import type { WrittenReport } from './testo/runFolders';
 import { registerCoverageProfile } from './vscode/coverage';
+import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { ReportService } from './vscode/reports';
 import { TestRunner } from './vscode/testRunner';
@@ -65,6 +66,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     true,
   );
   const coverageProfile = registerCoverageProfile(controller, runner);
+  const coveringTests = new CoveringTestsLens(parser);
   controller.refreshHandler = () => tree.discoverAll();
   tree.watch();
   context.subscriptions.push(
@@ -86,6 +88,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     }),
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
+    ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
+    runner.coverageStore.onDidAddPerTest(({ run, files }) => void coveringTests.record(run, files)),
   );
   const discovered = tree.discoverAll();
   return {
