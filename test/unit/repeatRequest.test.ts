@@ -68,10 +68,17 @@ describe('repeatNotice (S7 criterion 17)', () => {
     });
   });
 
-  it('says only that none is left when no test is left, also for a scope whose folder is not open', () => {
+  it('says only that none is left when no test is left', () => {
     const expected = { severity: 'info', text: "None of this run's tests exist any more." };
     expect(repeatNotice({ kind: 'none', missing: ['web/gone.php::\\Gone'] })).toEqual(expected);
     expect(repeatNotice({ kind: 'none', missing: [] })).toEqual(expected);
+  });
+
+  it('names the workspace folder of a scope that is not open', () => {
+    expect(repeatNotice({ kind: 'none', missing: [], closedFolder: 'api' })).toEqual({
+      severity: 'info',
+      text: 'The workspace folder api of this run is not open.',
+    });
   });
 
   it('says nothing when every test is there', () => {
@@ -105,6 +112,6 @@ describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
       missing: [],
     });
     expect(repeatRequest(recorded, [WEB], items())).toMatchObject({ kind: 'scope', folder: WEB, scope: { config: '/srv/web/conf/testo.php' } });
-    expect(repeatRequest(recorded, [WEB, { name: 'x', path: '/x' }], items())).toEqual({ kind: 'none', missing: [] });
+    expect(repeatRequest(recorded, [WEB, { name: 'x', path: '/x' }], items())).toEqual({ kind: 'none', missing: [], closedFolder: 'api' });
   });
 });

@@ -15,13 +15,13 @@ export interface NamedFolder {
 
 /**
  * The run Repeat Run starts (criterion 17): every test but [exclude], the [include]d ones, or none left. [missing] are
- * the included keys that no longer name an item.
+ * the included keys that no longer name an item; [closedFolder] the workspace folder of a recorded scope that is not open.
  */
 export type RepeatRequest<T> =
   | { readonly kind: 'all'; readonly exclude: readonly T[]; readonly missing: readonly string[] }
   | { readonly kind: 'some'; readonly include: readonly T[]; readonly exclude: readonly T[]; readonly missing: readonly string[] }
   | { readonly kind: 'scope'; readonly folder: NamedFolder; readonly scope: RunScope; readonly missing: readonly string[] }
-  | { readonly kind: 'none'; readonly missing: readonly string[] };
+  | { readonly kind: 'none'; readonly missing: readonly string[]; readonly closedFolder?: string };
 
 /**
  * Rebuilds the recorded [request] over the [folders] open now: each location key is resolved in the folder of its
@@ -48,7 +48,7 @@ export function repeatRequest<T>(request: RunRequest, folders: readonly NamedFol
   }
   if ('scope' in request) {
     const folder = folderNamed(request.folder, folders);
-    return folder === undefined ? { kind: 'none', missing: [] } : { kind: 'scope', folder, scope: mapConfig(request.scope, (config) => path.posix.join(normalizePath(folder.path), config)), missing: [] };
+    return folder === undefined ? { kind: 'none', missing: [], closedFolder: request.folder } : { kind: 'scope', folder, scope: mapConfig(request.scope, (config) => path.posix.join(normalizePath(folder.path), config)), missing: [] };
   }
   const exclude = resolve(request.exclude).found;
   if (request.include.length === 0) {
@@ -63,7 +63,7 @@ export function repeatRequest<T>(request: RunRequest, folders: readonly NamedFol
 /** The one notice Repeat Run shows for [rebuilt] (criterion 17): the tests left out, or that none is left. */
 export function repeatNotice(rebuilt: RepeatRequest<unknown>): { readonly severity: 'warning' | 'info'; readonly text: string } | undefined {
   if (rebuilt.kind === 'none') {
-    return { severity: 'info', text: NONE_LEFT };
+    return { severity: 'info', text: rebuilt.closedFolder === undefined ? NONE_LEFT : `The workspace folder ${rebuilt.closedFolder} of this run is not open.` };
   }
   return rebuilt.missing.length === 0 ? undefined : { severity: 'warning', text: `These tests of the run no longer exist: ${rebuilt.missing.join(', ')}` };
 }
