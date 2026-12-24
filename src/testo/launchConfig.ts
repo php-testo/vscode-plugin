@@ -31,14 +31,15 @@ export interface LaunchEntry {
 }
 
 /**
- * Checks a launch configuration of type `testo`. Without a `kind`, F5 debugs and «Run Without Debugging», which sets
- * `noDebug`, runs.
+ * Checks a launch configuration of type `testo`. Without a `kind`, F5 debugs; «Run Without Debugging», which sets
+ * `noDebug`, runs, also for a `debug` kind.
  */
 export function readLaunch(raw: Readonly<Record<string, unknown>>): LaunchRead {
-  const kind = raw['kind'] ?? (raw['noDebug'] === true ? 'run' : 'debug');
-  if (!isLaunchKind(kind)) {
+  const named = raw['kind'] ?? 'debug';
+  if (!isLaunchKind(named)) {
     return { ok: false, reason: 'kind must be run, debug or coverage' };
   }
+  const kind = named === 'debug' && raw['noDebug'] === true ? 'run' : named;
   const profile = raw['profile'];
   if (profile !== undefined && (typeof profile !== 'string' || profile.trim() === '')) {
     return { ok: false, reason: 'profile must be the name of a testo.profiles entry' };
@@ -60,6 +61,26 @@ export function profileProblem(launch: TestoLaunch, profiles: readonly LaunchPro
     return `testo.profiles has no profile ${launch.profile}`;
   }
   return profile.kinds.includes(launch.kind) ? undefined : `profile ${profile.name} has no ${launch.kind} kind`;
+}
+
+/** Why some paths of a launch ran nothing. */
+export function noTestsIn(paths: readonly string[]): string {
+  return `no Testo tests in ${paths.join(', ')}`;
+}
+
+/** How many tests a place of a launch holds: a path it lists, or the folder when it lists none. */
+export interface LaunchPlace {
+  readonly place: string;
+  readonly tests: number;
+}
+
+/** What to tell about places without tests: a warning while others run, an error when none holds a test. */
+export function emptyPathsNotice(places: readonly LaunchPlace[]): { readonly level: 'warning' | 'error'; readonly reason: string } | undefined {
+  const empty = places.filter(({ tests }) => tests === 0).map(({ place }) => place);
+  if (empty.length === 0) {
+    return undefined;
+  }
+  return { level: empty.length === places.length ? 'error' : 'warning', reason: noTestsIn(empty) };
 }
 
 /** The error message for a launch configuration named [name] that cannot run. */

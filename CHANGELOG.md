@@ -40,7 +40,7 @@ Open VSX.
   container
 * with `testo.php` empty, run the PHP of DEVSENSE PHP Tools, else of `php.executablePath`,
   `php.validate.executablePath` or `php.debug.executablePath`, else `php` on the `PATH`; the Testo output channel names it
-* start Testo from Run and Debug: launch configurations of type `testo` with `kind` and `paths`
+* start Testo from Run and Debug: launch configurations of type `testo` with `kind`, `profile` and `paths`
 * run named profiles from `testo.profiles` in Run, Debug and Coverage: a type, suite and group filter and settings of
   their own; pass PHP options (`testo.phpOptions`) and environment variables (`testo.env`) to every Testo process
 * package the extension as a VSIX (`npm run vsix`)

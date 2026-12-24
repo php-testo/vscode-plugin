@@ -1,4 +1,6 @@
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import { useTestPhp } from './testItems';
@@ -89,5 +91,32 @@ describe('Testo in Run and Debug', () => {
     await launched.ended;
     assert.equal(launched.profile, 'Run');
     assert.ok(launched.passed.length > 0, 'the math tests ran');
+  });
+
+  it('runs with the named profile a launch configuration names, and with run kind under «Run Without Debugging»', async () => {
+    const settingsFolder = path.join(folder.uri.fsPath, '.vscode');
+    const settingsFolderExisted = fs.existsSync(settingsFolder);
+    const configuration = vscode.workspace.getConfiguration('testo');
+    await configuration.update('profiles', [{ name: 'Arithmetic', kinds: ['run', 'debug'], groups: ['arithmetic'] }], vscode.ConfigurationTarget.Workspace);
+    try {
+      const deadline = Date.now() + 10000;
+      while (api.namedProfiles.find('Arithmetic', 'run') === undefined && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const run = nextRun(api.controller);
+      await vscode.debug.startDebugging(
+        folder,
+        { type: 'testo', request: 'launch', name: 'Testo: Arithmetic', kind: 'debug', profile: 'Arithmetic', paths: ['tests'] },
+        { noDebug: true },
+      );
+      const launched = await run;
+      await launched.ended;
+      assert.equal(launched.profile, 'Arithmetic');
+    } finally {
+      await configuration.update('profiles', undefined, vscode.ConfigurationTarget.Workspace);
+      if (!settingsFolderExisted) {
+        fs.rmSync(settingsFolder, { recursive: true, force: true });
+      }
+    }
   });
 });

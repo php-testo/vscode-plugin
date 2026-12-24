@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dynamicLaunches, launchError, profileProblem, readLaunch } from '../../src/testo/launchConfig';
+import { dynamicLaunches, emptyPathsNotice, launchError, noTestsIn, profileProblem, readLaunch } from '../../src/testo/launchConfig';
 
 const base = { type: 'testo', request: 'launch', name: 'Testo' };
 
@@ -16,9 +16,10 @@ describe('readLaunch', () => {
     });
   });
 
-  it('lets a kind it names win over «Run Without Debugging»', () => {
+  it('keeps a coverage kind under «Run Without Debugging», and runs a debug kind there instead of debugging', () => {
     expect(readLaunch({ ...base, kind: 'coverage', noDebug: true })).toEqual({ ok: true, launch: { kind: 'coverage', paths: [] } });
-    expect(readLaunch({ ...base, kind: 'debug', noDebug: true })).toEqual({ ok: true, launch: { kind: 'debug', paths: [] } });
+    expect(readLaunch({ ...base, kind: 'debug', noDebug: true })).toEqual({ ok: true, launch: { kind: 'run', paths: [] } });
+    expect(readLaunch({ ...base, kind: 'run' })).toEqual({ ok: true, launch: { kind: 'run', paths: [] } });
   });
 
   it('refuses a field of the wrong shape, naming it', () => {
@@ -72,5 +73,27 @@ describe('dynamicLaunches', () => {
       { ...base, name: 'Testo: Unit', profile: 'Unit' },
       { ...base, name: 'Testo: Slow', profile: 'Slow', kind: 'run' },
     ]);
+  });
+});
+
+describe('noTestsIn', () => {
+  it('names the paths that hold no Testo test', () => {
+    expect(noTestsIn(['tests/Gone.php'])).toBe('no Testo tests in tests/Gone.php');
+    expect(noTestsIn(['a', 'b'])).toBe('no Testo tests in a, b');
+  });
+});
+
+describe('emptyPathsNotice', () => {
+  it('says nothing when every place holds a test', () => {
+    expect(emptyPathsNotice([{ place: 'tests', tests: 3 }])).toBeUndefined();
+  });
+
+  it('warns about the places without tests while others run', () => {
+    expect(emptyPathsNotice([{ place: 'tests', tests: 3 }, { place: 'gone', tests: 0 }])).toEqual({ level: 'warning', reason: 'no Testo tests in gone' });
+  });
+
+  it('refuses when no place holds a test, also a whole folder without paths', () => {
+    expect(emptyPathsNotice([{ place: 'a', tests: 0 }, { place: 'b', tests: 0 }])).toEqual({ level: 'error', reason: 'no Testo tests in a, b' });
+    expect(emptyPathsNotice([{ place: 'api', tests: 0 }])).toEqual({ level: 'error', reason: 'no Testo tests in api' });
   });
 });

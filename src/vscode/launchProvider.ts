@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { dynamicLaunches, launchError, profileProblem, readLaunch, type LaunchKind, type LaunchProfile } from '../testo/launchConfig';
+import { dynamicLaunches, emptyPathsNotice, launchError, profileProblem, readLaunch, type LaunchKind, type LaunchProfile } from '../testo/launchConfig';
 import type { TestTree } from './testTree';
 
 export const LAUNCH_TYPE = 'testo';
@@ -50,22 +50,42 @@ export class TestoLaunchProvider implements vscode.DebugConfigurationProvider {
       void vscode.window.showErrorMessage(launchError(name, problem ?? `no ${launch.kind} profile`));
       return undefined;
     }
-    const base = folder?.uri.fsPath;
-    const items =
-      launch.paths.length === 0
-        ? folder === undefined
-          ? undefined
-          : host.tree.itemsUnder(folder.uri)
-        : launch.paths.flatMap((entry) => host.tree.itemsUnder(vscode.Uri.file(base === undefined ? entry : path.resolve(base, entry))));
+    const items = this.itemsOf(host.tree, folder, launch.paths, name);
     if (items?.length === 0) {
-      void vscode.window.showErrorMessage(launchError(name, 'no Testo tests found there'));
       return undefined;
     }
-    const cancellation = new vscode.CancellationTokenSource();
-    void Promise.resolve(profile.runHandler(new vscode.TestRunRequest(items, undefined, profile), cancellation.token)).finally(() => {
-      cancellation.dispose();
+    // A token nobody cancels: Stop in Test Results ends the run through the run's own token, which the runner follows.
+    const never = new vscode.CancellationTokenSource();
+    void Promise.resolve(profile.runHandler(new vscode.TestRunRequest(items, undefined, profile), never.token)).finally(() => {
+      never.dispose();
     });
     return undefined;
+  }
+
+  /**
+   * The file items of [paths], relative ones against [folder]; every test of [folder] without paths, of the workspace
+   * without a folder (`undefined`). Places that hold no test are named in a warning, or in an error when none holds one.
+   */
+  private itemsOf(
+    tree: TestTree,
+    folder: vscode.WorkspaceFolder | undefined,
+    paths: readonly string[],
+    name: string,
+  ): vscode.TestItem[] | undefined {
+    if (paths.length === 0 && folder === undefined) {
+      return undefined;
+    }
+    const base = folder?.uri.fsPath;
+    const found =
+      paths.length === 0 && folder !== undefined
+        ? [{ place: folder.name, items: tree.itemsUnder(folder.uri) }]
+        : paths.map((entry) => ({ place: entry, items: tree.itemsUnder(vscode.Uri.file(base === undefined ? entry : path.resolve(base, entry))) }));
+    const notice = emptyPathsNotice(found.map(({ place, items }) => ({ place, tests: items.length })));
+    if (notice !== undefined) {
+      const message = launchError(name, notice.reason);
+      void (notice.level === 'error' ? vscode.window.showErrorMessage(message) : vscode.window.showWarningMessage(message));
+    }
+    return found.flatMap(({ items }) => items);
   }
 }
 

@@ -30,7 +30,7 @@ import { fanOut } from './testo/runObserver';
 import type { RunScope } from './testo/runScope';
 import { RunsInProgress } from './testo/runsInProgress';
 import { TestRunner } from './vscode/testRunner';
-import { affectsMinLogLevel, readMinLogLevel, type ProfileValues } from './vscode/settings';
+import { affectsMinLogLevel, readMinLogLevel, readProfilesSetting, type ProfileValues } from './vscode/settings';
 import { TestoGate } from './vscode/testoGate';
 import { TestTree } from './vscode/testTree';
 
@@ -225,8 +225,9 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     },
     launch: {
       tree,
-      profileFor: (kind) => ({ run: runProfile, debug: debugProfile, coverage: coverageProfile })[kind],
-      profiles: () => [],
+      profileFor: (kind, name) =>
+        name === undefined ? { run: runProfile, debug: debugProfile, coverage: coverageProfile }[kind] : namedProfiles.find(name, kind),
+      profiles: () => readProfilesSetting().profiles,
     },
     namedProfiles,
     onDidStartRun: reports.onDidStartRun,
