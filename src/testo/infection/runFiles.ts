@@ -34,3 +34,9 @@ export function readRunFile(file: string, limit: number = RUN_FILE_LIMIT): Buffe
     return undefined;
   }
 }
+
+/** Whether [dir] is [folder] or lies inside it. */
+export function isUnder(dir: string, folder: string): boolean {
+  const relative = path.relative(path.resolve(folder), path.resolve(dir));
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}

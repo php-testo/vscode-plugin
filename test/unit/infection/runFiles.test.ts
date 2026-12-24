@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readRunFile, runFilePath } from '../../../src/testo/infection/runFiles';
+import { isUnder, readRunFile, runFilePath } from '../../../src/testo/infection/runFiles';
 
 // Review finding 1 of 13652e0: a path from an archived mutation.json is read or opened only when it is an absolute
 // local path inside a workspace folder, and a read is capped.
@@ -61,5 +61,20 @@ describe('readRunFile', () => {
     expect(readRunFile(path.join(root, 'large.php'), 10)).toBeUndefined();
     expect(readRunFile(path.join(root, 'folder'), 10)).toBeUndefined();
     expect(readRunFile(path.join(root, 'missing.php'), 10)).toBeUndefined();
+  });
+});
+
+// #556 point 1: a Testo run S7 deletes takes its mutation runs along: the shown one and the pins under it go.
+describe('isUnder', () => {
+  const run = path.join('/ws', '.testo', 'runs', '1700');
+
+  it('holds a mutation run folder of the Testo run, and the run folder itself', () => {
+    expect(isUnder(path.join(run, 'p0', 'mutations', '1701'), run)).toBe(true);
+    expect(isUnder(run, run)).toBe(true);
+  });
+
+  it('does not hold a sibling run whose name starts the same, nor a folder above', () => {
+    expect(isUnder(path.join('/ws', '.testo', 'runs', '17001', 'p0'), run)).toBe(false);
+    expect(isUnder(path.join('/ws', '.testo'), run)).toBe(false);
   });
 });

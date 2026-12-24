@@ -6,7 +6,7 @@ import { mutantDiff } from '../../testo/infection/diff';
 import type { Mutant } from '../../testo/infection/model';
 import { mutantLine } from '../../testo/infection/mutantLine';
 import { CoveringTestIndex, killingTests, sourceCoverageXml } from '../../testo/infection/mutantTests';
-import { readRunFile, runFilePath } from '../../testo/infection/runFiles';
+import { isUnder, readRunFile, runFilePath } from '../../testo/infection/runFiles';
 import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
 import { mutationChildren, mutationRoots, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
 import { mutantTooltip } from '../../testo/infection/viewText';
@@ -120,6 +120,21 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   setHiddenMutators(hidden: ReadonlySet<string>): void {
     this.hiddenMutators = new Set(hidden);
     this.refresh();
+  }
+
+  /** The Testo run in [runFolder] was deleted: its shown mutation run and its pins go (#556). */
+  runRemoved(runFolder: string): void {
+    const pinned = this.pinned();
+    const kept = [...pinned].filter((dir) => !isUnder(dir, runFolder));
+    if (kept.length !== pinned.size) {
+      void this.state.update(PINNED_KEY, kept).then(() => { this.updateContext(); });
+    }
+    if (this.shownRun !== undefined && isUnder(this.shownRun.dir, runFolder)) {
+      this.shownRun = undefined;
+      this.contents.clear();
+      this.changed = new Set();
+      this.refresh();
+    }
   }
 
   pinned(): Set<string> {
