@@ -1,0 +1,66 @@
+import * as vscode from 'vscode';
+import type { Parser } from 'web-tree-sitter';
+import { generateTestMethod, type Insertion } from '../testo/generateTestMethod';
+import { testoCompletions } from '../testo/testoCompletion';
+
+const PHP_FILES: vscode.DocumentSelector = [
+  { language: 'php', scheme: 'file' },
+  { language: 'php', scheme: 'untitled' },
+];
+
+/** The kind of «Generate Testo Test Method»: a Source action, as IDEA's Generate menu, so no lightbulb (criterion 9). */
+export const GENERATE_TEST_METHOD_KIND = vscode.CodeActionKind.Source.append('testo.generateTestMethod');
+
+/** The snippets `test`, `data`, `bench` and «Generate Testo Test Method» in PHP documents (spec S8, criteria 2–5, 9). */
+export function registerEditorHelpers(parser: Parser): vscode.Disposable[] {
+  return [
+    vscode.languages.registerCompletionItemProvider(PHP_FILES, {
+      provideCompletionItems: (document, position) =>
+        testoCompletions(document.uri.fsPath, document.getText(), document.offsetAt(position), parser).map((completion) => {
+          const item = new vscode.CompletionItem({ label: completion.label, description: completion.description }, vscode.CompletionItemKind.Snippet);
+          item.insertText = new vscode.SnippetString(completion.snippet);
+          if (completion.use !== undefined) {
+            item.additionalTextEdits = [insertion(document, completion.use)];
+          }
+          return item;
+        }),
+    }),
+    vscode.languages.registerCodeActionsProvider(
+      PHP_FILES,
+      {
+        provideCodeActions: (document, range) => {
+          const generated = generateTestMethod(document.getText(), document.offsetAt(range.start), parser, indentUnit(document));
+          if (generated === undefined) {
+            return [];
+          }
+          const action = new vscode.CodeAction('Generate Testo Test Method', GENERATE_TEST_METHOD_KIND);
+          const at = document.positionAt(generated.method.offset);
+          const method = new vscode.SnippetTextEdit(new vscode.Range(at, at), new vscode.SnippetString(generated.method.text));
+          // The text is indented already; VS Code would add the anchor line's indentation once more.
+          method.keepWhitespace = true;
+          const edits: (vscode.TextEdit | vscode.SnippetTextEdit)[] = [method];
+          if (generated.use !== undefined) {
+            edits.push(insertion(document, generated.use));
+          }
+          action.edit = new vscode.WorkspaceEdit();
+          action.edit.set(document.uri, edits);
+          return [action];
+        },
+      },
+      { providedCodeActionKinds: [GENERATE_TEST_METHOD_KIND] },
+    ),
+  ];
+}
+
+function insertion(document: vscode.TextDocument, change: Insertion): vscode.TextEdit {
+  return vscode.TextEdit.insert(document.positionAt(change.offset), change.text);
+}
+
+/** One level of indentation as the document's editor writes it; four spaces when no editor shows it. */
+function indentUnit(document: vscode.TextDocument): string {
+  const options = vscode.window.visibleTextEditors.find((editor) => editor.document === document)?.options;
+  if (options?.insertSpaces === false) {
+    return '\t';
+  }
+  return ' '.repeat(typeof options?.tabSize === 'number' ? options.tabSize : 4);
+}

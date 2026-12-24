@@ -58,4 +58,48 @@ describe('Testo editor helpers (spec S8)', () => {
       assert.deepEqual(await diagnosticsUntil(document.uri, (diagnostics) => diagnostics.length === 0), []);
     });
   });
+
+  describe('completion and Generate Testo Test Method (criteria 2-5, 9)', () => {
+    const source = '<?php\nnamespace App;\n\nfinal class CalcTest\n{\n    #[\\Testo\\Test]\n    public function adds(): void {}\n\n}\n';
+
+    afterEach(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
+    it('offers test, data and bench in a Testo class body, with the use of Testo\\Test', async () => {
+      const document = await vscode.workspace.openTextDocument({ language: 'php', content: source });
+      const caret = document.positionAt(source.indexOf('{}\n\n}') + 3);
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, caret);
+      const testo = list.items.filter((item) => typeof item.label !== 'string' && item.label.description?.startsWith('Testo: '));
+      const labels = testo.map((item) => (typeof item.label === 'string' ? item.label : item.label.label));
+      assert.deepEqual([...labels].sort(), ['bench', 'data', 'test']);
+      assert.equal(testo.find((item) => typeof item.label !== 'string' && item.label.label === 'test')?.additionalTextEdits?.[0]?.newText, '\n\nuse Testo\\Test;');
+    });
+
+    it('offers the source action in a Testo class and inserts the method after the one at the caret', async () => {
+      const document = await vscode.workspace.openTextDocument({ language: 'php', content: source });
+      await vscode.window.showTextDocument(document);
+      const caret = document.positionAt(source.indexOf('{}\n\n}') + 2);
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+        'vscode.executeCodeActionProvider', document.uri, new vscode.Range(caret, caret), 'source.testo.generateTestMethod',
+      );
+      const action = actions.find((each) => each.title === 'Generate Testo Test Method');
+      assert.ok(action?.edit, 'the action is offered');
+      assert.equal(action.kind?.value, 'source.testo.generateTestMethod');
+      assert.ok(await vscode.workspace.applyEdit(action.edit));
+      const text = document.getText();
+      assert.ok(text.includes('use Testo\\Test;'), text);
+      assert.ok(text.includes('public function adds(): void {}\n\n    #[Test]\n    public function testName(): void\n    {\n    }'), text);
+    });
+
+    it('offers no source action in a class that is not a Testo class', async () => {
+      const plain = '<?php\nfinal class Calculator\n{\n    public function add() {}\n}\n';
+      const document = await vscode.workspace.openTextDocument({ language: 'php', content: plain });
+      const caret = document.positionAt(plain.indexOf('{}') + 2);
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+        'vscode.executeCodeActionProvider', document.uri, new vscode.Range(caret, caret), 'source.testo.generateTestMethod',
+      );
+      assert.deepEqual(actions.map((each) => each.title), []);
+    });
+  });
 });

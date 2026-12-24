@@ -11,6 +11,7 @@ import { registerCoverageProfile } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
+import { registerEditorHelpers } from './vscode/editorHelpers';
 import { EditorRun, startRequest } from './vscode/editorRun';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
@@ -170,6 +171,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
     ...registerGroupNameDiagnostics(parser),
+    ...registerEditorHelpers(parser),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     history,
     ...history.register(),
