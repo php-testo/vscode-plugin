@@ -187,12 +187,22 @@ npm run vsix
 1. `check`, on Ubuntu and Windows: the same steps as CI.
 2. `package`, after both checks pass: `npm run vsix` once, uploaded as the artefact `testo-vscode-<commit>`.
 3. `release`: refuses the tag unless it equals `v` + `version` in `package.json`, its commit is on `main`, and
-   `CHANGELOG.md` has a `## <version>` heading. Then it downloads that one VSIX and publishes it to the Visual Studio
-   Marketplace (`vsce publish --packagePath`, secret `VSCE_PAT`) and to Open VSX (`ovsx publish`, secret `OVSX_PAT`),
-   and attaches it to a GitHub release of the tag, with that CHANGELOG section as the notes.
+   `CHANGELOG.md` has a `## <version>` heading. Then it downloads that one VSIX, publishes it to Open VSX
+   (`ovsx publish`, secret `OVSX_PAT`) and attaches it to a GitHub release of the tag, with that CHANGELOG section as
+   the notes.
 
-To release: set `version` in `package.json`, add a `## <version>` heading to `CHANGELOG.md` above the changes since the
-previous version, land both on `main`, then `git tag v<version>` on that commit and `git push origin v<version>`.
+The Visual Studio Marketplace gets the same VSIX by hand; the workflow holds no Marketplace token.
+
+To release:
+
+1. Set `version` in `package.json`, add a `## <version>` heading to `CHANGELOG.md` above the changes since the previous
+   version, and land both on `main`.
+2. `git tag v<version>` on that commit and `git push origin v<version>`. Wait for the Release run to pass.
+3. Download `testo-vscode-<version>.vsix` from the GitHub release of the tag.
+4. At <https://marketplace.visualstudio.com/manage/publishers/testo>, signed in as an owner of the publisher `testo`:
+   the first version is uploaded as a new Visual Studio Code extension; a later one as an update of `Testo PHP`. Upload
+   that file.
+5. Check the extension's page in both stores after their checks finish (the Marketplace takes a few minutes).
 
 Rollback: a published version cannot be replaced in either store, so a bad release is undone by the next one. Publish
 the fix, or the previous code, under a new version and tag; installed copies update to it.

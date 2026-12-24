@@ -35,5 +35,5 @@ The first preview release on the Visual Studio Marketplace and Open VSX.
 ### Continuous integration
 
 * check the extension on Ubuntu and Windows and build the VSIX on every push to `main` and every pull request
-* publish a tagged version `v*` to the Visual Studio Marketplace and Open VSX, and attach the VSIX to a GitHub
-  release
+* publish a tagged version `v*` to Open VSX and attach the VSIX to a GitHub release, for the upload to the Visual
+  Studio Marketplace
