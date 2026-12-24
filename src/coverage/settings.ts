@@ -1,0 +1,51 @@
+/** A coverage report format Testo writes. */
+export type CoverageFormat = 'cobertura' | 'clover' | 'coverage-xml';
+
+/** `testo.coverage.level`: how much Testo collects; `auto` decides by engine and formats (criterion 3). */
+export type CoverageLevel = 'auto' | 'line' | 'branch' | 'path';
+
+/** `testo.coverage.engine`: the PHP extension the extension enables for a coverage run (criterion 5). */
+export type CoverageEngine = 'xdebug' | 'pcov' | 'none';
+
+/** The `testo.coverage.*` settings of one workspace folder, checked. */
+export interface CoverageSettings {
+  readonly formats: readonly CoverageFormat[];
+  readonly level: CoverageLevel;
+  readonly engine: CoverageEngine;
+  /** Testo options added to a coverage run only. */
+  readonly options: readonly string[];
+}
+
+const FORMATS: readonly CoverageFormat[] = ['cobertura', 'clover', 'coverage-xml'];
+const LEVELS: readonly CoverageLevel[] = ['auto', 'line', 'branch', 'path'];
+const ENGINES: readonly CoverageEngine[] = ['xdebug', 'pcov', 'none'];
+
+const DEFAULTS: CoverageSettings = {
+  formats: ['cobertura', 'coverage-xml'],
+  level: 'auto',
+  engine: 'xdebug',
+  options: ['--type=!bench'],
+};
+
+/** [raw] setting values, each outside its type replaced by its default (criterion 25). */
+export function coverageSettings(raw: Readonly<Record<keyof CoverageSettings, unknown>>): CoverageSettings {
+  return {
+    formats: listOf(raw.formats, (value): value is CoverageFormat => oneOf(FORMATS, value), DEFAULTS.formats),
+    level: oneOf(LEVELS, raw.level) ? raw.level : DEFAULTS.level,
+    engine: oneOf(ENGINES, raw.engine) ? raw.engine : DEFAULTS.engine,
+    options: listOf(raw.options, (value): value is string => typeof value === 'string', DEFAULTS.options),
+  };
+}
+
+function oneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {
+  return allowed.some((each) => each === value);
+}
+
+/** The distinct valid entries of [value]; [fallback] when it is no list, or a non-empty list that keeps none. */
+function listOf<T>(value: unknown, valid: (entry: unknown) => entry is T, fallback: readonly T[]): readonly T[] {
+  if (!Array.isArray(value)) {
+    return fallback;
+  }
+  const kept = [...new Set(value.filter(valid))];
+  return value.length > 0 && kept.length === 0 ? fallback : kept;
+}

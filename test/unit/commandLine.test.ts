@@ -17,7 +17,7 @@ const BASE = ['run', '-q', '-n', '--teamcity'];
 
 describe('buildInvocations', () => {
   it('runs everything with no targets', () => {
-    expect(buildInvocations(undefined, 'd:/p', OPTIONS)).toEqual({ argumentLists: [BASE], outside: [] });
+    expect(buildInvocations(undefined, 'd:/p', OPTIONS)).toEqual({ argumentLists: [BASE], targetLists: [[]], outside: [] });
   });
 
   it('narrows to files by relative path', () => {
@@ -146,6 +146,21 @@ describe('buildInvocations', () => {
     ]);
   });
 
+  // S6 criterion 4 needs the targets of each process.
+  it('lists the targets of each process beside its arguments', () => {
+    const calc = { path: '/p/tests/CalcTest.php', symbol: '\\App\\CalcTest' };
+    const bench = { path: '/p/tests/CaseTest.php', symbol: '\\App\\CaseTest', member: 'benchIt', kind: 'bench' };
+    const file = { path: '/p/tests/FileTest.php' };
+    const result = buildInvocations([calc, bench, file, { path: '/elsewhere/a.php' }], '/p', OPTIONS);
+    expect(result.argumentLists).toHaveLength(3);
+    expect(result.targetLists).toEqual([[file], [calc], [bench]]);
+    expect(buildInvocations(undefined, '/p', OPTIONS).targetLists).toEqual([[]]);
+  });
+
+  it('lists the working directory as the target of the process that runs it whole', () => {
+    expect(buildInvocations([{ path: '/p/tests/A.php' }, { path: '/p' }], '/p', OPTIONS).targetLists).toEqual([[{ path: '/p' }]]);
+  });
+
   // S2 criterion 18: a #[TestRectorFixtures] class runs its fixtures, which are of type rector-fixture.
   it('runs a Rector case with --type rector-fixture', () => {
     const result = buildInvocations(
@@ -172,7 +187,7 @@ describe('buildInvocations', () => {
 
   it('reports targets outside the working directory instead of running everything', () => {
     const result = buildInvocations([{ path: '/elsewhere/a.php' }], '/p', OPTIONS);
-    expect(result).toEqual({ argumentLists: [], outside: ['/elsewhere/a.php'] });
+    expect(result).toEqual({ argumentLists: [], targetLists: [], outside: ['/elsewhere/a.php'] });
   });
 
   it('sends no path for a target that is the working directory itself', () => {
