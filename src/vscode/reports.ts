@@ -51,8 +51,16 @@ export class ReportService implements vscode.Disposable {
   private latest: readonly WrittenReport[] = [];
   private latestNumber: NameNumber = () => 1;
   private loads = 0;
-  /** The latest started run: the one the panel shows. */
+  /** The latest started run: the one the panel shows, unless it shows [replay]. */
   private readonly current = new LatestRun<ReportRun>();
+  /** The report buttons of the replay the panel shows, until a run starts (S7 criterion 15). */
+  private replay: RunReports | undefined;
+  private readonly archived = new vscode.EventEmitter<void>();
+  /** Fires when a run is archived or the cleanup at its end deleted runs (S7 criterion 25). */
+  readonly onDidArchive = this.archived.event;
+  private readonly started = new vscode.EventEmitter<void>();
+  /** Fires when a run starts: the panel shows it from now on. */
+  readonly onDidStartRun = this.started.event;
 
   /** [buttons] hears the report buttons of the latest run each time they change (criteria 15–17). */
   constructor(
@@ -63,10 +71,29 @@ export class ReportService implements vscode.Disposable {
     this.folders = new RunFolders(storage.fsPath);
   }
 
+  /** The run folders: the history lists, keeps, clears and replays them (S7). */
+  get history(): RunFolders {
+    return this.folders;
+  }
+
+  /** The id of the latest started run, or undefined when there is none. */
+  currentRunId(): string | undefined {
+    return this.current.get()?.id;
+  }
+
+  /** The panel shows a replay with the report buttons of [reports] (S7 criterion 15). */
+  showReplay(reports: RunReports): void {
+    this.replay = reports;
+    this.buttons(reports.buttons(REVEAL_LABEL));
+  }
+
   /** Starts the reports of a run that [start] describes (criterion 5; S7 criterion 2); undefined when its folder cannot be made. */
   startRun(start: RunStart): ReportRun | undefined {
     try {
-      return this.current.start(() => this.newRun(this.folders.start(start)));
+      this.replay = undefined;
+      const run = this.current.start(() => this.newRun(this.folders.start(start)));
+      this.started.fire();
+      return run;
     } catch (error) {
       this.log.error(`Cannot create the Testo run folder, so this run writes no report: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
@@ -96,10 +123,15 @@ export class ReportService implements vscode.Disposable {
   }
 
   private async perform(path: string, action: 'press' | ReportMenuAction): Promise<void> {
-    const effect = this.current.get()?.act(path, action, readReportSettings(undefined).openIn);
+    const replay = this.replay;
+    const openIn = readReportSettings(undefined).openIn;
+    const effect = replay === undefined ? this.current.get()?.act(path, action, openIn) : replay.act(path, action, openIn);
+    if (replay !== undefined) {
+      this.buttons(replay.buttons(REVEAL_LABEL));
+    }
     switch (effect?.kind) {
       case 'open':
-        await this.open(effect.report, effect.how);
+        await this.open(effect.report, effect.how, replay === undefined ? this.latestNumber : (report) => replay.nameNumber(report));
         return;
       case 'reveal':
         await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(effect.path));
@@ -132,6 +164,8 @@ export class ReportService implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.archived.dispose();
+    this.started.dispose();
     for (const tab of this.tabs.values()) {
       tab.dispose();
     }
@@ -143,6 +177,7 @@ export class ReportService implements vscode.Disposable {
     if (failure !== undefined) {
       this.log.error(failure);
     }
+    this.archived.fire();
     this.latest = written;
     this.latestNumber = number;
     return {

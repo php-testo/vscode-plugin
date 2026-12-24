@@ -80,6 +80,22 @@ export class RunFolders {
     return failures.length === 0 ? undefined : failures.join('\n');
   }
 
+  /** Whether a run is in progress (S7 criterion 14). */
+  get running(): boolean {
+    return this.inProgress.size > 0;
+  }
+
+  /** The folder of run [id]. */
+  pathOf(id: string): string {
+    return this.folderOf(id);
+  }
+
+  /** The `run.json` of run [id], complete or not; undefined when it cannot be read. */
+  manifestOf(id: string): RunManifest | undefined {
+    const read = readManifestFile(recordOf(this.folderOf(id)));
+    return read.kind === 'manifest' ? read.manifest : undefined;
+  }
+
   /** The complete runs that are not `discard`, newest start first (criterion 11); none when `runs/` cannot be read. */
   list(): ListedRun[] {
     return this.readAll()
