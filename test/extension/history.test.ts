@@ -18,7 +18,7 @@ function row(folder: string): { id: string; path: string; manifest: unknown } {
   return { id: path.basename(folder), path: folder, manifest: JSON.parse(fs.readFileSync(path.join(folder, 'run.json'), 'utf8')) as unknown };
 }
 
-describe('Testo history (S7.2, S7.3)', () => {
+describe('Testo history (S7.2-S7.4)', () => {
   let api: TestoExtensionApi;
 
   before(async () => {
@@ -113,5 +113,21 @@ describe('Testo history (S7.2, S7.3)', () => {
     const reveal = calls.find(([command]) => command === 'revealFileInOS');
     assert.ok(reveal !== undefined, 'revealFileInOS was called');
     assert.equal((reveal[1] as vscode.Uri).fsPath, vscode.Uri.file(folder).fsPath);
+  });
+
+  // Criterion 24: after a run, «Show history» sits above the test method (MathTest.php line 15), not above its class.
+  it('shows «Show history» above a test an archived run holds, never above its class', async function () {
+    this.timeout(180000);
+    await api.run(new vscode.TestRunRequest());
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder !== undefined);
+    const uri = vscode.Uri.joinPath(folder.uri, 'tests', 'MathTest.php');
+    await vscode.workspace.openTextDocument(uri);
+
+    const lenses = (await vscode.commands.executeCommand<vscode.CodeLens[] | undefined>('vscode.executeCodeLensProvider', uri)) ?? [];
+    const history = lenses.filter((lens) => lens.command?.title === 'Show history');
+
+    assert.deepEqual(history.map((lens) => lens.range.start.line), [14]);
+    assert.deepEqual(history[0]?.command?.arguments, [['workspace/tests/MathTest.php::\\Fixture\\Tests\\MathTest::sumsTwoNumbers']]);
   });
 });
