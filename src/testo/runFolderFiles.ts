@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { ArchivedRun } from './retention';
@@ -21,9 +22,12 @@ export function runStamp(startedAt: number): string {
   return new Date(startedAt).toISOString().replace(/[-:]/g, '').replace('.', '');
 }
 
-/** Writes [value] as JSON to [file] through a temporary file, so a reader never sees half of it. */
+/**
+ * Writes [value] as JSON to [file] through a temporary file, so a reader never sees half of it; the temporary name is
+ * unique, so two writers of one file never share it.
+ */
 export function writeAtomically(file: string, value: unknown): void {
-  const temporary = `${file}.tmp`;
+  const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
   try {
     writeFileSync(temporary, JSON.stringify(value));
     renameSync(temporary, file);

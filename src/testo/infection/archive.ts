@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -6,7 +6,6 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -17,6 +16,7 @@ import { applyTextLog, MutationRun, type MutantStatus } from './model';
 import { MutationStream } from './stream';
 import { parseTextLog } from './textLog';
 import { isRecord } from '../jsonShape';
+import { writeAtomically } from '../runFolderFiles';
 
 /** The folder of a process's mutation runs: `<run folder>/p<N>/infection`. */
 export const ARCHIVE_DIR = 'infection';
@@ -299,13 +299,7 @@ export class MutationArchive {
     const summary = summaryOf(run, info, this.now(), (file) =>
       rescored.has(file) ? this.now() : (previous[file]?.at ?? info.startedAt),
     );
-    const temporary = path.join(dir, `.mutation-${randomBytes(6).toString('hex')}.tmp`);
-    try {
-      writeFileSync(temporary, JSON.stringify(summary));
-      renameSync(temporary, path.join(dir, SUMMARY_FILE));
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    writeAtomically(path.join(dir, SUMMARY_FILE), summary);
   }
 
   /** The run kept in [dir]: its stream and text log replayed, then each rerun's in order; undefined without a summary. */

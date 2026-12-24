@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import type { ProcessCommand } from '../containerCommand';
+import { closeOrTimeout } from '../containerStop';
 import type { StopInContainer } from './container';
 import type { MutationStream } from './stream';
 
@@ -213,7 +214,7 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
     const pid = child.pid;
     let reason: string | undefined;
     // The wait starts with the kill, so a kill that never ends (a hung taskkill) still ends the stop in time.
-    const within = closedWithin(closed, stopTimeout);
+    const within = closeOrTimeout(closed.then(() => undefined), stopTimeout);
     if (pid === undefined) {
       reason = 'Infection has no process id';
     } else {
@@ -226,7 +227,7 @@ export function startInfection(spec: InfectionProcessSpec): InfectionProcess {
         },
       );
     }
-    const code = await within;
+    const code = (await within) === 'closed' ? closedNow() : undefined;
     if (code !== undefined) {
       return { kind: 'stopped', exitCode: code.code };
     }
@@ -318,18 +319,6 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
       // Already gone.
     }
   }
-}
-
-function closedWithin(closed: Promise<number | null>, ms: number): Promise<{ readonly code: number | null } | undefined> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      resolve(undefined);
-    }, ms);
-    void closed.then((code) => {
-      clearTimeout(timer);
-      resolve({ code });
-    });
-  });
 }
 
 function messageOf(error: unknown): string {
