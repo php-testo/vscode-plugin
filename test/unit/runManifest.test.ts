@@ -63,6 +63,16 @@ describe('readManifest (S7 criteria 3, 16)', () => {
     expect(readManifest(JSON.stringify({ ...ended, reports: [{ ...report, copy: 3 }] }))).toEqual({ kind: 'invalid' });
   });
 
+  it('reads the container record of a process (S10 criterion 24) and refuses a malformed one', () => {
+    const container = { prefix: ['docker', 'exec', '-w', '${containerCwd}', 'c1'], mappings: [{ host: 'd:/p', container: '/app' }], echo: 'docker exec -w /app c1 php x', cwd: '/app' };
+    const process = { folder: 'p', cwd: 'd:/p', command: ['docker', 'exec', '-w', '/app', 'c1', 'php', 'x'], exitCode: 0, container };
+    const ended = endedManifest(STARTED, { processes: [process], counts: {}, reports: [], cancelled: false, endedAt: 1_700_000_001_000 });
+
+    expect(readManifest(JSON.stringify(ended))).toEqual({ kind: 'manifest', manifest: ended, complete: true });
+    expect(readManifest(JSON.stringify({ ...ended, processes: [{ ...process, container: { ...container, cwd: 3 } }] }))).toEqual({ kind: 'invalid' });
+    expect(readManifest(JSON.stringify({ ...ended, processes: [{ ...process, container: { ...container, mappings: [{ host: 'd:/p' }] } }] }))).toEqual({ kind: 'invalid' });
+  });
+
   it('reads a run.json that S5 wrote, with no format, as not a manifest', () => {
     expect(readManifest(JSON.stringify({ profile: 'run', folders: ['/w'] }))).toEqual({ kind: 'invalid' });
   });

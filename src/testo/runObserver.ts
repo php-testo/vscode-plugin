@@ -22,6 +22,21 @@ export interface RunObserver {
 /** How a Testo process was started: its whole command line, the interpreter first, and its working directory. */
 export interface ProcessLaunch {
   readonly command: readonly string[];
+  /** On the host. */
+  readonly cwd: string;
+  /** Set when the folder runs under `testo.commandPrefix` or `testo.pathMappings`. */
+  readonly container?: ContainerLaunch;
+}
+
+/** What a run records of a process under a prefix or mappings (S10 criterion 24). */
+export interface ContainerLaunch {
+  /** `testo.commandPrefix` as set, `${containerCwd}` unreplaced; empty with mappings only. */
+  readonly prefix: readonly string[];
+  /** `testo.pathMappings` as applied, the shape of `PathMapping`; the webview build has no `node:path`, so no import. */
+  readonly mappings: readonly { readonly host: string; readonly container: string }[];
+  /** The command line as the run's output echoes it (S10 criterion 8). */
+  readonly echo: string;
+  /** The working directory as the container sees it. */
   readonly cwd: string;
 }
 

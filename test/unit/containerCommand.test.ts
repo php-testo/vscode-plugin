@@ -108,6 +108,32 @@ describe('processCommand', () => {
     const plain = processCommand({ ...base, prefix: [], variables: { XDEBUG_MODE: 'coverage' } });
     expect(plain.args).not.toContain('env');
   });
+
+  it('gives the record of criterion 24 under a prefix: the prefix as set, the mappings, the echo and the container cwd', () => {
+    const command = processCommand({ ...base, prefix: ['docker', 'exec', '-w', '${containerCwd}', 'c1'], cwd: 'd:/git/project/sub' });
+    expect(command.container).toEqual({
+      prefix: ['docker', 'exec', '-w', '${containerCwd}', 'c1'],
+      mappings: [{ host: 'd:/git/project', container: '/app' }],
+      echo: `docker exec -w /app/sub c1 sh -c 'echo $$ > "$1"; shift; exec "$@"' testo /app/.testo-staging/r1/p0.pid php /app/vendor/bin/testo run -q -n --teamcity --path tests/ATest.php`,
+      cwd: '/app/sub',
+    });
+  });
+
+  it('gives the record of criterion 24 with mappings only, and none without a prefix and mappings', () => {
+    expect(processCommand({ ...base, prefix: [] }).container).toEqual({
+      prefix: [],
+      mappings: [{ host: 'd:/git/project', container: '/app' }],
+      echo: `php /app/vendor/bin/testo run -q -n --teamcity --path tests/ATest.php`,
+      cwd: '/app',
+    });
+    expect(processCommand({ ...base, prefix: [], mapper: new PathMapper([], true) }).container).toBeUndefined();
+  });
+
+  it('records a prefix without mappings with the host cwd as the container cwd', () => {
+    const command = processCommand({ ...base, prefix: ['docker', 'exec', 'c1'], mapper: new PathMapper([], true) });
+    expect(command.container?.mappings).toEqual([]);
+    expect(command.container?.cwd).toBe('d:/git/project');
+  });
 });
 
 describe('readCommandPrefix', () => {

@@ -1,4 +1,5 @@
 import type { PathMapper } from './pathMapping';
+import type { ContainerLaunch } from './runObserver';
 
 /** The placeholder of `testo.commandPrefix` for the working directory as the container sees it. */
 export const CONTAINER_CWD = '${containerCwd}';
@@ -36,6 +37,8 @@ export interface ProcessCommand {
   readonly file: string;
   readonly args: readonly string[];
   readonly echo: string;
+  /** Under a prefix or mappings: what the run records of the process (criterion 24). */
+  readonly container?: ContainerLaunch;
 }
 
 /**
@@ -44,10 +47,15 @@ export interface ProcessCommand {
  */
 export function processCommand(input: ProcessCommandInput): ProcessCommand {
   const php = [input.php, ...input.phpOptions, input.mapper.toContainer(input.script), ...input.testoArguments];
-  const [client, ...rest] = withContainerCwd(input.prefix, input.mapper.toContainer(input.cwd));
+  const containerCwd = input.mapper.toContainer(input.cwd);
+  const recorded = (made: ProcessCommand): ProcessCommand =>
+    input.prefix.length === 0 && !input.mapper.active
+      ? made
+      : { ...made, container: { prefix: input.prefix, mappings: input.mapper.mappings, echo: made.echo, cwd: containerCwd } };
+  const [client, ...rest] = withContainerCwd(input.prefix, containerCwd);
   if (client === undefined) {
     const [file = input.php, ...args] = php;
-    return command(file, args);
+    return recorded(command(file, args));
   }
   const variables = Object.entries(input.variables ?? {}).map(([name, value]) => `${name}=${value}`);
   const args = [
@@ -60,7 +68,7 @@ export function processCommand(input: ProcessCommandInput): ProcessCommand {
     ...(variables.length === 0 ? [] : ['env', ...variables]),
     ...php,
   ];
-  return command(client, args);
+  return recorded(command(client, args));
 }
 
 function command(file: string, args: readonly string[]): ProcessCommand {

@@ -78,7 +78,7 @@ function trimSlash(value: string): string {
  */
 export class PathMapper {
   constructor(
-    private readonly mappings: readonly PathMapping[],
+    readonly mappings: readonly PathMapping[],
     private readonly caseInsensitiveHost: boolean,
   ) {}
 
