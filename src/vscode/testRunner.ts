@@ -22,7 +22,7 @@ import type { ReportRun, ReportService } from './reports';
 import { CoverageJob, CoverageStore } from './coverage';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
-import { runProcess, stopInContainer, type ProcessSpec } from './testoProcess';
+import { runProcess, stopInContainer, type ProcessSpec } from '../testo/testoProcess';
 import { fanOut, silentObserver, type RunObserver } from '../testo/runObserver';
 import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
 import { readDebugPort, readSettings, type TestoSettings } from './settings';
@@ -318,7 +318,7 @@ export class TestRunner {
       });
       const toHost = (file: string): string => mapper.toHost(file);
       const spec: ProcessSpec = {
-        session: new RunSession(
+        output: new RunSession(
           run,
           this.tree,
           job.started,
@@ -353,7 +353,10 @@ export class TestRunner {
         cwd: coverage?.cwd ?? cwd,
         folder: folder.uri.fsPath,
         index,
-        observer: job.observer,
+        listener: job.observer,
+        warn: (message) => {
+          void vscode.window.showWarningMessage(message);
+        },
       };
       const end = await runProcess(spec, token);
       // A process still running in the container keeps its staging folder and pid file (S10 criterion 19).
