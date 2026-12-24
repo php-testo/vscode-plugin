@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   containerCwdWarning,
-  COVERAGE_UNDER_PREFIX,
-  coverageRefusal,
   DEBUG_UNDER_PREFIX,
   debugRefusal,
   prefixStartError,
@@ -164,17 +162,6 @@ describe('debugRefusal', () => {
 
   it('lets a debug run without prefixes start', () => {
     expect(debugRefusal([[], []])).toBeUndefined();
-  });
-});
-
-describe('coverageRefusal (stopgap until S10.2 criteria 11, 12, 17)', () => {
-  it('refuses a Coverage run when any folder of it has a prefix', () => {
-    expect(coverageRefusal([[], ['docker', 'exec', 'c1']])).toBe(COVERAGE_UNDER_PREFIX);
-    expect(COVERAGE_UNDER_PREFIX).toBe('Coverage through testo.commandPrefix is not supported yet.');
-  });
-
-  it('lets a Coverage run without prefixes start', () => {
-    expect(coverageRefusal([[], []])).toBeUndefined();
   });
 });
 
