@@ -425,7 +425,7 @@ function replay(dir: string, run: MutationRun, rerun: boolean): void {
 }
 
 /** The `p<N>/infection` folders of a Testo run folder. */
-function processRoots(runFolder: string): string[] {
+export function processRoots(runFolder: string): string[] {
   if (!existsSync(runFolder)) {
     return [];
   }

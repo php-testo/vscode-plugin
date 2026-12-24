@@ -1,0 +1,112 @@
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import type { TestoExports, TestoExtensionApi } from '../../src/extension';
+import type { MutationRunResult } from '../../src/testo/infection/launch';
+import { MutationRun } from '../../src/testo/infection/model';
+
+// Spec S9 criteria 13-16 on a kept mutation run made of the fixture of `KT:TestoMutationStreamTest.kt`: 19 mutants of
+// one file, 16 killed, 2 timed out, 1 escaped (ReturnRemoval); Infection printed «Covered Code MSI: 94%».
+const ESCAPED_HASH = '7fef23dae843ecb8be780d94655a9f77';
+
+/** A kept mutation run of the fixture stream and text log in a fresh folder. */
+function keptRun(): string {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  assert.ok(workspace !== undefined);
+  const fixtures = path.join(workspace, '..', 'infection');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testo-mutations-')), 'p1', 'infection', '1000');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(path.join(fixtures, 'retry.teamcity.txt'), path.join(dir, 'stream.log'));
+  fs.copyFileSync(path.join(fixtures, 'retry.mutations.log'), path.join(dir, 'mutations.log'));
+  fs.writeFileSync(
+    path.join(dir, 'mutation.json'),
+    JSON.stringify({ title: 'retry', startedAt: 1_000, finishedAt: 13_000, exitCode: 0, stopped: false, rerunStopped: false, unconfirmedAt: 0, expected: 19, localPaths: {}, msi: 94, escaped: 1, mutants: 19, fingerprints: {}, scores: {} }),
+  );
+  return dir;
+}
+
+describe('the Mutations view (S9.2)', () => {
+  let api: TestoExtensionApi;
+
+  before(async () => {
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
+    assert.ok(extension, 'the extension is installed');
+    api = await (await extension.activate()).api;
+  });
+
+  it('registers its commands', async () => {
+    const commands = new Set(await vscode.commands.getCommands(true));
+    for (const id of ['selectRun', 'stop', 'pin', 'unpin', 'showOnlyEscaped', 'showAll', 'groupByFile', 'groupByMutator', 'groupByStatus', 'filterByMutator', 'showDiff', 'showOutput', 'editSource']) {
+      assert.ok(commands.has(`testo.mutations.${id}`), id);
+    }
+  });
+
+  // Criteria 13, 14: rows by file and by status, the summary message, «Show Only Escaped».
+  it('shows a kept run by file and by status, with its score', async () => {
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    await vscode.commands.executeCommand('testo.mutations.groupByFile');
+    const files = api.mutations.rows();
+    assert.deepEqual(files.map((row) => row.label), ['plugin/retry/src/Interceptor/RetryPolicyRunInterceptor.php']);
+    assert.deepEqual(files[0]?.description.slice(0, 2), ['1 escaped', '19 of 19']);
+    assert.match(api.mutations.message() ?? '', /^MSI 94% {2}· {2}covered 94% {2}· {2}1 escaped {2}· {2}19 of 19 {2}· {2}12s$/);
+
+    await vscode.commands.executeCommand('testo.mutations.groupByStatus');
+    assert.deepEqual(api.mutations.rows().map((row) => [row.label, row.description.join(' ')]), [['Killed', '16'], ['Escaped', '1'], ['Timed out', '2']]);
+
+    await vscode.commands.executeCommand('testo.mutations.showOnlyEscaped');
+    assert.deepEqual(api.mutations.rows().map((row) => row.label), ['Escaped']);
+    await vscode.commands.executeCommand('testo.mutations.showAll');
+    await vscode.commands.executeCommand('testo.mutations.groupByFile');
+  });
+
+  // Criterion 16: a selected mutant opens the diff of its code; «Show Output» opens what its tests printed.
+  it('opens the diff and the output of a mutant', async () => {
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    const escaped = api.mutations.rows(file).find((row) => row.kind === 'mutant' && row.mutant.hash === ESCAPED_HASH);
+    assert.ok(escaped !== undefined);
+
+    await vscode.commands.executeCommand('testo.mutations.showDiff', escaped);
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    assert.ok(tab?.input instanceof vscode.TabInputTextDiff, 'a diff editor is open');
+    assert.match(tab.label, /^ReturnRemoval · RetryPolicyRunInterceptor\.php: Original ↔ Mutant/);
+    const original = await vscode.workspace.openTextDocument(tab.input.original);
+    assert.match(original.getText(), /return \$result->withSummary/);
+    const mutated = await vscode.workspace.openTextDocument(tab.input.modified);
+    assert.doesNotMatch(mutated.getText(), /return \$result->withSummary/);
+
+    await vscode.commands.executeCommand('testo.mutations.showOutput', escaped);
+    const output = vscode.window.activeTextEditor?.document;
+    assert.equal(output?.uri.scheme, 'testo-mutation');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
+
+  // Criteria 9, 11: a live run shows its running mutants, Stop ends it, and the view keeps it once it ended.
+  it('follows a live run, stops it, and shows it when it ended', async () => {
+    const run = new MutationRun();
+    run.expected = 2;
+    run.files.push({ nodeId: 'f', name: 'src/math.php', path: '/app/src/math.php', mutants: [
+      { nodeId: 'm1', file: '/app/src/math.php', mutatorClass: 'Infection\\Mutator\\Arithmetic\\Plus', mutator: 'Plus', hash: 'a1', status: 'killed', finished: true },
+      { nodeId: 'm2', file: '/app/src/math.php', mutatorClass: 'Infection\\Mutator\\Arithmetic\\Minus', mutator: 'Minus', hash: 'b2', finished: false },
+    ] });
+    let stops = 0;
+    let end: (result: MutationRunResult) => void = () => undefined;
+    const finished = new Promise<MutationRunResult>((resolve) => { end = resolve; });
+    void api.mutations.follow({ kind: 'started', dir: path.join(os.tmpdir(), 'testo-live-run'), run, finished, stop: () => { stops++; return Promise.resolve({ kind: 'stopped', exitCode: null }); } }, 'All tests');
+
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    assert.deepEqual(api.mutations.rows(file).map((row) => row.icon), ['killed', 'running']);
+    await vscode.commands.executeCommand('testo.mutations.stop');
+    assert.equal(stops, 1);
+
+    end({ run, info: { title: 'All tests', startedAt: 1_000, finishedAt: 4_000, exitCode: null, stopped: true, rerunStopped: false, unconfirmedAt: 0, localPaths: new Map(), fingerprints: new Map() }, outcome: { kind: 'stopped', exitCode: null }, fate: 'keep' });
+    await finished;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(api.mutations.rows(file).map((row) => row.icon), ['killed', 'unfinished']);
+    assert.equal(api.mutations.message(), 'MSI 100%  ·  covered 100%  ·  0 escaped  ·  1 of 2  ·  3s');
+  });
+});

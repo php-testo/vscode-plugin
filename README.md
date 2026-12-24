@@ -99,6 +99,11 @@ The extension is a preview: settings and views may still change between versions
   after the other imports, or after the namespace or the `declare` statements; when its short name is taken by another
   class, the fully qualified name is written instead. **Source Action… › Generate Testo Test Method** adds an empty
   `#[Test]` method after the member at the cursor, or after the last member.
+- **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run:
+  its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
+  since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
+  its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
+  **Select Mutation Run…** lists the kept runs, pinned ones first. Starting mutation testing comes in a later version.
 
 | Testo status | Test Explorer |
 |---|---|

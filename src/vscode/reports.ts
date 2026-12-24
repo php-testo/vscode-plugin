@@ -68,8 +68,10 @@ export class ReportService implements vscode.Disposable {
     storage: vscode.Uri,
     private readonly log: ReportLog,
     private readonly buttons: (buttons: readonly ReportButton[]) => void = () => undefined,
+    /** Whether a mutation run of a run folder may still be going, which keeps the Testo run (S9 criterion 27). */
+    busy: (folder: string) => boolean = () => false,
   ) {
-    this.folders = new RunFolders(storage.fsPath);
+    this.folders = new RunFolders(storage.fsPath, Date.now, undefined, busy);
   }
 
   /** The run folders: the history lists, keeps, clears and replays them (S7). */
