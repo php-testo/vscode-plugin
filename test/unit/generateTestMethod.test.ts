@@ -86,6 +86,26 @@ describe('generateTestMethod (spec S8, criterion 9; TestoGenerateAndNewTestTest.
     expect(generated('<?php\n<caret>\nfinal class CalcTest\n{\n}\n')).toBeUndefined();
   });
 
+  it('is not offered in an anonymous class inside a Testo class', () => {
+    const source = '<?php\nuse Testo\\Test;\nfinal class CalcTest\n{\n    #[Test]\n    public function testA(): void\n    {\n        $x = new class {\n            <caret>\n        };\n    }\n}\n';
+    expect(generated(source)).toBeUndefined();
+  });
+
+  it('puts the closing brace of an empty one-line class body on its own line', () => {
+    expect(generated('<?php\nuse Testo\\Test;\nfinal class CalcTest {<caret>}\n')).toBe('<?php\nuse Testo\\Test;\nfinal class CalcTest {\n' + METHOD + '}\n');
+  });
+
+  it('indents that closing brace as its class', () => {
+    const source = '<?php\nnamespace App {\n    use Testo\\Test;\n    final class CalcTest {<caret>}\n}\n';
+    const method = METHOD.replace(/^/gm, '    ').replace(/ {4}$/, '');
+    expect(generated(source)).toBe('<?php\nnamespace App {\n    use Testo\\Test;\n    final class CalcTest {\n' + method + '    }\n}\n');
+  });
+
+  it('is not offered while a method body lacks its closing brace', () => {
+    const source = '<?php\nuse Testo\\Test;\nfinal class CalcTest\n{\n    #[Test]\n    public function testA(): void\n    {\n<caret>\n}\n';
+    expect(generated(source)).toBeUndefined();
+  });
+
   it('adds the use of Testo\\Test when the file lacks it, else writes the fully qualified name', () => {
     const missing = '<?php\nnamespace App;\n\nfinal class CalcTest\n{<caret>\n}\n';
     expect(generated(missing)).toBe('<?php\nnamespace App;\n\nuse Testo\\Test;\n\nfinal class CalcTest\n{\n' + METHOD + '}\n');
