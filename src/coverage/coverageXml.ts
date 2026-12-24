@@ -58,7 +58,8 @@ function readIndex(xml: string, directory: string, cwd: string): IndexEntry[] {
   return entries;
 }
 
-function readFileXml(xml: string): { lines: Map<number, LineCoverage>; tests: Map<number, string[]> } {
+/** The executed lines of one file's coverage-xml report and the tests that ran over each, each test once. */
+export function readFileXml(xml: string): { lines: Map<number, LineCoverage>; tests: Map<number, string[]> } {
   const lines = new Map<number, LineCoverage>();
   const tests = new Map<number, string[]>();
   let line: number | undefined;
