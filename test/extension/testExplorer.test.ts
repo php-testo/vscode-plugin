@@ -431,6 +431,29 @@ describe('Testo in the Test Explorer', () => {
     }
   });
 
+  it('runs the PHP of php.validate.executablePath when testo.php is empty, and says so in the Testo channel', async () => {
+    const testo = vscode.workspace.getConfiguration('testo');
+    const validate = vscode.workspace.getConfiguration('php.validate');
+    const own = testo.inspect<string>('php')?.globalValue;
+    const fromEnvironment = process.env['TESTO_PHP'];
+    const php = fromEnvironment !== undefined && fromEnvironment !== '' ? fromEnvironment : 'php';
+    await testo.update('php', undefined, vscode.ConfigurationTarget.Global);
+    await validate.update('executablePath', php, vscode.ConfigurationTarget.Global);
+    try {
+      const reported = recordRuns(api.controller);
+      const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
+      await api.run(new vscode.TestRunRequest([child(calculator.children, 'adds')]));
+      assert.deepEqual([...reported.outcomes.entries()], [['adds', 'passed']]);
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      assert.ok(folder, 'the fixture workspace is open');
+      const lines = api.discoveryLog();
+      assert.ok(lines.includes(`PHP for ${folder.uri.fsPath}: ${php} (from php.validate.executablePath)`), lines.join('\n'));
+    } finally {
+      await validate.update('executablePath', undefined, vscode.ConfigurationTarget.Global);
+      await testo.update('php', own, vscode.ConfigurationTarget.Global);
+    }
+  });
+
   it('follows a folder renamed on disk by another program (spec S2, criterion 28)', async function () {
     this.timeout(60000);
     const root = workspaceRoot();

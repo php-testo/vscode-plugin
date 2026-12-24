@@ -32,6 +32,8 @@ The first preview release on the Visual Studio Marketplace and Open VSX.
 * run Testo in a container through `testo.commandPrefix` (for example `docker compose exec`) with
   `testo.pathMappings`: results, failures and stack frames map back to the host files, and Cancel stops PHP in the
   container
+* with `testo.php` empty, run the PHP of DEVSENSE PHP Tools, else of `php.executablePath`,
+  `php.validate.executablePath` or `php.debug.executablePath`, else `php` on the `PATH`; the Testo output channel names it
 * package the extension as a VSIX (`npm run vsix`)
 
 ### Continuous integration
