@@ -256,3 +256,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((each) => typeof each === 'string');
 }
+
+/** Whether [applied] holds the same profiles, in order and with the same values, as [read] (criterion 19). */
+export function sameProfiles(applied: readonly TestoProfile[], read: readonly TestoProfile[]): boolean {
+  return JSON.stringify(applied) === JSON.stringify(read);
+}

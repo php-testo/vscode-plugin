@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffProfiles, profileLabel, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
+import { diffProfiles, profileLabel, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -222,5 +222,15 @@ describe('runnableProfiles (S11 criterion 4, review finding 3)', () => {
     const read = runnableProfiles([profile('Mut', { kinds: ['mutation'] }), profile('All')], new Set(['run', 'debug', 'coverage']));
     expect(read.profiles.map((each) => each.kinds)).toEqual([[], ['run', 'debug', 'coverage']]);
     expect(read.warnings).toEqual(['testo.profiles: Mut: it has no kind this version runs; mutation comes with mutation testing.']);
+  });
+});
+
+describe('sameProfiles (S11 criterion 19, review point 6)', () => {
+  it('tells a saved change of an existing profile from the list in force', () => {
+    const applied = [profile('Db', { groups: ['db'] })];
+    expect(sameProfiles(applied, [profile('Db', { groups: ['db'] })])).toBe(true);
+    expect(sameProfiles(applied, [profile('Db', { groups: ['db'], settings: { php: 'php8.4' } })])).toBe(false);
+    expect(sameProfiles(applied, [profile('Db', { groups: ['db', 'slow'] })])).toBe(false);
+    expect(sameProfiles(applied, [])).toBe(false);
   });
 });
