@@ -91,6 +91,10 @@ describe('repeatProfile (S7 criterion 17)', () => {
     expect(repeatProfile('coverage', new Set(['run', 'debug', 'coverage']))).toBe('coverage');
     expect(repeatProfile('mutation', new Set(['run', 'debug', 'coverage']))).toBe('run');
   });
+
+  it('repeats a mutation run with the Mutation profile when it is registered (S9 criterion 28)', () => {
+    expect(repeatProfile('mutation', new Set(['run', 'debug', 'coverage', 'mutation']))).toBe('mutation');
+  });
 });
 
 describe('repeatTarget (S11 criterion 24)', () => {
