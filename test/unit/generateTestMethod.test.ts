@@ -89,6 +89,8 @@ describe('generateTestMethod (spec S8, criterion 9; TestoGenerateAndNewTestTest.
   it('adds the use of Testo\\Test when the file lacks it, else writes the fully qualified name', () => {
     const missing = '<?php\nnamespace App;\n\nfinal class CalcTest\n{<caret>\n}\n';
     expect(generated(missing)).toBe('<?php\nnamespace App;\n\nuse Testo\\Test;\n\nfinal class CalcTest\n{\n' + METHOD + '}\n');
+    const declared = '<?php\n\ndeclare(strict_types=1);\n\nfinal class CalcTest\n{<caret>\n}\n';
+    expect(generated(declared)).toBe('<?php\n\ndeclare(strict_types=1);\n\nuse Testo\\Test;\n\nfinal class CalcTest\n{\n' + METHOD + '}\n');
     const taken = '<?php\nnamespace App;\n\nuse Other\\Test;\n\nfinal class CalcTest\n{<caret>\n}\n';
     expect(generated(taken)).toContain('    #[\\Testo\\Test]\n');
   });

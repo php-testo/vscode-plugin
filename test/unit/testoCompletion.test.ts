@@ -44,6 +44,20 @@ describe('testoCompletions (spec S8, criteria 2-5)', () => {
     ]);
   });
 
+  it('adds the use after the leading declare statements and a file docblock, never above them', () => {
+    const declared = '<?php\n\ndeclare(strict_types=1);\n\nfinal class CalcTest\n{\n    <caret>\n}\n';
+    expect(completions('CalcTest.php', declared)[0]?.use).toEqual({ offset: '<?php\n\ndeclare(strict_types=1);'.length, text: '\n\nuse Testo\\Test;' });
+    const header = '<?php\n/**\n * Header\n */\n\ndeclare(strict_types=1);\ndeclare(ticks=1);\n\nfinal class CalcTest\n{\n    <caret>\n}\n';
+    expect(completions('CalcTest.php', header)[0]?.use?.offset).toBe(header.indexOf('declare(ticks=1);') + 'declare(ticks=1);'.length);
+    const docblock = '<?php\n\n/** @noinspection PhpUnused */\n\nfinal class CalcTest\n{\n    <caret>\n}\n';
+    expect(completions('CalcTest.php', docblock)[0]?.use?.offset).toBe('<?php\n\n/** @noinspection PhpUnused */'.length);
+  });
+
+  it('keeps the docblock of the class next to the class', () => {
+    const source = '<?php\n\n/** The calculator tests. */\nfinal class CalcTest\n{\n    <caret>\n}\n';
+    expect(completions('CalcTest.php', source)[0]?.use?.offset).toBe('<?php'.length);
+  });
+
   it('writes the fully qualified attribute when its short name is taken', () => {
     const items = completions('CalcTest.php', '<?php\nuse Other\\Test;\nfinal class CalcTest {\n    <caret>\n}\n');
     expect(items[0]?.snippet.startsWith('#[\\Testo\\Test]\n')).toBe(true);
