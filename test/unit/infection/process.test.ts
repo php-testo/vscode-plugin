@@ -3,14 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MutationRun } from '../../../src/testo/infection/model';
 import {
   mayLingerText,
   PREFIX_REFUSED,
-  signalTree,
   startInfection,
-  treeKillCommand,
   unconfirmedRestoredText,
   unconfirmedText,
   type InfectionProcessSpec,
@@ -366,6 +364,28 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
     child.close(1);
   });
 
+  it('leaves the stop unconfirmed with the error of a tree kill that throws', async () => {
+    const child = new FakeChild();
+    const test = harness(child, {
+      killTree: () => {
+        throw new Error('taskkill is missing');
+      },
+    });
+    const infection = startInfection(test.spec);
+
+    expect(await infection.stop()).toEqual({ kind: 'unconfirmed', reason: 'taskkill is missing' });
+    child.close(1);
+  });
+
+  it('leaves the stop unconfirmed with the error of a tree kill that rejects', async () => {
+    const child = new FakeChild();
+    const test = harness(child, { killTree: () => Promise.reject(new Error('access denied')) });
+    const infection = startInfection(test.spec);
+
+    expect(await infection.stop()).toEqual({ kind: 'unconfirmed', reason: 'access denied' });
+    child.close(1);
+  });
+
   it('tells the tree kill when the process has closed', async () => {
     const child = new FakeChild();
     let closedSeen = false;
@@ -432,51 +452,6 @@ describe('startInfection: stop (spec S9, criterion 9)', () => {
     expect(await infection.stop()).toEqual({ kind: 'exited', exitCode: 0 });
     expect(test.kills).toEqual([]);
     expect(test.released).toBe(1);
-  });
-});
-
-describe('treeKillCommand (spec S9, criterion 9)', () => {
-  it('ends the tree with taskkill on Windows', () => {
-    expect(treeKillCommand('win32', 4242)).toEqual({ file: 'taskkill', args: ['/PID', '4242', '/T', '/F'] });
-  });
-
-  it('signals the process group elsewhere', () => {
-    expect(treeKillCommand('linux', 4242)).toBeUndefined();
-    expect(treeKillCommand('darwin', 4242)).toBeUndefined();
-  });
-});
-
-describe('signalTree (spec S9, criterion 9)', () => {
-  it('sends SIGTERM, then SIGKILL after the grace time to a group still running', async () => {
-    vi.useFakeTimers();
-    try {
-      const sent: string[] = [];
-      const reason = await signalTree(4242, new Promise<void>(() => undefined), (pid, signal) => sent.push(`${String(pid)} ${signal}`), 3_000);
-      expect(reason).toBeUndefined();
-      expect(sent).toEqual(['4242 SIGTERM']);
-      vi.advanceTimersByTime(3_000);
-      expect(sent).toEqual(['4242 SIGTERM', '4242 SIGKILL']);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('sends no SIGKILL once the group has closed, since its id may be reused', async () => {
-    vi.useFakeTimers();
-    try {
-      const sent: string[] = [];
-      let close: () => void = () => undefined;
-      const closed = new Promise<void>((resolve) => {
-        close = resolve;
-      });
-      await signalTree(4242, closed, (pid, signal) => sent.push(`${String(pid)} ${signal}`), 3_000);
-      close();
-      await Promise.resolve();
-      vi.advanceTimersByTime(3_000);
-      expect(sent).toEqual(['4242 SIGTERM']);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 

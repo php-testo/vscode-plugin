@@ -298,6 +298,24 @@ describe('startMutationRun: an unconfirmed stop (spec S9, criterion 9)', () => {
     expect(launch.holdsProcess).toBe(false);
   });
 
+  it('writes B:300 into the run log on each stop that stays unconfirmed', async () => {
+    const child = new FakeChild();
+    const test = setup(child, new MutationArchive({ now: () => 5000 }));
+    const launch = startMutationRun(test.spec);
+    if (launch.kind !== 'started') {
+      throw new Error(launch.message);
+    }
+    const b300 = 'Could not confirm that Infection has stopped: Infection did not exit within 0.02 s after it was told to stop. Its temporary files are kept. Use Stop to try again.';
+
+    await launch.stop();
+    await launch.finished;
+    expect(launch.run.log().split(b300).length - 1).toBe(1);
+
+    await launch.stop();
+    expect(launch.run.log().split(b300).length - 1).toBe(2);
+    child.close(143);
+  });
+
   it('refuses a start on a Testo run already deleted', () => {
     const test = setup(new FakeChild());
     rmSync(test.runFolder, { recursive: true, force: true });

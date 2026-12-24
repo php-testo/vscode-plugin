@@ -207,6 +207,10 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       warn: (message) => {
         run.appendLog(message);
       },
+      // B:300 on every unconfirmed stop, a later «Use Stop to try again» too (`KI:TestoToolProcess.kt:38-44`).
+      onUnconfirmed: (reason) => {
+        run.appendLog(unconfirmedText(reason));
+      },
       ...(spec.spawn === undefined ? {} : { spawn: spec.spawn }),
       ...(spec.killTree === undefined ? {} : { killTree: spec.killTree }),
       ...(spec.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: spec.stopTimeoutMs }),
@@ -221,9 +225,6 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
   }
 
   const finished = infection.ended.then((outcome): MutationRunResult => {
-    if (outcome.kind === 'unconfirmed') {
-      run.appendLog(unconfirmedText(outcome.reason));
-    }
     recorder.close();
     try {
       applyTextLog(run, parseTextLog(readFileSync(path.join(dir, TEXT_LOG), 'utf8')));

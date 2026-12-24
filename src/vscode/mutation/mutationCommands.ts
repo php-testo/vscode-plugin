@@ -107,10 +107,12 @@ export class MutationCommands {
           progress.report({ message });
         };
         reportProgress(progressText(launch.run));
-        token.onCancellationRequested(() => {
+        const cancel = token.onCancellationRequested(() => {
           void launch.stop();
         });
-        return launch.finished.then(() => undefined, () => undefined);
+        return launch.finished.then(() => undefined, () => undefined).finally(() => {
+          cancel.dispose();
+        });
       },
     );
     const timer = setInterval(() => {

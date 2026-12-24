@@ -1,33 +1,15 @@
-import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { applyTextLog, MutationRun } from './model';
-import { MutationStream } from './stream';
-import { parseTextLog } from './textLog';
+import { MutationRun } from './model';
 import { writeAtomically } from '../runFolderFiles';
+import { RERUNS_DIR, replay } from './runRecord';
 import { infoOf, readSummary, summaryOf, SUMMARY_FILE, type MutationRunInfo, type MutationSummary } from './archiveSummary';
 
 export { readSummary, SUMMARY_FILE, type FileScore, type MutationRunInfo, type MutationSummary } from './archiveSummary';
+export { fingerprintOf, newRerunDir, newRunDir, Recorder, RERUNS_DIR, STREAM_FILE, TEXT_LOG } from './runRecord';
 
 /** The folder of a process's mutation runs: `<run folder>/p<N>/infection`. */
 export const ARCHIVE_DIR = 'infection';
-/** Every line Infection printed, the command line first. */
-export const STREAM_FILE = 'stream.log';
-/** Infection's `--logger-text` report. */
-export const TEXT_LOG = 'mutations.log';
-/** A run's reruns of single mutants, `<run>/reruns/<ms>/`, replayed in order. */
-export const RERUNS_DIR = 'reruns';
 /** The mutation runs of one process kept; the oldest go once a new one is saved. */
 export const KEEP = 5;
 /** Marks a failed run or rerun that could not be deleted then: nothing reads it, and the next prune deletes it. */
@@ -46,46 +28,6 @@ export interface ArchivedMutationRun {
 
 /** A lease on a run folder's inputs, or why there is none. */
 export type InputLease = { readonly release: () => void } | { readonly refused: string };
-
-export function newRunDir(root: string, startedAt: number): string {
-  return path.join(root, String(startedAt));
-}
-
-/** The folder of a rerun; two reruns can start in one millisecond, so the name counts up to stay unique. */
-export function newRerunDir(runDir: string, startedAt: number): string {
-  let at = startedAt;
-  while (existsSync(path.join(runDir, RERUNS_DIR, String(at)))) {
-    at++;
-  }
-  return path.join(runDir, RERUNS_DIR, String(at));
-}
-
-/** The SHA-256 of [file] as hex; undefined when it cannot be read. */
-export function fingerprintOf(file: string): string | undefined {
-  try {
-    return createHash('sha256').update(readFileSync(file)).digest('hex');
-  } catch {
-    return undefined;
-  }
-}
-
-/** Writes `stream.log` of a run or a rerun line by line, making its folder. */
-export class Recorder {
-  private readonly fd: number;
-
-  constructor(dir: string) {
-    mkdirSync(dir, { recursive: true });
-    this.fd = openSync(path.join(dir, STREAM_FILE), 'w');
-  }
-
-  line(line: string): void {
-    writeSync(this.fd, `${line}\n`);
-  }
-
-  close(): void {
-    closeSync(this.fd);
-  }
-}
 
 /**
  * The mutation runs kept beside the Testo run they mutate (spec S9, criteria 9, 26, 27; `KI:TestoMutationArchive.kt`):
@@ -267,21 +209,6 @@ export class MutationArchive {
 
   private isBeingDeleted(key: string): boolean {
     return [...this.deleting].some((deleting) => isWithin(key, deleting));
-  }
-}
-
-function replay(dir: string, run: MutationRun, rerun: boolean): void {
-  const stream = new MutationStream(run, { rerun });
-  try {
-    stream.feed(readFileSync(path.join(dir, STREAM_FILE), 'utf8'), 'stdout');
-  } catch {
-    // A run that never wrote its stream has no mutants to replay.
-  }
-  stream.flush();
-  try {
-    applyTextLog(run, parseTextLog(readFileSync(path.join(dir, TEXT_LOG), 'utf8')));
-  } catch {
-    // Without a text log the mutants keep the stream's own snippets.
   }
 }
 
