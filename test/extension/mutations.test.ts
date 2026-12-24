@@ -29,10 +29,26 @@ function keptRun(localPaths: Readonly<Record<string, string>> = {}): string {
   return dir;
 }
 
+/** The workspace folders a test made for a mutated file: Infection's paths must lie in a workspace folder. */
+const MUTATED_PREFIX = 'mutated-';
+
+/**
+ * Deletes [folder]. On Windows a folder of the watched workspace can stay locked for seconds while the extension host is
+ * busy (#562); one still locked is left to the next run, which deletes it before its tests, and git ignores it.
+ */
+async function removeMutatedFolder(folder: string): Promise<void> {
+  await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
+}
+
 describe('the Mutations view (S9.2)', () => {
   let api: TestoExtensionApi;
 
   before(async () => {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    for (const left of fs.readdirSync(workspace).filter((name) => name.startsWith(MUTATED_PREFIX))) {
+      await removeMutatedFolder(path.join(workspace, left));
+    }
     const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
     assert.ok(extension, 'the extension is installed');
     api = await (await extension.activate()).api;
@@ -99,7 +115,7 @@ describe('the Mutations view (S9.2)', () => {
     assert.ok(escaped?.kind === 'mutant' && escaped.mutant.original !== undefined && escaped.mutant.firstLine !== undefined);
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     assert.ok(workspace !== undefined);
-    const folder = fs.mkdtempSync(path.join(workspace, 'mutated-'));
+    const folder = fs.mkdtempSync(path.join(workspace, MUTATED_PREFIX));
     const local = path.join(folder, 'RetryPolicyRunInterceptor.php');
     const text = `<?php\n${'// line\n'.repeat(escaped.mutant.firstLine - 2)}${escaped.mutant.original}`;
     fs.writeFileSync(local, text);
@@ -113,7 +129,7 @@ describe('the Mutations view (S9.2)', () => {
       assert.equal(original.getText(), text);
     } finally {
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      await removeMutatedFolder(folder);
     }
   });
 
