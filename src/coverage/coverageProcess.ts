@@ -19,10 +19,16 @@ export interface CoverageProcessInput {
   readonly testoVersion: string | undefined;
   /** The environment the child would inherit. */
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly platform: NodeJS.Platform;
 }
 
 /** What a coverage process is started with besides the Run profile's arguments, and its record once it exited. */
 export interface CoverageProcessStart {
+  /**
+   * The working directory to start Testo in. On Windows its drive letter is upper-case, as Xdebug reports it: Testo's
+   * coverage-xml compares the two case-sensitively and names every file by a slug otherwise (spec S6, risks).
+   */
+  readonly cwd: string;
   /** Testo arguments after the Run profile's own. */
   readonly testoArguments: readonly string[];
   /** PHP arguments before the Testo script. */
@@ -58,6 +64,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
       : [];
   const announced: AnnouncedReport[] = [];
   return {
+    cwd: input.platform === 'win32' ? cwd.replace(/^[a-z](?=:)/, (drive) => drive.toUpperCase()) : cwd,
     testoArguments,
     phpArguments: enginePhpArguments(settings.engine),
     ...(environment === undefined ? {} : { environment }),
