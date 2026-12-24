@@ -132,5 +132,9 @@ function isProcess(value: unknown): boolean {
 }
 
 function isReport(value: unknown): value is WrittenReport {
-  return isObject(value) && ['format', 'path', 'name', 'folder'].every((key) => typeof value[key] === 'string');
+  return (
+    isObject(value) &&
+    ['format', 'path', 'name', 'folder'].every((key) => typeof value[key] === 'string') &&
+    optional(value['copy'], (each) => typeof each === 'string')
+  );
 }

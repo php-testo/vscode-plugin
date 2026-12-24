@@ -85,6 +85,27 @@ describe('RunFolders (S5 criterion 5, S7 criteria 2, 3, 7)', { timeout: 30_000 }
     }
   });
 
+  it('copies a report written outside the run folder into it and records the copy (S7 criterion 5)', () => {
+    const run = folders.start(start());
+    const outside = path.join(storage, 'build', 'junit.xml');
+    mkdirSync(path.dirname(outside), { recursive: true });
+    writeFileSync(outside, '<testsuites/>');
+    const report = { format: 'junit', path: outside, name: 'JUnit report', folder: '/w' };
+
+    expect(folders.end(run.id, { ...ENDING, reports: [report] }, 10)).toBeUndefined();
+
+    expect(readRecord(run.id)['reports']).toEqual([{ ...report, copy: 'reports/junit.xml' }]);
+    expect(readFileSync(path.join(run.path, 'reports', 'junit.xml'), 'utf8')).toBe('<testsuites/>');
+  });
+
+  it('returns why a report could not be copied and still completes run.json', () => {
+    const run = folders.start(start());
+    const report = { format: 'junit', path: path.join(storage, 'gone.xml'), name: 'JUnit report', folder: '/w' };
+
+    expect(folders.end(run.id, { ...ENDING, reports: [report] }, 10)).toMatch(/^Cannot copy the Testo report .*gone\.xml/);
+    expect(readRecord(run.id)).toMatchObject({ reports: [report], cancelled: false });
+  });
+
   it('returns nothing when run.json was written', () => {
     const run = folders.start(start());
 

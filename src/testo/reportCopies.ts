@@ -1,0 +1,68 @@
+import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import * as path from 'node:path';
+import type { WrittenReport } from './runFolders';
+
+/** The reports of a run, each copied report with its `copy`; [failure] is why the first that could not be copied was not. */
+export interface CopiedReports {
+  readonly reports: readonly WrittenReport[];
+  readonly failure?: string;
+}
+
+/**
+ * Copies each of [reports] that lies outside [runFolder] into `<runFolder>/reports/` and records the copy, relative to
+ * the run folder (S7 criterion 5). A copy is named after the report's format, `-2`, `-3` … on a clash; a
+ * directory-layout report (`index.html` beside `assets/`) is copied with its whole folder.
+ */
+export function copyReports(runFolder: string, reports: readonly WrittenReport[]): CopiedReports {
+  const taken = new Set<string>();
+  let failure: string | undefined;
+  const copied = reports.map((report) => {
+    if (isInside(runFolder, report.path)) {
+      return report;
+    }
+    const base = freeName(fileNamePart(report.format), taken);
+    const directory = isDirectoryLayout(report.path);
+    const copy = directory ? `reports/${base}/${path.basename(report.path)}` : `reports/${base}${path.extname(report.path)}`;
+    try {
+      const source = directory ? path.dirname(report.path) : report.path;
+      statSync(source);
+      mkdirSync(path.join(runFolder, 'reports'), { recursive: true });
+      const target = directory ? path.join(runFolder, 'reports', base) : path.join(runFolder, copy);
+      cpSync(source, target, { recursive: directory, errorOnExist: true, force: false });
+    } catch (error) {
+      failure ??= `Cannot copy the Testo report ${report.path} into the run folder: ${error instanceof Error ? error.message : String(error)}`;
+      return report;
+    }
+    return { ...report, copy };
+  });
+  return failure === undefined ? { reports: copied } : { reports: copied, failure };
+}
+
+function isInside(folder: string, file: string): boolean {
+  const relative = path.relative(folder, file);
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+/** The layout Testo writes for a destination that is no `.html` file: `index.html` with its `assets/` beside it (S5 assumption 1). */
+function isDirectoryLayout(file: string): boolean {
+  if (path.basename(file) !== 'index.html') {
+    return false;
+  }
+  const assets = path.join(path.dirname(file), 'assets');
+  return existsSync(assets) && statSync(assets).isDirectory();
+}
+
+/** [format] as a file name: each run of characters outside `[A-Za-z0-9._-]` made `-`, trimmed of `-` and `.`. */
+function fileNamePart(format: string): string {
+  const name = format.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+  return name === '' ? 'report' : name;
+}
+
+function freeName(base: string, taken: Set<string>): string {
+  let name = base;
+  for (let n = 2; taken.has(name); n++) {
+    name = `${base}-${String(n)}`;
+  }
+  taken.add(name);
+  return name;
+}
