@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.7 (the lens also matches a key of one of the test's kinds, `<key>@<kind>`) |
+| Version | 0.8 (the run that just ended keeps its files until the next run's end; a report inside the run folder records its place in `run.json`) |
 | Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506); 0.7 approved by the lead, 2026-12-24 (#506) |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#496, note rev 15); 0.6 approved by the lead, 2026-12-24 (#506); 0.7 approved by the lead, 2026-12-24 (#506); 0.8 approved by the lead, 2026-12-24 (#544) |
 | Item | #496 (parent #490); map `docs/feature-map.md` rows Y1–Y6, slice S7, decision Q6 |
 
 Prefixes:
@@ -61,12 +61,12 @@ Every run is kept on disk. The user finds past runs in a history view, replays o
 2. When a run starts, the extension shall add to the `run.json` of `S5:` criterion 5: format version, the id of the profile that ran it (`run`, `debug`, `coverage`, `mutation`), label, start time, the request (`all`, included and excluded location keys, or for a run from a CodeLens of `S2:` criteria 29–31 its scope and workspace folder name, the config file relative to that folder), Testo and extension versions, and retention `auto`; the label is the first requested item's label with « and N more» for N further items, «All tests» for a run without `include`, and for a CodeLens run «Group <names>», «Suite <name>» or the config file's name; written atomically (Q6).
 3. When a run ends, cancelled or not, the extension shall write into `run.json`, atomically and last, per process its workspace folder name, working directory, command line and exit code; status counts; S4's verdict for the run; written reports; `cancelled`; and `endedAt`. A run is **complete** when `endedAt` is set.
 4. When a run ends, the extension shall write `tests.txt` with one line per distinct location key of the tests that started, at most 50 000 lines, and no file when there are none. A location key is the process's workspace folder name, `/`, and `testId` without coordinates with the path relative to that folder (Q5); the request of criterion 2 uses the same keys.
-5. When a run ends, the extension shall copy each written report that lies outside the run folder into `<run folder>/reports/`, named after its format with `-2`, `-3` on a clash, a directory-layout report with its folder, and record the copy in `run.json`.
+5. When a run ends, the extension shall copy each written report that lies outside the run folder into `<run folder>/reports/`, named after its format with `-2`, `-3` on a clash, a directory-layout report with its folder, and record the copy in `run.json`; a report already inside the run folder records its place there the same way, so an imported run finds it (0.8).
 6. If writing the archive fails, then the extension shall stop recording that run, write the error once to the Testo output channel, and leave the run running.
 
 ### Retention
 
-7. When a run ends, the extension shall delete the run folders that are complete and `discard`; incomplete ones not in progress whose run id is older than 24 hours; and complete `auto` runs beyond the newest `testo.history.keep`; never a `locked` run, a run in progress, a run with a mutation run in progress (S9), or the run of criterion 10, which takes none of the newest `testo.history.keep` places. This replaces the deletion of `S5:` criterion 5 (Q3).
+7. When a run ends, the extension shall delete the run folders that are complete and `discard`; incomplete ones not in progress whose run id is older than 24 hours; and complete `auto` runs beyond the newest `testo.history.keep`; never a `locked` run, a run in progress, a run with a mutation run in progress (S9), or the run of criterion 10, which takes none of the newest `testo.history.keep` places; the run that just ended is not deleted by its own end, so a `discard` one keeps its files until the next run's end (0.8). This replaces the deletion of `S5:` criterion 5 (Q3).
 8. When the user chooses Keep, Do Not Keep or Lock on a run, the extension shall set its retention to `auto`, `discard` or `locked`, for a run in progress at its end; a `discard` run shall leave the history at once.
 9. When the user runs «Clear History», the extension shall ask in a modal warning «Delete the archived Testo runs of this workspace, including the reports captured with them? The run the panel shows leaves the history but keeps its files until the next cleanup.» (`B:116-117`) with «Delete Unlocked», «Delete All» and Cancel, then delete those complete runs, except that a run in progress, with a mutation run in progress (S9) or shown in the panel becomes `discard`, and the run of criterion 10 stays.
 10. While a workspace folder has complete runs of profile `coverage` or `mutation` whose `run.json` lists a report, the extension shall keep the newest of them on disk; once it is `discard` it shall leave the history, and it shall be deleted when a newer such run exists and no mutation run of it is in progress (Q7). The end of a mutation run starts no prune.
