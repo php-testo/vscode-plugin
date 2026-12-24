@@ -76,9 +76,9 @@ beforeEach(() => {
 describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
   it('lists the folder defaults and the profiles, and shows the sections in order', () => {
     expect([...container.querySelectorAll('.entry')].map((entry) => entry.textContent)).toEqual(['appFolder defaults', 'DbWorkspace']);
-    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage']);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage', 'Mutation']);
     selectDb();
-    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage']);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation']);
     expect(container.querySelector<HTMLInputElement>('.header input.text')?.value).toBe('Db');
   });
 

@@ -25,6 +25,10 @@ export function validate(drafts: readonly Draft[]): FieldError[] {
     if (envProblem !== undefined) {
       errors.push({ entryId: draft.id, key: 'env', reason: envProblem });
     }
+    const threads = values['infection.threads'];
+    if (typeof threads === 'string' && !/^(|max|[1-9][0-9]*)$/.test(threads.trim())) {
+      errors.push({ entryId: draft.id, key: 'infection.threads', reason: 'Threads is empty, max or a whole number from 1.' });
+    }
     errors.push(...closedListErrors(draft.id, values));
   }
   return errors;

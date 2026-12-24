@@ -40,7 +40,7 @@ const oneOf =
     typeof value === 'string' && allowed.includes(value);
 
 /**
- * The run-time keys built so far and the type of each (criterion 1, «Run-time keys»). `infection.*` joins with S9;
+ * The run-time keys and the type of each, as package.json declares them (criterion 1, «Run-time keys»);
  * `pathMappings` entries are checked where the mappings are read (spec S10, criterion 2).
  */
 const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
@@ -57,6 +57,15 @@ const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
   'coverage.level': oneOf('auto', 'line', 'branch', 'path'),
   'coverage.engine': oneOf('xdebug', 'pcov', 'none'),
   'coverage.options': isStrings,
+  'infection.scope': oneOf('covered', 'git-lines', 'all'),
+  'infection.gitDiffBase': isString,
+  'infection.threads': (value) => typeof value === 'string' && /^(|max|[1-9][0-9]*)$/.test(value),
+  'infection.onlyCoveringTestCases': isBoolean,
+  'infection.withUncovered': isBoolean,
+  'infection.timeoutsAsEscaped': isBoolean,
+  'infection.mutators': isString,
+  'infection.staticAnalysisTool': isString,
+  'infection.options': isStrings,
   commandPrefix: isStrings,
   pathMappings: Array.isArray,
 };
@@ -175,7 +184,7 @@ function readSettings(value: unknown, problems: string[]): Record<string, unknow
   for (const [key, setting] of Object.entries(value)) {
     const check = Object.hasOwn(RUN_TIME_KEYS, key) ? RUN_TIME_KEYS[key] : undefined;
     if (check === undefined) {
-      problems.push(key.startsWith('infection.') ? `settings.${key} is not supported yet` : `settings.${key} is not a run-time setting`);
+      problems.push(`settings.${key} is not a run-time setting`);
     } else if (!check(setting)) {
       problems.push(`settings.${key} has a value of the wrong type`);
     } else {

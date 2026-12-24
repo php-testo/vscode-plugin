@@ -114,8 +114,8 @@ The extension is a preview: settings and views may still change between versions
   runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists. Infection is looked
   for next to Testo, in `vendor/bin`, `tools/infection` or as a `.phar`.
 - **Run configurations.** **Testo: Edit Run Configurations**, or the gear of a Testo profile in the Test Explorer,
-  opens a form over `testo.profiles` and each folder's defaults: Test runner, Command line, Filter, Reports and Coverage, with
-  the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
+  opens a form over `testo.profiles` and each folder's defaults: Test runner, Command line, Filter, Reports, Coverage and Mutation,
+  with the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
   back to the settings it came from; Run saves and runs the shown configuration.
 
 | Testo status | Test Explorer |
