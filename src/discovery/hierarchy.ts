@@ -8,14 +8,23 @@ export interface ClassMethod {
 }
 
 /**
- * The class attributes Testo sees on [cls]: its own, those of the traits it uses and of their traits, then the same
- * for each parent (`T:core/Common/Reflection.php` `fetchClassAttributes`, `fetchTraits`).
+ * The class attributes Testo sees on [cls]: its own, those of the traits it uses and of the traits those use, one
+ * level and no deeper, then the same for each parent (`T:core/Common/Reflection.php` `fetchClassAttributes`,
+ * `fetchTraits`: `class_uses` of the class, then of each of its traits).
  */
 export function classAttributes(cls: DeclaredClass, symbols: SymbolTable): DeclaredAttribute[] {
-  return ancestry(cls, symbols).flatMap((layer) => [
-    ...layer.attributes,
-    ...traitsOf(layer, symbols).flatMap((trait) => trait.attributes),
-  ]);
+  return ancestry(cls, symbols).flatMap((layer) => {
+    const direct = traitsNamed(layer.traits, symbols);
+    const traits = [...new Set([...direct, ...direct.flatMap((trait) => traitsNamed(trait.traits, symbols))])];
+    return [...layer.attributes, ...traits.flatMap((trait) => trait.attributes)];
+  });
+}
+
+function traitsNamed(names: readonly string[], symbols: SymbolTable): DeclaredClass[] {
+  return names.flatMap((name) => {
+    const trait = symbols.classOf(name);
+    return trait?.kind === 'trait' ? [trait] : [];
+  });
 }
 
 /**

@@ -30,12 +30,15 @@ function treeOf(index: WorkspaceIndex, file: string): string[] {
 }
 
 describe('WorkspaceIndex: inherited tests (spec S2, criteria 19-21, 25)', () => {
-  it('applies a class-level #[Test] of an ancestor at any depth or of a used trait (19)', () => {
+  it('applies a class-level #[Test] of an ancestor at any depth, of a used trait or of a trait it uses (19)', () => {
+    // Testo's Reflection::fetchTraits reads the traits of a class and the traits they use, not deeper.
     expect(treeOf(fixtureIndex(), 'ClassLevel.php')).toEqual([
       '\\Tests\\Fixture\\ClassLevelGrandchild L17',
       '  runs L19',
       '\\Tests\\Fixture\\UsesMarkingTrait L27',
       '  alsoRuns L31',
+      '\\Tests\\Fixture\\TraitOfTrait L44',
+      '  runsToo L48',
     ]);
   });
 
