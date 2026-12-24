@@ -51,7 +51,8 @@ describe('mutantEdit (criterion 20)', () => {
 
   it('is not offered once the snippet moved, or for a mutant without its code', () => {
     expect(mutantEdit(`\n${CODE}`, mutant(), 'apply')).toBeUndefined();
-    const { original: _original, ...withoutCode } = mutant();
+    const withoutCode = mutant();
+    delete withoutCode.original;
     expect(mutantEdit(CODE, withoutCode, 'apply')).toBeUndefined();
     expect(mutantEdit(CODE, { ...mutant(), mutated: mutant().original ?? '' }, 'apply')).toBeUndefined();
   });
