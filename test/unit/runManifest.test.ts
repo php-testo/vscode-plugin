@@ -67,3 +67,12 @@ describe('readManifest (S7 criteria 3, 16)', () => {
     expect(readManifest(JSON.stringify({ profile: 'run', folders: ['/w'] }))).toEqual({ kind: 'invalid' });
   });
 });
+
+describe('readManifest: a CodeLens scope (S7 0.6, criterion 2)', () => {
+  it('reads back a recorded scope and refuses one of an unknown kind', () => {
+    const scoped = startManifest({ ...STARTED, request: { scope: { kind: 'suite', config: 'testo.php', suite: 'Unit' }, folder: 'w' } });
+
+    expect(readManifest(JSON.stringify(scoped))).toMatchObject({ kind: 'manifest', manifest: { request: { folder: 'w', scope: { suite: 'Unit' } } } });
+    expect(readManifest(JSON.stringify({ ...scoped, request: { scope: { kind: 'file' }, folder: 'w' } }))).toEqual({ kind: 'invalid' });
+  });
+});

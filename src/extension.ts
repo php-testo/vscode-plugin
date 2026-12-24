@@ -81,7 +81,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestoE
     ['run', (request, token) => runner.run(request, token)],
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
-  ]));
+  ]), (folder, scope) => runner.runScope(folder, scope));
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner);
   tree.watch();
