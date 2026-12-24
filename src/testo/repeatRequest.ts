@@ -1,0 +1,71 @@
+import * as path from 'node:path';
+import { normalizePath } from './locationHint';
+import type { HistoryProfile } from './retention';
+import type { RunRequest } from './runManifest';
+
+/** What Repeat Run shows when none of the recorded tests exists any more (S7 criterion 17). */
+export const NONE_LEFT = "None of this run's tests exist any more.";
+
+/** A workspace folder by its name and path. */
+export interface NamedFolder {
+  readonly name: string;
+  readonly path: string;
+}
+
+/**
+ * The run Repeat Run starts (criterion 17): every test but [exclude], the [include]d ones, or none left. [missing] are
+ * the included keys that no longer name an item.
+ */
+export type RepeatRequest<T> =
+  | { readonly kind: 'all'; readonly exclude: readonly T[]; readonly missing: readonly string[] }
+  | { readonly kind: 'some'; readonly include: readonly T[]; readonly exclude: readonly T[]; readonly missing: readonly string[] }
+  | { readonly kind: 'none'; readonly missing: readonly string[] };
+
+/**
+ * Rebuilds the recorded [request] over the [folders] open now: each location key is resolved in the folder of its
+ * name, else in the only folder, and its test id given to [item]. A data-set key has no coordinates, so it falls back
+ * to its test. An empty include with an exclude is a run of all tests minus the excluded ones.
+ */
+export function repeatRequest<T>(request: RunRequest, folders: readonly NamedFolder[], item: (testId: string) => T | undefined): RepeatRequest<T> {
+  const resolve = (keys: readonly string[]): { found: T[]; missing: string[] } => {
+    const found: T[] = [];
+    const missing: string[] = [];
+    for (const key of keys) {
+      const id = testIdOf(key, folders);
+      const each = id === undefined ? undefined : item(id);
+      if (each === undefined) {
+        missing.push(key);
+      } else {
+        found.push(each);
+      }
+    }
+    return { found, missing };
+  };
+  if (request === 'all') {
+    return { kind: 'all', exclude: [], missing: [] };
+  }
+  const exclude = resolve(request.exclude).found;
+  if (request.include.length === 0) {
+    return { kind: 'all', exclude, missing: [] };
+  }
+  const include = resolve(request.include);
+  return include.found.length === 0
+    ? { kind: 'none', missing: include.missing }
+    : { kind: 'some', include: include.found, exclude, missing: include.missing };
+}
+
+/** The profile a repeated run takes: the recorded one when it is registered, else Run (criterion 17). */
+export function repeatProfile(recorded: HistoryProfile, registered: ReadonlySet<HistoryProfile>): HistoryProfile {
+  return registered.has(recorded) ? recorded : 'run';
+}
+
+/** The test id location [key] names under [folders], or undefined when its folder is not open and there are several. */
+function testIdOf(key: string, folders: readonly NamedFolder[]): string | undefined {
+  const slash = key.indexOf('/');
+  if (slash < 0) {
+    return undefined;
+  }
+  const name = key.slice(0, slash);
+  const folder = folders.find((each) => each.name === name) ?? (folders.length === 1 ? folders[0] : undefined);
+  return folder === undefined ? undefined : path.posix.join(normalizePath(folder.path), key.slice(slash + 1));
+}
