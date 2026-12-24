@@ -39,8 +39,8 @@ export interface ReportOpening {
 
 /** What the end of a run does with its reports: output lines, reports to open, and whether to notify. */
 export interface RunEnd {
-  /** «HTML report: <path>», once per distinct path (criterion 8). */
-  readonly lines: readonly string[];
+  /** «HTML report: <path>», once per distinct path, with the workspace folder of its report (criterion 8). */
+  readonly lines: readonly { readonly folder: string; readonly text: string }[];
   /** Each written HTML report that opens on its own (criterion 14). */
   readonly open: readonly ReportOpening[];
   /** Whether to show «Testo report is ready.» (criterion 21). */
@@ -171,7 +171,7 @@ export class RunReports {
   end(cancelled: boolean, written: readonly WrittenReport[], announcedPaths: ReadonlyMap<string, string> = new Map()): RunEnd {
     const html = distinctHtmlReports(written);
     this.written = new Map(html.map((report) => [announcedPaths.get(report.path) ?? report.path, report]));
-    const lines = html.map((report) => `HTML report: ${report.path}`);
+    const lines = html.map((report) => ({ folder: report.folder, text: `HTML report: ${report.path}` }));
     if (cancelled) {
       return { lines, open: [], notify: false };
     }
@@ -263,6 +263,12 @@ export interface PickEntry {
 /** The pick list of [written] reports: one entry per distinct HTML path, the report name over its workspace folder. */
 export function pickEntries(written: readonly WrittenReport[]): PickEntry[] {
   return distinctHtmlReports(written).map((report) => ({ label: report.name, description: report.folder, report }));
+}
+
+/** The number of [report]'s name among the distinct HTML reports of its run, [written]: 1, 2 … (criteria 11, 15). */
+export function nameNumber(report: WrittenReport, written: readonly WrittenReport[]): number {
+  const sameName = distinctHtmlReports(written).filter((each) => each.name === report.name);
+  return Math.max(1, sameName.findIndex((each) => each.path === report.path) + 1);
 }
 
 /** [names] with « 2», « 3» … added to each repeat, in order (criterion 15). */

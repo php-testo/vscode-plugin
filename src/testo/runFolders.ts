@@ -58,12 +58,22 @@ export class RunFolders {
     return { id, path: folder, startedAt, processFolder: (index) => path.join(folder, `p${String(index)}`) };
   }
 
-  /** Records the written [reports] of run [id] in its `run.json`; the run no longer counts as in progress. */
-  end(id: string, reports: readonly WrittenReport[]): void {
+  /**
+   * Records the written [reports] of run [id] in its `run.json`; the run no longer counts as in progress. Returns why
+   * `run.json` could not be written, so a full disk or a removed storage folder does not keep the run from ending.
+   */
+  end(id: string, reports: readonly WrittenReport[]): string | undefined {
     this.inProgress.delete(id);
-    const record = readRecord(path.join(this.folderOf(id), RECORD));
-    if (record !== undefined) {
-      writeFileSync(path.join(this.folderOf(id), RECORD), JSON.stringify({ ...record, reports }));
+    const file = path.join(this.folderOf(id), RECORD);
+    const record = readRecord(file);
+    if (record === undefined) {
+      return undefined;
+    }
+    try {
+      writeFileSync(file, JSON.stringify({ ...record, reports }));
+      return undefined;
+    } catch (error) {
+      return `Cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`;
     }
   }
 
