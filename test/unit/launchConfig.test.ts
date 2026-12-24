@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dynamicLaunches, emptyPathsNotice, innermostAt, launchError, noTestsIn, profileProblem, readLaunch, splitLine } from '../../src/testo/launchConfig';
+import { dynamicLaunches, emptyPathsNotice, innermostAt, launchError, lineAppliesTo, noTestsIn, profileProblem, readLaunch, splitLine } from '../../src/testo/launchConfig';
 
 const base = { type: 'testo', request: 'launch', name: 'Testo' };
 
@@ -142,5 +142,17 @@ describe('innermostAt', () => {
 
   it('keeps the test whose child only shares its lines, so every data set runs', () => {
     expect(at([calculator], 14)).toBe('adds');
+  });
+});
+
+describe('lineAppliesTo', () => {
+  it('takes a line for the one file the path names', () => {
+    expect(lineAppliesTo('/app/tests/CalculatorTest.php', ['/app/tests/CalculatorTest.php'])).toBe(true);
+  });
+
+  it('refuses a line on a folder, or on a path that names no test file', () => {
+    expect(lineAppliesTo('/app/tests', ['/app/tests/CalculatorTest.php'])).toBe(false);
+    expect(lineAppliesTo('/app/tests', ['/app/tests/A.php', '/app/tests/B.php'])).toBe(false);
+    expect(lineAppliesTo('/app/tests/Gone.php', [])).toBe(false);
   });
 });
