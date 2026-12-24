@@ -147,19 +147,26 @@ export class CoverageJob {
   ) {}
 
   /**
-   * Lists PHP's modules for the engine of [folder] (criterion 27). False when no process of the folder may start: the
-   * engine's extension is not loaded, PHP does not start, or the run was cancelled.
+   * Lists PHP's modules for the engine of [folder] (criterion 27) by running [probe] in [cwd]: `testo.php`, or under a
+   * prefix the prefix (S10 criterion 12). False when no process of the folder may start: the engine's extension is not
+   * loaded, PHP does not start, or the run was cancelled.
    */
-  async admit(folder: vscode.WorkspaceFolder, php: string, cwd: string, token: StopToken): Promise<boolean> {
+  async admit(
+    folder: vscode.WorkspaceFolder,
+    php: string,
+    probe: { readonly file: string; readonly leading: readonly string[] },
+    cwd: string,
+    token: StopToken,
+  ): Promise<boolean> {
     const { engine } = readCoverageSettings(folder.uri);
     if (engine === 'none') {
       return true;
     }
-    const probe = await listPhpModules(php, cwd, [], token);
-    if (probe === undefined) {
+    const modules = await listPhpModules(probe.file, cwd, probe.leading, token);
+    if (modules === undefined) {
       return false;
     }
-    const verdict = probeVerdict(probe, engine, php);
+    const verdict = probeVerdict(modules, engine, php);
     if (verdict.kind === 'run') {
       return true;
     }

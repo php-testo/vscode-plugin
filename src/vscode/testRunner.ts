@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { buildInvocations } from '../testo/commandLine';
-import { containerCwdWarning, coverageRefusal, debugRefusal, prefixStartError, processCommand } from '../testo/containerCommand';
+import { containerCwdWarning, coverageRefusal, debugRefusal, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import type { HistoryProfile } from '../testo/retention';
 import { locationKey, runLabel } from '../testo/runArchive';
@@ -281,7 +281,7 @@ export class TestRunner {
       void vscode.window.showErrorMessage(message);
       return;
     }
-    if (job.coverage !== undefined && !(await job.coverage.admit(folder, settings.php, cwd, token))) {
+    if (job.coverage !== undefined && !(await job.coverage.admit(folder, settings.php, probeCommand(prefix, settings.php, mapper.toContainer(cwd)), cwd, token))) {
       return;
     }
     const testoVersion = job.coverage === undefined ? undefined : installedTestoVersion(executable);
