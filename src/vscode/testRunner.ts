@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as readline from 'node:readline';
 import * as vscode from 'vscode';
-import { runsOnlyInSubclasses } from '../testo/abstractItems';
 import { buildInvocations } from '../testo/commandLine';
 import { debugEnvironment, debugPhpArguments, debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
@@ -76,16 +75,9 @@ export class TestRunner {
   }
 
   private startJob(request: vscode.TestRunRequest, debugPort: number | undefined): RunJob {
-    const abstract: vscode.TestItem[] = [];
-    const byFolder = this.targetsByFolder(request, abstract);
-    const run = this.controller.createTestRun(request);
-    for (const item of abstract) {
-      run.skipped(item);
-      run.appendOutput(`Skipped ${item.label}: an abstract class runs only in its subclasses; run those.\r\n`, undefined, item);
-    }
     return {
-      run,
-      byFolder,
+      run: this.controller.createTestRun(request),
+      byFolder: this.targetsByFolder(request),
       started: new StartedTests(),
       copies: copyOutcomes(this.tree, request.include ?? this.tree.roots()),
       processes: { next: 0 },
@@ -125,13 +117,10 @@ export class TestRunner {
   }
 
   /**
-   * The requested locations of each workspace folder; undefined locations run the whole folder. An item that would run
-   * nothing, being of an abstract class, goes to [abstract] instead.
+   * The requested locations of each workspace folder; undefined locations run the whole folder. A location's folder is
+   * that of its own file: a copy of an abstract test may lie in another folder than the item.
    */
-  private targetsByFolder(
-    request: vscode.TestRunRequest,
-    abstract: vscode.TestItem[],
-  ): Map<vscode.WorkspaceFolder, TestLocation[] | undefined> {
+  private targetsByFolder(request: vscode.TestRunRequest): Map<vscode.WorkspaceFolder, TestLocation[] | undefined> {
     const byFolder = new Map<vscode.WorkspaceFolder, TestLocation[] | undefined>();
     const excluded = new Set(request.exclude ?? []);
     if (request.include === undefined && excluded.size === 0) {
@@ -144,18 +133,12 @@ export class TestRunner {
     const items = excluded.size === 0 ? requested : selectTests(requested, excluded, (item) => this.tree.childrenOf(item));
     for (const item of items) {
       const location = this.tree.locationOf(item);
-      const folder = item.uri === undefined ? undefined : vscode.workspace.getWorkspaceFolder(item.uri);
-      if (location === undefined || folder === undefined) {
-        continue;
+      for (const target of location === undefined ? [] : runTargets(this.tree, item, location)) {
+        const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(target.path));
+        if (folder !== undefined) {
+          byFolder.set(folder, [...(byFolder.get(folder) ?? []), target]);
+        }
       }
-      const isAbstract = (candidate: vscode.TestItem): boolean => this.tree.copiesOf(candidate) !== undefined;
-      if (runsOnlyInSubclasses(isAbstract(item), this.tree.childrenOf(item).map(isAbstract))) {
-        abstract.push(item);
-        continue;
-      }
-      const targets = byFolder.get(folder) ?? [];
-      targets.push(...runTargets(this.tree, item, location));
-      byFolder.set(folder, targets);
     }
     return byFolder;
   }
