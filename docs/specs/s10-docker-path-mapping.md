@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Version | 0.3 (review round 2: a staging folder in every prefixed run, Infection's coverage copy staged, the process group stopped, files copied back, PHP's own arguments, a Windows host without mappings) |
-| Date | 2026-12-23 |
+| Version | 0.4 (#527: criterion 13's kill script without `--`, which dash and busybox read as a pid; criterion 8 quotes the echoed command; assumption 7: a prefix that joins its arguments (`ssh`) runs no test, kept for later, Q7. 0.3, review round 2: a staging folder in every prefixed run, Infection's coverage copy staged, the process group stopped, files copied back, PHP's own arguments, a Windows host without mappings) |
+| Date | 2026-12-24 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#499, note rev 10) |
-| Item | #499 (parent #490); map `docs/feature-map.md` row F9, slice S10, §1.1, §1.6 |
+| Approved by | the lead, under the person's delegation: v0.3 on 2026-12-23 (#499, note rev 10), v0.4 on 2026-12-24 (#527, note rev 5) |
+| Item | #499, amended by #527 (parent #490); map `docs/feature-map.md` row F9, slice S10, §1.1, §1.6 |
 
 Prefixes:
 
@@ -33,6 +33,7 @@ A project whose PHP runs in a container (Docker Compose without Dev Containers, 
 **Out of scope, kept for later (not dropped):**
 - Debug through a prefix (map F6, F9): Xdebug in the container must reach PHP Debug on the host (`xdebug.client_host`) and PHP Debug needs its own `pathMappings` (`X:package.json:270-273`). A new «later» map row; until then criterion 22 (Q4).
 - An interpreter picker as in PhpStorm (map F9), and SSH report copy-back (`PS:tests/run/TestoReportTarget.kt:25-39`): with a prefix the user names the command.
+- A prefix that joins its arguments into one command string (`ssh host …`, map F9): it needs every argument quoted for the remote shell (assumption 7, Q7). Meanwhile a Remote-SSH window reaches an SSH host (assumption 6).
 
 ## Assumptions
 
@@ -42,7 +43,7 @@ A project whose PHP runs in a container (Docker Compose without Dev Containers, 
 4. **Checked on Windows 11 with Docker 29.8.2 and Compose 5.5.1 (review round 1):** `docker compose exec -T` passes piped stdio and PHP's exit code; it passes no host variable; without `-w` PHP runs in the image's `WORKDIR`; killing the client, even its whole process tree, leaves PHP running in the container, and its output keeps arriving. Linux and macOS hosts are not checked.
 5. **The client runs on the host** with the host working directory as `cwd`, so `docker compose` finds `compose.yaml` from there upwards.
 6. **Remote windows.** In Remote-WSL, Remote-SSH and Dev Containers the extension runs where the workspace is (criterion 23); a container on that remote host needs S10 there as it does locally.
-7. **The prefix enters a running container and passes the argument list through unchanged**, as `docker compose exec`, `docker exec` and `podman exec` do. A prefix that starts a new container (`docker compose run`, where PHP is PID 1) or joins arguments into a string (`ssh`) runs tests, but its Cancel ends at criterion 14.
+7. **The prefix passes the argument list through unchanged**, as `docker compose exec`, `docker exec` and `podman exec` do. A prefix that starts a new container (`docker compose run`, where PHP is PID 1) runs tests, but its Cancel ends at criterion 14. A prefix that joins its arguments into one string for a remote shell (`ssh`) runs no test: that shell splits criterion 9's script, so the pid file is not written and `shift` or `exec` fails (checked 2026-12-24 by running the joined string in dash and bash).
 
 ## Current state
 
@@ -60,7 +61,7 @@ Every setting is read from the process's workspace folder. «Mapped» means: the
 
 ### Settings
 
-1. When the extension activates, it shall contribute `testo.commandPrefix` (string array, default `[]`) and `testo.pathMappings` (array of `{ "host": string, "container": string }`, default `[]`), scope `resource`; `host` is absolute or relative to the workspace folder (Q1, Q2).
+1. When the extension activates, it shall contribute `testo.commandPrefix` (string array, default `[]`) and `testo.pathMappings` (array of `{ "host": string, "container": string }`, default `[]`), scope `resource`; `host` is absolute or relative to the workspace folder (Q1, Q2). The description of `testo.commandPrefix` shall say that the prefix must pass its arguments on unchanged, as `docker compose exec` does, and that `ssh` does not (assumption 7, Q7).
 2. If a mapping has an empty `host`, or a `container` that does not start with `/`, then the extension shall ignore that entry and show once per settings change «testo.pathMappings: entry <n> is ignored: <reason>.»
 
 ### Command
@@ -70,7 +71,7 @@ Every setting is read from the process's workspace folder. «Mapped» means: the
 5. When the extension builds a command, it shall send the mapped script and the mapped `--config`, and `--path` relative to the working directory as today.
 6. If `testo.pathMappings` is not empty and the working directory or the script is under no mapping, or a prefix is set on a Windows host with no mappings (assumption 3), then the extension shall start no process for that folder and show «<path> is not under any entry of testo.pathMappings.» (with no mappings: «Set testo.pathMappings: a Windows path cannot reach the container.»)
 7. If a prefix is set, mappings are set and no element contains `${containerCwd}`, then the extension shall run and show once per settings change «testo.commandPrefix has no ${containerCwd}: Testo runs in the container's default directory.»
-8. When a process starts under a prefix, the line that echoes the command shall show the whole command, prefix and wrapper included.
+8. When a process starts under a prefix, the line that echoes the command shall show the whole command, prefix and wrapper included, quoted for a POSIX shell: an element that is empty or holds a character other than a letter, a digit or one of `_@%+=:,./-` is written in single quotes, each `'` in it as `'\''`, so that the line pasted into `sh` runs the same argument list (e.g. `sh -c 'echo $$ > "$1"; shift; exec "$@"' testo /app/.testo-staging/<run id>/p1.pid php …`).
 9. When a process starts under a prefix, the extension shall wrap PHP as the argument elements `sh`, `-c`, `echo $$ > "$1"; shift; exec "$@"`, `testo`, the mapped pid file, then `env` and one `<name>=<value>` per variable when there are any, then `<php>` and the rest (no shell on the host, so no quotes around the script), the pid file being `<working directory>/.testo-staging/<run id>/p<N>.pid` (criterion 18) (Q6).
 10. If the prefix's client cannot start, then the extension shall show «Could not start <first element>: <reason>. Check testo.commandPrefix.»
 11. While a prefix is set, the extension shall pass every variable it sets for a process (`S6:` criterion 5 `XDEBUG_MODE=coverage`, and any later setting such as S11's `testo.env`) inside the wrapper as `env <name>=<value>…` before PHP, so they reach PHP in the container (Q4). Without a prefix they stay in the process's environment as today: the extension cannot see a wrapper inside `testo.php`, which must pass them on itself.
@@ -78,7 +79,7 @@ Every setting is read from the process's workspace folder. «Mapped» means: the
 
 ### Stopping
 
-13. When the user cancels a run under a prefix, the extension shall run the prefix, with criterion 3's `${containerCwd}` replacement, followed by `sh`, `-c`, `kill -TERM -- -"$1" 2>/dev/null || kill -TERM "$1"`, `testo`, `<pid>` for each running process whose pid file exists (its process group first, so Infection's workers stop too; the process alone when it leads no group), then end its client, and shall wait at most 10 seconds for the process's output to close.
+13. When the user cancels a run under a prefix, the extension shall run the prefix, with criterion 3's `${containerCwd}` replacement, followed by `sh`, `-c`, `kill -TERM -"$1" 2>/dev/null || kill -TERM "$1"`, `testo`, `<pid>` for each running process whose pid file exists (its process group first, so Infection's workers stop too; the process alone when it leads no group; no `--` before the negative pid, because dash and busybox read a `--` after the signal as a pid), then end its client, and shall wait at most 10 seconds for the process's output to close.
 14. If a process's output has not closed 10 seconds after a cancel, then the extension shall stop reading it, end the run, and show «Testo may still be running in the container (pid <pid>).», without « (pid <pid>)» when no pid file was written; S9's criterion 9 for an Infection process reads this as «not confirmed».
 
 ### Paths back
@@ -131,6 +132,7 @@ Every setting is read from the process's workspace folder. «Mapped» means: the
 4. **Variables through the wrapper as `env name=value`, and Debug under a prefix refused until the «later» row?** Recommended: yes to both. Variables of the client do not reach the container (assumption 4); `env` keeps their meaning (`XDEBUG_MODE` overrides `xdebug.mode`, `S3:` assumption 3), which a `-d` argument would not. Debug needs Xdebug to reach the host and PHP Debug's own mappings. Why it matters: criteria 11, 22, a new map row.
 5. **Declare `extensionKind: ["workspace"]`?** Recommended: yes; it states what remote windows need instead of relying on VS Code's default, which the typings do not name. Why it matters: criterion 23.
 6. **Stop PHP in the container through a `sh` wrapper that records its pid, and `kill -TERM` its process group (else the process) through the prefix on cancel?** Recommended: yes: killing the client leaves PHP running (assumption 4), so a run would hang until the tests end and Infection could never stop. Alternatives: a `testo.stopCommand` setting the user writes, or accepting the hang. Why it matters: criteria 9, 13, 14, `S9:` criterion 9.
+7. **Keep `ssh`-style prefixes for later, and only name the limit in the setting's description?** Recommended: yes. Supporting them means quoting every argument for the remote shell: a second way to build the command, which the stand check would have to cover. A Remote-SSH window already reaches an SSH host (assumption 6). Detecting `ssh` by name would miss wrappers that call it. Why it matters: criterion 1, assumption 7, map F9.
 
 ## Test plan
 
@@ -138,13 +140,13 @@ Every setting is read from the process's workspace folder. «Mapped» means: the
 |---|---|
 | 1, 2, 7 | Unit (`test/unit/pathMapping.test.ts`): valid and invalid entries, relative and absolute `host`, a Windows host; the warnings of criteria 2 and 7 once for one settings value and again after a change. |
 | 5, 6, 15, 17 | Unit on the mapper: longest prefix both ways, a path under no mapping, `/app2` against `/app`, drive and folder case on Windows; the folder check of criterion 6, a prefix on a Windows host without mappings; the folder plan starts no process in either case. |
-| 3, 4, 8–12 | Unit (`test/unit/commandLine.test.ts`): argv for `OT:TestoLaunchCommandTest.kt:89-100`'s case with the extension's paths and the wrapper as separate elements; `-d` arguments between `testo.php` and the script; `${containerCwd}` in two folders; no prefix; mappings without a prefix; Xdebug and PCOV under a prefix; the probe; the start error text. |
-| 13, 14 | Unit on the cancel plan with a fake clock: the kill command per process with `${containerCwd}` replaced, a closed output, a timeout, the message with and without a pid. |
+| 3, 4, 8–12 | Unit (`test/unit/commandLine.test.ts`): argv for `OT:TestoLaunchCommandTest.kt:89-100`'s case with the extension's paths and the wrapper as separate elements; the echoed line of criterion 8 for that case, with an empty element and an element with `'`; `-d` arguments between `testo.php` and the script; `${containerCwd}` in two folders; no prefix; mappings without a prefix; Xdebug and PCOV under a prefix; the probe; the start error text. |
+| 13, 14 | Unit on the cancel plan with a fake clock: the kill command per process with `${containerCwd}` replaced and its script equal to criterion 13's string, a closed output, a timeout, the message with and without a pid. |
 | 15, 16 | Unit (`test/unit/runReader.test.ts`, `resultPlacement.test.ts`): the recorded output `V:test/fixtures/output/s2.1-one-data-set.txt` with `/w` mapped to the fixture folder places every result on its discovered item; a frame; a staged `testoReport`, a mapped one, a raw one. |
 | 18–20, 25 | Unit (`test/unit/staging.test.ts`) with fake files: the folder made before a run without outputs; mapped and unmapped run folder; a failed copy; a failed delete with one notice per run; two processes of one run; cleanup order; Infection's coverage copy deleted, not copied back. |
-| 22, 23 | Unit: the Debug refusal; `package.json` declares `extensionKind`. |
+| 1, 22, 23 | Unit: the Debug refusal; `package.json` declares `extensionKind`, and the description of `testo.commandPrefix` names `ssh`. |
 | 21, 24 | Unit in the S7 and S9 modules with mapped fixtures, once built. |
-| 3, 13, 15, 19 | Stand check on Windows and Linux: `test/fixtures/workspace` in a `php:8.x-cli` Compose service mounted at `/app`, prefix `["docker","compose","exec","-T","-w","${containerCwd}","app"]`, mapping `{ "host": ".", "container": "/app" }`: Run all marks every discovered item, a failure links to the host file, the HTML report opens, `.testo-staging` is gone after the run, Cancel during a slow test stops PHP in the container; on Linux also a mutation run with `--threads=4` cancelled, with `ps` in the container showing no worker left. |
+| 3, 13, 15, 19 | Stand check on Windows and Linux: `test/fixtures/workspace` in a `php:8.x-cli` Compose service mounted at `/app`, prefix `["docker","compose","exec","-T","-w","${containerCwd}","app"]`, mapping `{ "host": ".", "container": "/app" }`: Run all marks every discovered item, a failure links to the host file, the HTML report opens, `.testo-staging` is gone after the run, Cancel during a slow test stops PHP in the container; on Linux also a mutation run with `--threads=4` cancelled, with `ps` in the container showing no worker left, once on a Debian `php:8.x-cli` image (dash) and once on an Alpine one (busybox `sh`). |
 
 ## Task slices (build order)
 
