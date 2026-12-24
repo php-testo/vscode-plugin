@@ -52,6 +52,7 @@ describe('Testo run configuration form (S11.2)', () => {
       await until(() => api.configForm.state === undefined);
     }
     await configuration().update('profiles', undefined, vscode.ConfigurationTarget.Workspace);
+    await configuration().update('profiles', undefined, vscode.ConfigurationTarget.Global);
     await configuration().update('runnerOptions', undefined, vscode.ConfigurationTarget.Workspace);
   });
 
@@ -143,15 +144,105 @@ describe('Testo run configuration form (S11.2)', () => {
     const id = entry('Unnamed');
     await api.configForm.receive({ type: 'setName', id, name: 'From form' });
     await api.configForm.receive({ type: 'setField', id, key: 'groups', value: ['arithmetic'] });
+    const earlier = api.latestReports().find((report) => report.format === 'html')?.path;
 
     await api.configForm.receive({ type: 'run' });
 
     assert.ok(api.namedProfiles.find('From form', 'run'), 'the saved profile exists');
     const html = api.latestReports().find((report) => report.format === 'html');
     assert.ok(html, 'the run wrote its reports');
+    assert.notEqual(html.path, earlier, 'the reports are those of this run');
     const runFolder = path.dirname(path.dirname(html.path));
     const record = JSON.parse(fs.readFileSync(path.join(runFolder, 'run.json'), 'utf8')) as { processes: { command: string[] }[] };
     const command = record.processes[0]?.command ?? [];
     assert.equal(command[command.indexOf('--group') + 1], 'arithmetic');
+  });
+
+  // Criterion 19, review point 6: Run waits for a changed existing profile too, and runs it with the saved filter.
+  it('runs an existing profile with the filter just saved', async function () {
+    this.timeout(120000);
+    await configuration().update('profiles', [{ name: 'Existing', kinds: ['run'], groups: ['no-such-group'] }], vscode.ConfigurationTarget.Workspace);
+    await until(() => api.namedProfiles.find('Existing', 'run') !== undefined);
+    await vscode.commands.executeCommand('testo.editRunConfigurations');
+    const id = entry('Existing');
+    await api.configForm.receive({ type: 'select', id });
+    await api.configForm.receive({ type: 'setField', id, key: 'groups', value: ['arithmetic'] });
+    const earlier = api.latestReports().find((report) => report.format === 'html')?.path;
+
+    await api.configForm.receive({ type: 'run' });
+
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html && html.path !== earlier, 'the run wrote its own reports');
+    const record = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(html.path)), 'run.json'), 'utf8')) as { processes: { command: string[] }[] };
+    const command = record.processes[0]?.command ?? [];
+    assert.equal(command[command.indexOf('--group') + 1], 'arithmetic');
+  });
+
+  // Criterion 11: a built-in profile's gear and the command open the folder defaults of the active editor's folder.
+  // The fixture has one folder, so this does not tell the active editor's folder from the first one.
+  it("opens at the active editor's folder defaults from the command and from a built-in profile's gear", async () => {
+    const folderId = `folder:${vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? ''}`;
+    await vscode.window.showTextDocument(vscode.Uri.file(path.join(folder, 'tests', 'MathTest.php')));
+    await vscode.commands.executeCommand('testo.editRunConfigurations');
+    assert.equal(view().selected, folderId);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await until(() => api.configForm.state === undefined);
+
+    api.debugProfile.configureHandler?.();
+    assert.equal(view().selected, folderId);
+  });
+
+  // Criterion 14: the Group names follow a discovery while the form is open.
+  it('offers a Group name a discovery found after the form opened', async function () {
+    this.timeout(60000);
+    const file = path.join(folder, 'tests', 'FormGroupTest.php');
+    await vscode.commands.executeCommand('testo.editRunConfigurations');
+    assert.ok(!view().groups.includes('form-scratch'));
+    try {
+      fs.writeFileSync(file, [
+        '<?php', '', 'declare(strict_types=1);', '', 'namespace Fixture\\Tests;', '', 'use Testo\\Assert;', 'use Testo\\Test;', '',
+        'final class FormGroupTest', '{', "    #[Test, \\Testo\\Filter\\Group('form-scratch')]", '    public function holds(): void', '    {',
+        '        Assert::same(1, 1);', '    }', '}', '',
+      ].join('\n'));
+      await until(() => view().groups.includes('form-scratch'), 30000);
+    } finally {
+      fs.rmSync(file, { force: true });
+    }
+  });
+
+  // Criterion 16: a profile of the user list is written back to the user settings.
+  it('writes an edited user profile back to the user list', async () => {
+    await configuration().update('profiles', [{ name: 'Mine', kinds: ['run'] }], vscode.ConfigurationTarget.Global);
+    await vscode.commands.executeCommand('testo.editRunConfigurations');
+    const id = entry('Mine');
+    assert.equal(view().entries.find((each) => each.id === id)?.detail, 'User');
+    await api.configForm.receive({ type: 'setField', id, key: 'runnerOptions', value: ['-q'] });
+    await api.configForm.receive({ type: 'save' });
+
+    assert.equal(view().dirty, false);
+    assert.deepEqual(configuration().inspect('profiles')?.globalValue, [{ name: 'Mine', kinds: ['run'], settings: { runnerOptions: ['-q'] } }]);
+    assert.equal(configuration().inspect('profiles')?.workspaceValue, undefined);
+  });
+
+  // Criterion 20: VS Code refuses to write into a settings file it cannot parse; the form keeps the edits and says why.
+  it('keeps the edits and names the reason when VS Code refuses the write', async () => {
+    const settingsFile = path.join(settingsFolder, 'settings.json');
+    const before = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : undefined;
+    fs.mkdirSync(settingsFolder, { recursive: true });
+    try {
+      fs.writeFileSync(settingsFile, '{ "testo.runnerOptions": [');
+      await vscode.commands.executeCommand('testo.editRunConfigurations');
+      await api.configForm.receive({ type: 'setField', id: view().selected, key: 'runnerOptions', value: ['--no-progress'] });
+      await api.configForm.receive({ type: 'save' });
+
+      assert.match(view().saveError ?? '', /^Could not save the Testo run configurations: .+\.$/);
+      assert.equal(view().dirty, true);
+    } finally {
+      if (before === undefined) {
+        fs.rmSync(settingsFile, { force: true });
+      } else {
+        fs.writeFileSync(settingsFile, before);
+      }
+    }
   });
 });
