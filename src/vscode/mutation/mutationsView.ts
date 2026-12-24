@@ -56,8 +56,19 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
         this.checkChangedLater();
       }
     };
+    // Edits made outside the editor too, such as a git checkout (#556 point 4).
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.php');
+    const onDisk = (uri: vscode.Uri): void => {
+      if (this.isRunFile(uri.fsPath)) {
+        this.checkChangedLater();
+      }
+    };
     this.subscriptions.push(
       this.view,
+      watcher,
+      watcher.onDidChange(onDisk),
+      watcher.onDidCreate(onDisk),
+      watcher.onDidDelete(onDisk),
       vscode.workspace.onDidChangeTextDocument((event) => { later(event.document); }),
       vscode.workspace.onDidSaveTextDocument(later),
       vscode.workspace.onDidCloseTextDocument(later),
