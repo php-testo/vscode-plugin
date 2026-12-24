@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AnnouncedReports,
+  nameNumber,
   NO_REPORT,
   numberedNames,
   pickEntries,
@@ -38,11 +39,14 @@ describe('RunReports: the end of a run (criteria 8, 14, 21)', () => {
   it('writes one output line per distinct written HTML report path', () => {
     const end = new RunReports(SETTINGS).end(false, [HTML_W, JUNIT_W, { ...HTML_W, folder: '/v' }, HTML_V]);
 
-    expect(end.lines).toEqual([`HTML report: ${HTML_W.path}`, `HTML report: ${HTML_V.path}`]);
+    expect(end.lines).toEqual([
+      { folder: '/w', text: `HTML report: ${HTML_W.path}` },
+      { folder: '/v', text: `HTML report: ${HTML_V.path}` },
+    ]);
   });
 
   it('opens nothing with autoOpen never and nothing armed, and offers the notification', () => {
-    expect(new RunReports(SETTINGS).end(false, [HTML_W])).toEqual({ lines: [`HTML report: ${HTML_W.path}`], open: [], notify: true });
+    expect(new RunReports(SETTINGS).end(false, [HTML_W])).toEqual({ lines: [{ folder: '/w', text: `HTML report: ${HTML_W.path}` }], open: [], notify: true });
   });
 
   it('opens each written HTML report once the way autoOpen names, with no notification', () => {
@@ -77,7 +81,14 @@ describe('RunReports: the end of a run (criteria 8, 14, 21)', () => {
     const run = new RunReports({ ...SETTINGS, autoOpen: 'tab' });
     run.arm(HTML_W.path, 'browser');
 
-    expect(run.end(true, [HTML_W])).toEqual({ lines: [`HTML report: ${HTML_W.path}`], open: [], notify: false });
+    expect(run.end(true, [HTML_W])).toEqual({ lines: [{ folder: '/w', text: `HTML report: ${HTML_W.path}` }], open: [], notify: false });
+  });
+
+  it('gives each line the folder of its own report, also when one path ends with another', () => {
+    const inner: WrittenReport = { format: 'html', path: '/x/report.html', name: 'HTML report', folder: '/a' };
+    const outer: WrittenReport = { format: 'html', path: '/y/x/report.html', name: 'HTML report', folder: '/b' };
+
+    expect(new RunReports(SETTINGS).end(false, [inner, outer]).lines.map((line) => line.folder)).toEqual(['/a', '/b']);
   });
 
   it('does not notify with notify off, or with no written HTML report', () => {
@@ -104,6 +115,19 @@ describe('pickEntries (criterion 9)', () => {
 describe('numberedNames (criterion 15)', () => {
   it('numbers a repeated name « 2», « 3» in announcement order', () => {
     expect(numberedNames(['HTML report', 'Coverage', 'HTML report', 'HTML report'])).toEqual(['HTML report', 'Coverage', 'HTML report 2', 'HTML report 3']);
+  });
+});
+
+describe('nameNumber (criteria 11, 15)', () => {
+  it('numbers a report name over the distinct HTML reports of the whole run, across workspace folders', () => {
+    const written = [HTML_W, JUNIT_W, HTML_W, HTML_V];
+
+    expect(nameNumber(HTML_W, written)).toBe(1);
+    expect(nameNumber(HTML_V, written)).toBe(2);
+  });
+
+  it('counts a report missing from the list as the first', () => {
+    expect(nameNumber(HTML_V, [])).toBe(1);
   });
 });
 

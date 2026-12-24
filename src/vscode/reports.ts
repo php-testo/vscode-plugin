@@ -5,6 +5,7 @@ import { htmlNeedsNewerTesto, reportArguments } from '../testo/commandLine';
 import { installedTestoVersion } from '../testo/installedVersion';
 import {
   AnnouncedReports,
+  nameNumber,
   NO_REPORT,
   pickEntries,
   reportSettings,
@@ -82,7 +83,11 @@ export class ReportService implements vscode.Disposable {
   }
 
   /** The user pressed the report button of [path] in the panel, or picked [action] in its menu (criteria 18, 19). */
-  async act(path: string, action: 'press' | ReportMenuAction): Promise<void> {
+  act(path: string, action: 'press' | ReportMenuAction): Promise<void> {
+    return this.logged(this.perform(path, action));
+  }
+
+  private async perform(path: string, action: 'press' | ReportMenuAction): Promise<void> {
     const effect = this.current?.act(path, action, readReportSettings(undefined).openIn);
     switch (effect?.kind) {
       case 'open':
@@ -125,9 +130,22 @@ export class ReportService implements vscode.Disposable {
   }
 
   private ended(id: string, written: readonly WrittenReport[]): RunEndActions {
-    this.folders.end(id, written);
+    const failure = this.folders.end(id, written);
+    if (failure !== undefined) {
+      this.log.error(failure);
+    }
     this.latest = written;
-    return { open: (report, how) => this.open(report, how, written), openOneOf: () => this.openOneOf(written) };
+    return {
+      open: (report, how) => this.logged(this.open(report, how, written)),
+      openOneOf: () => this.logged(this.openOneOf(written)),
+    };
+  }
+
+  /** [opening], with a failure (`openExternal` refused, a tab that cannot be made) written to the Testo output channel. */
+  private logged(opening: Promise<void>): Promise<void> {
+    return opening.catch((error: unknown) => {
+      this.log.error(`Cannot open the Testo report: ${error instanceof Error ? error.message : String(error)}`);
+    });
   }
 
   private async openOneOf(written: readonly WrittenReport[]): Promise<void> {
@@ -232,7 +250,7 @@ export class ReportRun {
    * Ends the run: records its written reports, then opens and notifies as criteria 14 and 21 say. Returns the output
    * lines of criterion 8, each with the workspace folder of its report.
    */
-  end(cancelled: boolean): { folder: string; text: string }[] {
+  end(cancelled: boolean): readonly { readonly folder: string; readonly text: string }[] {
     const written = this.announced.written();
     const decided = this.decisions.end(cancelled, written, this.announced.announcedPaths());
     this.showButtons();
@@ -247,15 +265,10 @@ export class ReportRun {
         }
       });
     }
-    return decided.lines.map((text) => ({ folder: written.find((report) => text.endsWith(report.path))?.folder ?? '', text }));
+    return decided.lines;
   }
 }
 
 /** The label VS Code gives `revealFileInOS` here. */
 const REVEAL_LABEL = revealLabel(process.platform);
 
-/** The number of [report]'s name among the distinct HTML reports of its run: 1, 2 … (criterion 15). */
-function nameNumber(report: WrittenReport, written: readonly WrittenReport[]): number {
-  const sameName = pickEntries(written).filter((entry) => entry.report.name === report.name && entry.report.folder === report.folder);
-  return Math.max(1, sameName.findIndex((entry) => entry.report.path === report.path) + 1);
-}

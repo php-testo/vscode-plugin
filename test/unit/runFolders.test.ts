@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -58,6 +58,27 @@ describe('RunFolders (S5 criterion 5)', () => {
       folders: ['/w'],
       reports: [{ format: 'html', path: '/w/r.html', name: 'HTML report', folder: '/w' }],
     });
+  });
+
+  it('returns why run.json could not be written at the end instead of throwing, so the run still ends', () => {
+    const run = folders.start({ profile: 'run', folders: ['/w'] });
+    const record = path.join(storage, 'runs', run.id, 'run.json');
+    chmodSync(record, 0o444);
+    try {
+      let failure: string | undefined;
+      expect(() => {
+        failure = folders.end(run.id, []);
+      }).not.toThrow();
+      expect(failure).toMatch(/run\.json/);
+    } finally {
+      chmodSync(record, 0o644);
+    }
+  });
+
+  it('returns nothing when run.json was written', () => {
+    const run = folders.start({ profile: 'run', folders: ['/w'] });
+
+    expect(folders.end(run.id, [])).toBeUndefined();
   });
 
   it('keeps the 5 most recently started runs, counting the new one', () => {
