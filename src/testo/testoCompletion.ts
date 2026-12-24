@@ -1,6 +1,7 @@
 import type { Parser } from 'web-tree-sitter';
-import { importScopeAt } from '../discovery/importScope';
-import { inTestBody } from '../discovery/testoFile';
+import { importScopeOf, type ImportScope } from '../discovery/importScope';
+import { inTestBodyOf } from '../discovery/testoFile';
+import type { DiscoveryRules } from '../discovery/testoRules';
 import type { Insertion } from './generateTestMethod';
 import { attributeImport, snippetItems } from './templates';
 
@@ -12,12 +13,26 @@ export interface TestoCompletion {
   readonly use?: Insertion;
 }
 
-/** The items `test`, `data`, `bench` at [offset] of the file [path], or none outside a Testo class body (spec S8, criteria 2–5). */
-export function testoCompletions(path: string, source: string, offset: number, parser: Parser): TestoCompletion[] {
-  if (!inTestBody(path, source, offset, parser)) {
+/**
+ * The items `test`, `data`, `bench` at [offset] of the file [path], or none outside a Testo class body (spec S8,
+ * criteria 2–5). [rules] are those of the file's suite.
+ */
+export function testoCompletions(path: string, source: string, offset: number, parser: Parser, rules: DiscoveryRules = {}): TestoCompletion[] {
+  const tree = parser.parse(source);
+  if (tree === null) {
     return [];
   }
-  const scope = importScopeAt(source, parser, offset);
+  try {
+    if (!inTestBodyOf(path, tree.rootNode, offset, rules)) {
+      return [];
+    }
+    return completionsIn(importScopeOf(tree.rootNode, offset));
+  } finally {
+    tree.delete();
+  }
+}
+
+function completionsIn(scope: ImportScope): TestoCompletion[] {
   return snippetItems.map((item) => {
     const reference = item.attribute === undefined ? undefined : attributeImport(scope, item.attribute);
     return {

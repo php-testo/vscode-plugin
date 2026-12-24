@@ -25,13 +25,14 @@ export function importScopeAt(source: string, parser: Parser, offset: number): I
     return { imports: new Map(), declared: new Set(), insertAt: 0, afterUse: false };
   }
   try {
-    return scopeOf(tree.rootNode, offset);
+    return importScopeOf(tree.rootNode, offset);
   } finally {
     tree.delete();
   }
 }
 
-function scopeOf(root: Node, offset: number): ImportScope {
+/** [importScopeAt] in a tree parsed already. */
+export function importScopeOf(root: Node, offset: number): ImportScope {
   let insertAt = fileHeaderEnd(root);
   let statements = root.namedChildren;
   let afterUse = false;

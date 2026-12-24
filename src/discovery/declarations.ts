@@ -2,7 +2,7 @@ import type { Node, Parser } from 'web-tree-sitter';
 import { dataSetsOfBody, type DataSetSource } from './dataSets';
 import { NameScope } from './nameScope';
 import { argumentAt, argumentsOf, stringLiteral } from './phpValues';
-import { DATA_ATTRIBUTES, TestoAttributes } from './testoRules';
+import { DATA_ATTRIBUTES, TestoAttributes, type Declaration, type MethodDeclaration } from './testoRules';
 
 /**
  * Where a `#[DataProvider]` takes its data sets from: `'name'`, a method of the class the test runs in or else a
@@ -103,12 +103,28 @@ export function readDeclarations(source: string, parser: Parser): FileDeclaratio
     return { classes: [], functions: [] };
   }
   try {
-    const reader = new DeclarationReader();
-    reader.readStatements(tree.rootNode.namedChildren);
-    return { classes: reader.classes, functions: reader.functions };
+    return readDeclarationsOf(tree.rootNode);
   } finally {
     tree.delete();
   }
+}
+
+/** [readDeclarations] of a tree parsed already. */
+export function readDeclarationsOf(root: Node): FileDeclarations {
+  const reader = new DeclarationReader();
+  reader.readStatements(root.namedChildren);
+  return { classes: reader.classes, functions: reader.functions };
+}
+
+/** What Testo's rules read of a declaration, with [attributes] (its own, or inherited ones too). */
+export function declarationOf(declared: DeclaredClass | DeclaredCallable, attributes: readonly DeclaredAttribute[]): Declaration {
+  return { name: declared.name, attributes: attributes.map((attribute) => attribute.name), modifiers: declared.modifiers };
+}
+
+/** [declarationOf] for a method, with its return type. */
+export function methodDeclarationOf(method: DeclaredCallable, attributes: readonly DeclaredAttribute[]): MethodDeclaration {
+  const declaration = declarationOf(method, attributes);
+  return method.returnType === undefined ? declaration : { ...declaration, returnType: method.returnType };
 }
 
 class DeclarationReader {

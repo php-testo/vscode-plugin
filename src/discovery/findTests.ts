@@ -1,6 +1,8 @@
 import type { Parser } from 'web-tree-sitter';
 import type { DataSetSource } from './dataSets';
 import {
+  declarationOf,
+  methodDeclarationOf,
   readDeclarations,
   type DeclaredAttribute,
   type DeclaredCallable,
@@ -11,7 +13,7 @@ import {
 import { classAttributes, methodAttributes, methodOf, methodsOf, type ClassMethod } from './hierarchy';
 import { symbolsOf, type SymbolTable } from './symbols';
 import { testChildren, type FoundChild } from './testChildren';
-import { isRectorCase, kindsOfFunction, kindsOfMethod, type Declaration, type DiscoveryRules, type MethodDeclaration, type TestKind } from './testoRules';
+import { isRectorCase, kindsOfFunction, kindsOfMethod, type Declaration, type DiscoveryRules, type TestKind } from './testoRules';
 
 export type { FoundChild } from './testChildren';
 export type { DiscoveryRules, NamingConvention } from './testoRules';
@@ -238,13 +240,4 @@ function providerOf(
   const cls = symbols.classOf(provider.owner);
   const method = cls === undefined ? undefined : methodOf(cls, provider.method, symbols);
   return method?.method.modifiers.has('static') === true ? { provider: method.method, file: symbols.fileOf(method.declaredBy) } : undefined;
-}
-
-function declarationOf(declared: DeclaredClass | DeclaredCallable, attributes: readonly DeclaredAttribute[]): Declaration {
-  return { name: declared.name, attributes: attributes.map((attribute) => attribute.name), modifiers: declared.modifiers };
-}
-
-function methodDeclarationOf(method: DeclaredCallable, attributes: readonly DeclaredAttribute[]): MethodDeclaration {
-  const declaration = declarationOf(method, attributes);
-  return method.returnType === undefined ? declaration : { ...declaration, returnType: method.returnType };
 }

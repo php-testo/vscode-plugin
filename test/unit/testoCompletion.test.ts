@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
 import { loadPhpParser } from '../../src/discovery/phpParser';
+import type { DiscoveryRules } from '../../src/discovery/testoRules';
 import { testoCompletions } from '../../src/testo/testoCompletion';
+import { countingParser } from './countingParser';
 
 let parser: Parser;
 
@@ -67,5 +69,22 @@ describe('testoCompletions (spec S8, criteria 2-5)', () => {
   it('offers nothing outside a class body of a Testo file', () => {
     expect(completions('Service.php', '<?php\nfinal class Service {\n    <caret>\n}\n')).toEqual([]);
     expect(completions('CalcTest.php', '<?php\nfinal class CalcTest {\n    public function testA(): void { <caret> }\n}\n')).toEqual([]);
+  });
+
+  it('takes the folder rules: a NamingConventionPlugin case not named …Test gets the items', () => {
+    const rules: DiscoveryRules = { convention: { caseSuffix: 'Case', testPrefix: 'check', allowPrivate: false } };
+    const text = '<?php\nfinal class CalcCase {\n    public function checkSum(): void {}\n    <caret>\n}\n';
+    const offset = text.indexOf('<caret>');
+    const source = text.replace('<caret>', '');
+    expect(testoCompletions('/ws/tests/Calc.php', source, offset, parser)).toEqual([]);
+    const items = testoCompletions('/ws/tests/Calc.php', source, offset, parser, rules);
+    expect(items.map((item) => item.label)).toEqual(['test', 'data', 'bench']);
+  });
+
+  it('parses the file once per request', () => {
+    const counting = countingParser(parser);
+    const text = '<?php\nnamespace App;\nfinal class CalcTest {\n    <caret>\n}\n';
+    testoCompletions('/ws/tests/CalcTest.php', text.replace('<caret>', ''), text.indexOf('<caret>'), counting.parser);
+    expect(counting.parses()).toBe(1);
   });
 });
