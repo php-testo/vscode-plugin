@@ -38,7 +38,8 @@ export function generateTestMethod(
   try {
     const cls = classAt(tree.rootNode, offset);
     const body = cls?.childForFieldName('body');
-    if (cls === undefined || body === null || body === undefined || !isTesto(cls, source, parser)) {
+    // A method body without its `}` takes the class's: the class body then ends in a missing brace.
+    if (cls === undefined || body === null || body === undefined || body.lastChild?.isMissing !== false || !isTesto(cls, source, parser)) {
       return undefined;
     }
     const anchor = anchorOf(body, offset);
@@ -47,14 +48,17 @@ export function generateTestMethod(
     const reference = attributeImport(importScopeAt(source, parser, cls.startIndex), '\\Testo\\Test');
     const method = lines.replace('#[Test]', `#[${reference.name}]`);
     const membersFollow = body.namedChildren.some((member) => member.startIndex >= anchor.endIndex);
-    const text = anchor.type === '{' ? `\n${method}${membersFollow ? '\n' : ''}` : `\n\n${method}`;
+    // `{}` on one line: the class's `}` goes on a line of its own.
+    const closingFollows = !membersFollow && body.lastChild.startIndex === anchor.endIndex;
+    const after = membersFollow ? '\n' : closingFollows ? `\n${lineIndent(source, cls.startIndex)}` : '';
+    const text = anchor.type === '{' ? `\n${method}${after}` : `\n\n${method}`;
     return { method: { offset: anchor.endIndex, text }, ...(reference.insert === undefined ? {} : { use: reference.insert }) };
   } finally {
     tree.delete();
   }
 }
 
-/** The innermost class declaration holding [offset]. */
+/** The innermost class declaration holding [offset]; none inside an anonymous class, which is no Testo class. */
 function classAt(root: Node, offset: number): Node | undefined {
   let found: Node | undefined;
   const visit = (node: Node): void => {
@@ -62,6 +66,9 @@ function classAt(root: Node, offset: number): Node | undefined {
       if (offset >= child.startIndex && offset <= child.endIndex) {
         if (child.type === 'class_declaration') {
           found = child;
+        } else if (child.type === 'anonymous_class') {
+          found = undefined;
+          return;
         }
         visit(child);
       }
