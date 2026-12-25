@@ -282,6 +282,19 @@ describe('PanelSession: the Tests view and the output view (S12 criteria 5–8, 
     expect(statesOf(tests).at(-1)?.runnable).toEqual([]);
   });
 
+  it('drops the run entries of a node whose Test Explorer item went away, at the next batch (14)', () => {
+    started();
+    session.runEnded(false);
+    expect(statesOf(tests).at(-1)?.runnable).toEqual(['0:1']);
+
+    host.items.clear();
+    session.itemsChanged();
+    timer.fire();
+
+    expect(statesOf(tests).at(-1)?.runnable).toEqual([]);
+    expect(session.itemOfNode('0:1')).toBeUndefined();
+  });
+
   it('selects the node and reveals the output view on Show Output, resolved or not (7)', () => {
     started();
     output.resolved = false;

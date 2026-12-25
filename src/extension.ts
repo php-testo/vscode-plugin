@@ -131,6 +131,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const clock = new ReplayClock();
   const panel = new PanelView(context.extensionUri, tree, (path, action) => void reports.act(path, action), clock.now, (): ProfileValues | undefined => runner.shownProfile);
   panel.session.setMinLevel(readMinLogLevel());
+  context.subscriptions.push(tree.onDidChangeFiles(() => { panel.session.itemsChanged(); }));
   const mutationArchive = new MutationArchive();
   const reports = new ReportService(context.storageUri ?? context.globalStorageUri, log, (buttons) => {
     panel.session.reports(buttons);

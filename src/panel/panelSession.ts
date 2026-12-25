@@ -203,6 +203,15 @@ export class PanelSession implements RunObserver {
     return this.targets.itemOf(this.model.state().nodes, nodeId);
   }
 
+  /**
+   * Test Explorer items were added or removed: the nodes' items are looked up again and posted with the next batch, so
+   * the node of a deleted test file loses its run entries (S12 criterion 14).
+   */
+  itemsChanged(): void {
+    this.targets.clear();
+    this.changed();
+  }
+
   expandAll(): void {
     this.views.tests.post({ type: 'expand' });
   }
