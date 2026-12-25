@@ -1,0 +1,128 @@
+/* Every colour comes from the theme; a control is at most 22 px high (spec S12, criterion 19). */
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px 6px 20px;
+}
+
+.empty {
+  padding: 8px 20px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.folder {
+  margin-bottom: 4px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.line .codicon {
+  flex: none;
+  color: var(--vscode-icon-foreground);
+}
+
+.label {
+  flex: 0 0 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.with-button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+input.text,
+select {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 4px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  font: inherit;
+}
+
+select {
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border-color: var(--vscode-dropdown-border, transparent);
+}
+
+input.text:focus,
+select:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.control-checkbox .line {
+  justify-content: flex-start;
+}
+
+input.check {
+  margin: 0;
+  accent-color: var(--vscode-checkbox-background);
+}
+
+.invalid input.text,
+.invalid select {
+  border-color: var(--vscode-inputValidation-errorBorder);
+}
+
+.problem {
+  margin: 0 0 2px calc(16px + 6px);
+  color: var(--vscode-errorForeground);
+}
+
+button.browse {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--vscode-icon-foreground);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+button.browse:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.footer {
+  margin-top: 4px;
+}
+
+button.all-options {
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.all-options:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}

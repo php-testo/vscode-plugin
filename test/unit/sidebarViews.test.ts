@@ -50,12 +50,9 @@ describe('the Testo container (S12 criterion 1)', () => {
     expect(ids.indexOf('testo.results')).toBeLessThan(ids.indexOf('testo.history'));
   });
 
-  it('puts a collapsed Settings webview first when it is there', () => {
-    const settings = testo.find((view) => view.id === 'testo.settings');
-    if (settings !== undefined) {
-      expect(ids[0]).toBe('testo.settings');
-      expect(settings).toMatchObject({ type: 'webview', visibility: 'collapsed', when: 'testo.enabled' });
-    }
+  it('holds Settings, Tests and History in that order, Settings a collapsed webview', () => {
+    expect(ids).toEqual(['testo.settings', 'testo.results', 'testo.history']);
+    expect(testo[0]).toEqual({ id: 'testo.settings', name: 'Settings', type: 'webview', visibility: 'collapsed', when: 'testo.enabled' });
   });
 
   it('no longer has the empty actions view or its welcome text', () => {

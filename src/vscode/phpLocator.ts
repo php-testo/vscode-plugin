@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { choosePhp, describePhp } from '../testo/phpBinary';
-import type { TestoSettings } from './settings';
+import { statSync } from 'node:fs';
+import { choosePhp, describePhp, phpOnPath, type PhpLookup } from '../testo/phpBinary';
+import { readSettings, type TestoSettings } from './settings';
 import type { DiscoveryLog } from './suiteConfigs';
 
 const DEVSENSE_PHP_TOOLS = 'devsense.phptools-vscode';
@@ -13,15 +14,7 @@ export class PhpLocator {
   constructor(private readonly log?: Pick<DiscoveryLog, 'info' | 'warn'>) {}
 
   async binaryOf(folder: vscode.WorkspaceFolder, settings: TestoSettings): Promise<string> {
-    const php = vscode.workspace.getConfiguration('php', folder.uri);
-    const chosen = await choosePhp({
-      prefixed: settings.commandPrefix.length > 0,
-      testoSetting: settings.php,
-      devsense: devsensePhpBin(),
-      executablePath: php.get<unknown>('executablePath'),
-      validateExecutablePath: php.get<unknown>('validate.executablePath'),
-      debugExecutablePath: php.get<unknown>('debug.executablePath'),
-    });
+    const chosen = await choosePhp(lookupOf(folder, settings, settings.php));
     const line = describePhp(folder.uri.fsPath, chosen);
     const failure = chosen.devsenseFailure === undefined ? undefined : `DEVSENSE PHP Tools gave no PHP: ${chosen.devsenseFailure}`;
     if (this.told.get(folder.uri.fsPath) !== `${line}\n${failure ?? ''}`) {
@@ -33,6 +26,36 @@ export class PhpLocator {
     }
     return chosen.php;
   }
+
+  /**
+   * The PHP a run of [folder] would use if `testo.php` were empty, for «Detected: <path>» (spec S12, criterion 19):
+   * `php` from the `PATH` as the file it names, undefined when the `PATH` has none. Nothing is written to the log.
+   */
+  async detected(folder: vscode.WorkspaceFolder): Promise<string | undefined> {
+    const settings = readSettings(folder.uri);
+    const chosen = await choosePhp(lookupOf(folder, settings, undefined));
+    if (chosen.source !== 'PATH' || settings.commandPrefix.length > 0) {
+      return chosen.php;
+    }
+    return phpOnPath({
+      path: process.env['PATH'],
+      pathExt: process.env['PATHEXT'],
+      platform: process.platform,
+      isFile: (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true,
+    });
+  }
+}
+
+function lookupOf(folder: vscode.WorkspaceFolder, settings: TestoSettings, testoSetting: unknown): PhpLookup {
+  const php = vscode.workspace.getConfiguration('php', folder.uri);
+  return {
+    prefixed: settings.commandPrefix.length > 0,
+    testoSetting,
+    devsense: devsensePhpBin(),
+    executablePath: php.get<unknown>('executablePath'),
+    validateExecutablePath: php.get<unknown>('validate.executablePath'),
+    debugExecutablePath: php.get<unknown>('debug.executablePath'),
+  };
 }
 
 /** `phpBin()` from the `activate()` export of DEVSENSE PHP Tools, when that extension is installed. */

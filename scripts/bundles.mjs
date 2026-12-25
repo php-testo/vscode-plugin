@@ -42,4 +42,13 @@ export const bundles = [
     target: 'es2022',
     outfile: 'dist/form.js',
   },
+  // The Settings view of the Testo sidebar.
+  {
+    entryPoints: ['media/settings/main.ts'],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    outfile: 'dist/settings.js',
+  },
 ];

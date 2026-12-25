@@ -18,6 +18,11 @@ const FOLDER_TARGET: Readonly<Record<ReturnType<typeof folderWriteLevel>, vscode
   workspace: vscode.ConfigurationTarget.Workspace,
 };
 
+/** Where a folder's keys are written (criterion 16), also by the Settings view of the Testo sidebar (spec S12, 21). */
+export function folderTarget(): vscode.ConfigurationTarget {
+  return FOLDER_TARGET[folderWriteLevel((vscode.workspace.workspaceFolders ?? []).length > 1)];
+}
+
 /** The editor tab «Testo Run Configurations» (spec S11, criteria 11–22); its edits live in [FormModel], here. */
 export class ConfigForm implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
@@ -158,13 +163,12 @@ export class ConfigForm implements vscode.Disposable {
       return false;
     }
     const writes = model.writes();
-    const multiRoot = (vscode.workspace.workspaceFolders ?? []).length > 1;
     this.saving = true;
     try {
       for (const write of writes.folders) {
         await vscode.workspace
           .getConfiguration('testo', vscode.Uri.parse(write.uri))
-          .update(write.key, write.value, FOLDER_TARGET[folderWriteLevel(multiRoot)]);
+          .update(write.key, write.value, folderTarget());
       }
       for (const [source, list] of Object.entries(writes.profiles)) {
         await vscode.workspace

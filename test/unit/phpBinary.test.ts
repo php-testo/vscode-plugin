@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { choosePhp, DEVSENSE_TIMEOUT_MS, describePhp, type PhpLookup } from '../../src/testo/phpBinary';
+import { choosePhp, DEVSENSE_TIMEOUT_MS, describePhp, phpOnPath, type PhpLookup } from '../../src/testo/phpBinary';
 
 const none: PhpLookup = {
   prefixed: false,
@@ -128,5 +128,24 @@ describe('describePhp', () => {
       'PHP for /w/app: /usr/bin/php8.2 (from php.executablePath)',
     );
     expect(describePhp('/w/app', { php: 'php', source: 'PATH' })).toBe('PHP for /w/app: php (from the PATH)');
+  });
+});
+
+describe('phpOnPath (S12 criterion 19, «Detected: <path>»)', () => {
+  const files = new Set(['/usr/local/bin/php', 'C:\\php\\php.exe', 'C:\\tools\\php.bat']);
+  const isFile = (path: string): boolean => files.has(path);
+
+  it('finds php in the first PATH directory that holds it', () => {
+    expect(phpOnPath({ path: '/usr/bin:/usr/local/bin', platform: 'linux', isFile })).toBe('/usr/local/bin/php');
+  });
+
+  it('on Windows tries the PATHEXT extensions in order, folders split at «;»', () => {
+    expect(phpOnPath({ path: 'C:\\tools;C:\\php', pathExt: '.EXE;.BAT', platform: 'win32', isFile })).toBe('C:\\tools\\php.bat');
+    expect(phpOnPath({ path: 'C:\\tools;C:\\php', pathExt: '.EXE', platform: 'win32', isFile })).toBe('C:\\php\\php.exe');
+  });
+
+  it('finds nothing when no directory holds php', () => {
+    expect(phpOnPath({ path: '/usr/bin', platform: 'linux', isFile })).toBeUndefined();
+    expect(phpOnPath({ path: undefined, platform: 'linux', isFile })).toBeUndefined();
   });
 });

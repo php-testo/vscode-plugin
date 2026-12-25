@@ -197,6 +197,13 @@
     "views": {
       "testo": [
         {
+          "id": "testo.settings",
+          "name": "Settings",
+          "type": "webview",
+          "visibility": "collapsed",
+          "when": "testo.enabled"
+        },
+        {
           "id": "testo.results",
           "name": "Tests",
           "type": "webview",
@@ -1493,7 +1500,7 @@
     "watch": "node esbuild.mjs --watch",
     "package": "node esbuild.mjs --production",
     "vsix": "vsce package --no-dependencies --out testo-vscode.vsix",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p media/panel && tsc --noEmit -p media/form && tsc --noEmit -p test/unit/panel/dom",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p media/panel && tsc --noEmit -p media/form && tsc --noEmit -p media/settings && tsc --noEmit -p test/unit/panel/dom",
     "lint": "eslint .",
     "test": "vitest run",
     "test:extension": "npm run build && tsc -p test/extension && vscode-test",

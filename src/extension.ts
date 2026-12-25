@@ -25,6 +25,7 @@ import { latestReport, mutationCatalog } from './testo/infection/catalog';
 import { registerMutations, type MutationsApi } from './vscode/mutation/registerMutations';
 import { HistoryLens } from './vscode/historyLens';
 import { PhpLocator } from './vscode/phpLocator';
+import { SETTINGS_VIEW_ID, SettingsView } from './vscode/settingsView';
 import { registerLaunchProvider, type LaunchHost } from './vscode/launchProvider';
 import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
@@ -74,6 +75,8 @@ export interface TestoExtensionApi {
   readonly configForm: ConfigForm;
   /** The «T» badge of Testo test files in the Explorer. */
   readonly testFiles: TestFileDecorations;
+  /** The Settings view of the Testo sidebar. */
+  readonly settingsView: SettingsView;
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -151,6 +154,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const namedProfiles = new NamedProfiles(controller, runner);
   namedProfiles.refresh();
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
+  const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); });
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
   for (const builtIn of [runProfile, debugProfile, coverageProfile, mutationProfile]) {
     builtIn.configureHandler = () => { configForm.open(); };
@@ -219,6 +223,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     namedProfiles,
     configForm,
     vscode.commands.registerCommand('testo.editRunConfigurations', () => { configForm.open(); }),
+    settingsView,
+    vscode.window.registerWebviewViewProvider(SETTINGS_VIEW_ID, settingsView),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (affectsMinLogLevel(event)) {
         panel.session.setMinLevel(readMinLogLevel());
@@ -267,6 +273,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     onDidStartRun: reports.onDidStartRun,
     configForm,
     testFiles,
+    settingsView,
   };
 }
 

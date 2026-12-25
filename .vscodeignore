@@ -2,11 +2,13 @@
 !dist/extension.js
 !dist/panel.js
 !dist/form.js
+!dist/settings.js
 !dist/codicon.css
 !dist/codicon.ttf
 !dist/*.wasm
 !media/panel/panel.css
 !media/form/form.css
+!media/settings/settings.css
 !media/panel/icons/**
 !resources/icon.png
 !resources/icons/**
