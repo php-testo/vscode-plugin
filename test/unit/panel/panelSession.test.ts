@@ -1,14 +1,30 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PanelSession, type PanelSink } from '../../../src/panel/panelSession';
+import { PanelSession, type PanelHost, type PanelSink } from '../../../src/panel/panelSession';
 import type { HostMessage } from '../../../src/panel/protocol';
 
 const STARTED = "##teamcity[testStarted name='a' locationHint='php_qn://C:/p/T.php::\\T::a' testType='test' nodeId='1' parentNodeId='0']";
 const SECOND = "##teamcity[testStarted name='b' nodeId='2' parentNodeId='0']";
 
-class FakeSink implements PanelSink {
+class FakeView implements PanelSink {
   resolved = true;
   readonly posted: HostMessage[] = [];
   reveals = 0;
+  readonly descriptions: string[] = [];
+
+  post(message: HostMessage): void {
+    this.posted.push(message);
+  }
+
+  reveal(): void {
+    this.reveals++;
+  }
+
+  describe(text: string): void {
+    this.descriptions.push(text);
+  }
+}
+
+class FakeHost implements PanelHost {
   opened: [string, string | undefined][] = [];
   files: [string, number][] = [];
   stored: string[] = [];
@@ -20,14 +36,6 @@ class FakeSink implements PanelSink {
 
   storeLevel(level: string): void {
     this.stored.push(level);
-  }
-
-  post(message: HostMessage): void {
-    this.posted.push(message);
-  }
-
-  reveal(): void {
-    this.reveals++;
   }
 
   open(locationHint: string, testType: string | undefined): void {
@@ -56,18 +64,23 @@ class FakeTimer {
   }
 }
 
-let sink: FakeSink;
+let host: FakeHost;
+let tests: FakeView;
+let output: FakeView;
 let timer: FakeTimer;
 let session: PanelSession;
 
 beforeEach(() => {
-  sink = new FakeSink();
+  host = new FakeHost();
+  tests = new FakeView();
+  output = new FakeView();
   timer = new FakeTimer();
-  session = new PanelSession(sink, timer.schedule, () => 0);
+  session = new PanelSession(host, { tests, output }, timer.schedule, () => 0);
 });
 
-const states = (): Extract<HostMessage, { type: 'state' }>[] =>
-  sink.posted.filter((message): message is Extract<HostMessage, { type: 'state' }> => message.type === 'state');
+const statesOf = (view: FakeView): Extract<HostMessage, { type: 'state' }>[] =>
+  view.posted.filter((message): message is Extract<HostMessage, { type: 'state' }> => message.type === 'state');
+const states = (): Extract<HostMessage, { type: 'state' }>[] => statesOf(tests);
 
 describe('PanelSession', () => {
   it('posts a cleared state with a new run number and released filter at once when a run starts', () => {
@@ -81,25 +94,25 @@ describe('PanelSession', () => {
   it('reveals the view once, at the first started test of a run', () => {
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
-    expect(sink.reveals).toBe(0);
+    expect(output.reveals).toBe(0);
 
     session.stdout(0, STARTED);
     session.stdout(0, SECOND);
-    expect(sink.reveals).toBe(1);
+    expect(output.reveals).toBe(1);
 
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
     session.stdout(0, STARTED);
-    expect(sink.reveals).toBe(2);
+    expect(output.reveals).toBe(2);
   });
 
   it('does not reveal a view that was never resolved', () => {
-    sink.resolved = false;
+    output.resolved = false;
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
     session.stdout(0, STARTED);
 
-    expect(sink.reveals).toBe(0);
+    expect(output.reveals).toBe(0);
   });
 
   it('batches the updates of a run into one post per 100 ms', () => {
@@ -127,7 +140,7 @@ describe('PanelSession', () => {
 
   it('sends the whole state when the webview is ready', () => {
     session.runStarted(['C:/p']);
-    sink.posted.length = 0;
+    tests.posted.length = 0;
     session.receive({ type: 'ready' });
 
     expect(states()).toHaveLength(1);
@@ -156,13 +169,13 @@ describe('PanelSession', () => {
     session.receive({ type: 'open', nodeId: '0:1' });
     session.receive({ type: 'open', nodeId: 'unknown' });
 
-    expect(sink.opened).toEqual([['php_qn://C:/p/T.php::\\T::a', 'test']]);
+    expect(host.opened).toEqual([['php_qn://C:/p/T.php::\\T::a', 'test']]);
   });
 
   it('opens the file reference the webview names (criterion 43)', () => {
     session.receive({ type: 'openFile', path: 'C:\\p\\T.php', line: 22 });
 
-    expect(sink.files).toEqual([['C:\\p\\T.php', 22]]);
+    expect(host.files).toEqual([['C:\\p\\T.php', 22]]);
   });
 
   it('starts at the level the setting holds and keeps it across runs', () => {
@@ -170,13 +183,13 @@ describe('PanelSession', () => {
     session.runStarted(['C:/p']);
 
     expect(states().at(-1)?.view.minLevel).toBe('warning');
-    expect(sink.stored).toEqual([]);
+    expect(host.stored).toEqual([]);
   });
 
   it('stores a level the user picks in the setting and posts it at once (criterion 36)', () => {
     session.receive({ type: 'setLevel', level: 'debug' });
 
-    expect(sink.stored).toEqual(['debug']);
+    expect(host.stored).toEqual(['debug']);
     expect(states().at(-1)?.view.minLevel).toBe('debug');
   });
 
@@ -184,7 +197,80 @@ describe('PanelSession', () => {
     session.expandAll();
     session.collapseAll();
 
-    expect(sink.posted).toEqual([{ type: 'expand' }, { type: 'collapse' }]);
+    expect(tests.posted).toEqual([{ type: 'expand' }, { type: 'collapse' }]);
+    expect(output.posted).toEqual([]);
+  });
+});
+
+describe('PanelSession: the Tests view and the output view (S12 criteria 5–8, 18)', () => {
+  const started = (): void => {
+    session.runStarted(['C:/p']);
+    session.processStarted(0, 'C:/p');
+    session.stdout(0, STARTED);
+    timer.fire();
+  };
+
+  it('posts one state to both views', () => {
+    session.runStarted(['C:/p']);
+
+    expect(statesOf(output).at(-1)).toEqual(statesOf(tests).at(-1));
+  });
+
+  it('shows a node selected in either view in both, at once (5)', () => {
+    started();
+    session.receive({ type: 'select', nodeId: '0:1' });
+
+    expect(statesOf(tests).at(-1)?.view.selected).toBe('0:1');
+    expect(statesOf(output).at(-1)?.view.selected).toBe('0:1');
+  });
+
+  it('filters both views by a counter, and a second press clears both (6)', () => {
+    started();
+    session.receive({ type: 'filter', status: 'failed' });
+    expect(statesOf(output).at(-1)?.view.filter).toBe('failed');
+    expect(statesOf(tests).at(-1)?.view.filter).toBe('failed');
+
+    session.receive({ type: 'filter', status: null });
+    expect(statesOf(output).at(-1)?.view.filter).toBeNull();
+    expect(statesOf(tests).at(-1)?.view.filter).toBeNull();
+  });
+
+  it('does not reveal the output view for a plain selection (7)', () => {
+    started();
+    const before = output.reveals;
+    session.receive({ type: 'select', nodeId: '0:1' });
+    session.select('0:1');
+
+    expect(output.reveals).toBe(before);
+  });
+
+  it('selects the node and reveals the output view on Show Output, resolved or not (7)', () => {
+    started();
+    output.resolved = false;
+    const before = output.reveals;
+    session.showOutput('0:1');
+
+    expect(output.reveals).toBe(before + 1);
+    expect(statesOf(tests).at(-1)?.view.selected).toBe('0:1');
+  });
+
+  it('reveals only the output view when the first test starts (8)', () => {
+    started();
+
+    expect(output.reveals).toBe(1);
+    expect(tests.reveals).toBe(0);
+  });
+
+  it("describes the output view by the selected node's name, else «whole run» (18)", () => {
+    started();
+    expect(output.descriptions.at(-1)).toBe('whole run');
+
+    session.receive({ type: 'select', nodeId: '0:1' });
+    expect(output.descriptions.at(-1)).toBe('a');
+
+    session.receive({ type: 'select', nodeId: null });
+    expect(output.descriptions.at(-1)).toBe('whole run');
+    expect(tests.descriptions).toEqual([]);
   });
 });
 
@@ -212,7 +298,7 @@ describe('PanelSession: report buttons (S5 criteria 15–19)', () => {
     session.receive({ type: 'report', path: '/r/report.html', action: 'press' });
     session.receive({ type: 'report', path: '/r/report.html', action: 'copy' });
 
-    expect(sink.reports).toEqual([
+    expect(host.reports).toEqual([
       ['/r/report.html', 'press'],
       ['/r/report.html', 'copy'],
     ]);

@@ -4,13 +4,25 @@ import { RunModel, type PanelState } from './model/runModel';
 import type { ReportButton } from '../testo/reportButton';
 import type { HostMessage, ReportAction, ViewState, WebviewMessage } from './protocol';
 
-/** What the session needs from the webview view: the VS Code side, or a fake in tests. */
+/** What the session needs from one webview view: the VS Code side, or a fake in tests. */
 export interface PanelSink {
   /** Whether VS Code has resolved the view: the user opened it at least once. */
   readonly resolved: boolean;
   post(message: HostMessage): void;
-  /** Shows the view without taking the focus. */
+  /** Shows the view without taking the focus, resolving it first when it is not. */
   reveal(): void;
+  /** Sets the description beside the view's title. */
+  describe(text: string): void;
+}
+
+/** The two views of a run: the sidebar's Tests view (summary row and tree) and the bottom output view (spec S12). */
+export interface PanelViews {
+  readonly tests: PanelSink;
+  readonly output: PanelSink;
+}
+
+/** What the session asks of the extension, whichever view a request came from. */
+export interface PanelHost {
   /** Opens the test a node's `locationHint` and `testType` name. */
   open(locationHint: string, testType: string | undefined): void;
   /** Opens [path] at [line], counted from 1, when the file exists. */
@@ -21,6 +33,9 @@ export interface PanelSink {
   report(path: string, action: ReportAction): void;
 }
 
+/** The output view's description while nothing is selected (S12 criterion 18). */
+const WHOLE_RUN = 'whole run';
+
 /** Runs [task] after [delay] milliseconds. */
 export type Schedule = (task: () => void, delay: number) => void;
 
@@ -28,8 +43,9 @@ export type Schedule = (task: () => void, delay: number) => void;
 const BATCH_MS = 100;
 
 /**
- * The panel's side in the extension host: it feeds the run model, posts its state to the webview in batches and
- * answers what the webview asks. It imports nothing from VS Code.
+ * The panel's side in the extension host: it feeds the run model, posts one state to both views in batches and answers
+ * what they ask, so a selection or a filter made in one shows in the other (S12 criteria 5, 6). It imports nothing from
+ * VS Code.
  */
 export class PanelSession implements RunObserver {
   private readonly model: RunModel;
@@ -37,9 +53,11 @@ export class PanelSession implements RunObserver {
   private view: ViewState = { filter: null, selected: null, minLevel: DEFAULT_LOG_LEVEL };
   private revealed = false;
   private scheduled = false;
+  private description: string | undefined;
 
   constructor(
-    private readonly sink: PanelSink,
+    private readonly host: PanelHost,
+    private readonly views: PanelViews,
     private readonly schedule: Schedule = (task, delay) => setTimeout(task, delay),
     now: () => number = Date.now,
   ) {
@@ -63,8 +81,8 @@ export class PanelSession implements RunObserver {
     this.model.stdout(process, line);
     if (!this.revealed && this.model.testsStarted > 0) {
       this.revealed = true;
-      if (this.sink.resolved) {
-        this.sink.reveal();
+      if (this.views.output.resolved) {
+        this.views.output.reveal();
       }
     }
     this.changed();
@@ -108,26 +126,28 @@ export class PanelSession implements RunObserver {
         return;
       case 'filter':
         this.view = { ...this.view, filter: message.status };
+        this.flush();
         return;
       case 'select':
         this.view = { ...this.view, selected: message.nodeId };
+        this.flush();
         return;
       case 'setLevel':
         this.setMinLevel(message.level);
-        this.sink.storeLevel(message.level);
+        this.host.storeLevel(message.level);
         return;
       case 'open': {
         const node = this.model.state().nodes[message.nodeId];
         if (node?.locationHint !== undefined) {
-          this.sink.open(node.locationHint, node.testType);
+          this.host.open(node.locationHint, node.testType);
         }
         return;
       }
       case 'report':
-        this.sink.report(message.path, message.action);
+        this.host.report(message.path, message.action);
         return;
       case 'openFile':
-        this.sink.openFile(message.path, message.line);
+        this.host.openFile(message.path, message.line);
         return;
     }
   }
@@ -149,12 +169,18 @@ export class PanelSession implements RunObserver {
     this.flush();
   }
 
+  /** Selects node [nodeId] and shows the output view, resolving it when it is not (S12 criterion 7). */
+  showOutput(nodeId: string): void {
+    this.select(nodeId);
+    this.views.output.reveal();
+  }
+
   expandAll(): void {
-    this.sink.post({ type: 'expand' });
+    this.views.tests.post({ type: 'expand' });
   }
 
   collapseAll(): void {
-    this.sink.post({ type: 'collapse' });
+    this.views.tests.post({ type: 'collapse' });
   }
 
   /** Posts the state within the batch window. */
@@ -170,6 +196,15 @@ export class PanelSession implements RunObserver {
   }
 
   private flush(): void {
-    this.sink.post({ type: 'state', run: this.run, state: this.model.state(), view: this.view });
+    const state = this.model.state();
+    const message: HostMessage = { type: 'state', run: this.run, state, view: this.view };
+    this.views.tests.post(message);
+    this.views.output.post(message);
+    const selected = this.view.selected === null ? undefined : state.nodes[this.view.selected];
+    const description = selected?.name ?? WHOLE_RUN;
+    if (description !== this.description) {
+      this.description = description;
+      this.views.output.describe(description);
+    }
   }
 }

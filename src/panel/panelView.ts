@@ -7,13 +7,13 @@ import { folderMappers, storeMinLogLevel, type ProfileValues } from '../vscode/s
 import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
 import { newNonce, panelHtml } from './html';
-import { PanelSession, type PanelSink } from './panelSession';
+import { PanelSession, type PanelHost, type PanelSink } from './panelSession';
 import { parseWebviewMessage, type HostMessage, type ReportAction } from './protocol';
 
 export const PANEL_VIEW_ID = 'testo.panel';
 
 /** The Testo panel: a webview view in the bottom panel that shows the latest run (spec S4). */
-export class PanelView implements vscode.WebviewViewProvider, PanelSink {
+export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSink {
   readonly session: PanelSession;
   private view: vscode.WebviewView | undefined;
   /** The title of a replay, «<label> (replay)»; undefined for a live run (S7 criterion 13). */
@@ -30,7 +30,20 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
     /** The named profile's run-time keys of the run shown, whose `pathMappings` may differ (spec S11, criterion 7). */
     private readonly profileValues: () => ProfileValues | undefined = () => undefined,
   ) {
-    this.session = new PanelSession(this, undefined, now);
+    // Until the sidebar's Tests view exists, this one view shows the whole run: it takes the posts as the Tests view
+    // and is revealed as the output view (spec S12, slice S12.1).
+    const isResolved = (): boolean => this.resolved;
+    const output: PanelSink = {
+      get resolved() {
+        return isResolved();
+      },
+      post: () => undefined,
+      reveal: () => {
+        this.reveal();
+      },
+      describe: () => undefined,
+    };
+    this.session = new PanelSession(this, { tests: this, output }, undefined, now);
   }
 
   /** Titles the panel «[label] (replay)», or gives it back its own title for a live run when [label] is undefined. */
@@ -92,6 +105,12 @@ export class PanelView implements vscode.WebviewViewProvider, PanelSink {
 
   reveal(): void {
     this.view?.show(true);
+  }
+
+  describe(text: string): void {
+    if (this.view !== undefined) {
+      this.view.description = text;
+    }
   }
 
   /** Opens the discovered test the hint names, or the hint's file at the top when none matches (criterion 20). */
