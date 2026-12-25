@@ -86,6 +86,10 @@ The extension is a preview: settings and views may still change between versions
     parent.
   - Test output goes to the test's output.
 - **Cancel.** Stopping a run stops Testo.
+- **History.** The History view in the Testo sidebar lists the archived runs, newest first. **Replay** shows a run in
+  the Testo panel again, **Repeat Run** starts it anew, **Keep**, **Do Not Keep** and **Lock** set how long it stays
+  (`testo.history.keep` runs are kept, besides locked ones), and **Export Run…**, **Import Run…** and **Clear
+  History** move runs in and out.
 - **Debug.** The Debug profile runs the same tests under Xdebug: a breakpoint in a test or in the code under test stops
   the run in VS Code's debugger, and the results still arrive in the Testing view. The extension starts its own PHP
   Debug session, listening on `127.0.0.1` at `testo.debug.port`, and stops it when the run ends. Stop in the debug

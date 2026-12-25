@@ -31,7 +31,7 @@ interface Shown {
 const ICONS: Readonly<Record<HistoryProfile, string>> = { run: 'play', debug: 'debug-alt', coverage: 'coverage', mutation: 'beaker' };
 const COLOURS: Readonly<Record<RunColour, string>> = { passed: 'testing.iconPassed', failed: 'testing.iconFailed', cancelled: 'disabledForeground' };
 
-/** The «Testo History» view, its commands and the panel's run actions (spec S7, criteria 8, 9, 11–19): a thin adapter. */
+/** The «History» view of the Testo sidebar, its commands and the panel's run actions (spec S7, criteria 8, 9, 11–19): a thin adapter. */
 export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<undefined>();
   readonly onDidChangeTreeData = this.changed.event;

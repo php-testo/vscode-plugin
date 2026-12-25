@@ -200,6 +200,11 @@
           "id": "testo.actions",
           "name": "Testo",
           "when": "testo.enabled"
+        },
+        {
+          "id": "testo.history",
+          "name": "History",
+          "when": "testo.enabled"
         }
       ],
       "testo-panel": [
@@ -207,13 +212,6 @@
           "id": "testo.panel",
           "name": "Testo",
           "type": "webview",
-          "when": "testo.enabled"
-        }
-      ],
-      "test": [
-        {
-          "id": "testo.history",
-          "name": "Testo History",
           "when": "testo.enabled"
         }
       ],
