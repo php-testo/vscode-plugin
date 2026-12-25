@@ -172,21 +172,39 @@ describe('Testo editor helpers (spec S8)', () => {
       return uri;
     };
     const badge = (uri: vscode.Uri): string | undefined => api.testFiles.provideFileDecoration(uri)?.badge;
-    /** Resolves when the badge of [uri] is announced as changed. */
-    const announced = (uri: vscode.Uri): Promise<void> =>
+    /**
+     * Resolves when VS Code learns the badge of [uri]: the provider announces it as changed, or answers VS Code's own
+     * request for it (one with a cancellation token, which the test's `badge` never passes) with [expected] (#577).
+     */
+    const announced = (uri: vscode.Uri, expected: string | undefined): Promise<void> =>
       new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const provider: vscode.FileDecorationProvider = api.testFiles;
+        const own = provider.provideFileDecoration.bind(provider);
+        const done = (failure?: Error): void => {
+          clearTimeout(timer);
           subscription.dispose();
-          reject(new Error(`no change announced for ${uri.fsPath}`));
-        }, 10000);
+          Reflect.deleteProperty(provider, 'provideFileDecoration');
+          if (failure === undefined) {
+            resolve();
+          } else {
+            reject(failure);
+          }
+        };
+        const timer = setTimeout(() => { done(new Error(`no change announced for ${uri.fsPath}`)); }, 10000);
         const subscription = api.testFiles.onDidChangeFileDecorations((changed) => {
           const uris = changed === undefined ? [uri] : Array.isArray(changed) ? changed : [changed];
           if (uris.some((each) => each.fsPath === uri.fsPath)) {
-            clearTimeout(timer);
-            subscription.dispose();
-            resolve();
+            done();
           }
         });
+        provider.provideFileDecoration = (asked, token) => {
+          const decoration = own(asked, token);
+          const badged = decoration instanceof vscode.FileDecoration ? decoration.badge : undefined;
+          if (asked.fsPath === uri.fsPath && (token as vscode.CancellationToken | undefined) !== undefined && badged === expected) {
+            done();
+          }
+          return decoration;
+        };
       });
 
     before(async () => {
@@ -212,19 +230,31 @@ describe('Testo editor helpers (spec S8)', () => {
     it('announces a file that becomes or stops being a Testo file', async () => {
       const uri = await write('tests/Helper.php', plain);
       assert.equal(badge(uri), undefined);
-      const became = announced(uri);
+      const became = announced(uri, 'T');
       await write('tests/Helper.php', testo);
       await became;
       assert.equal(badge(uri), 'T');
-      const stopped = announced(uri);
+      const stopped = announced(uri, undefined);
       await write('tests/Helper.php', plain);
       await stopped;
       assert.equal(badge(uri), undefined);
     });
 
+    // #577: the Explorer asks for the decoration of a file it shows as soon as the file appears; on a slow machine that
+    // request can read the new text before the watcher's event does, which then has nothing new to announce.
+    it('tells VS Code the new badge when VS Code asks before the watcher’s event', async () => {
+      const uri = await write('tests/Helper.php', plain);
+      assert.equal(badge(uri), undefined);
+      const became = announced(uri, 'T');
+      await write('tests/Helper.php', testo);
+      (api.testFiles as vscode.FileDecorationProvider).provideFileDecoration(uri, new vscode.CancellationTokenSource().token);
+      await became;
+      assert.equal(badge(uri), 'T');
+    });
+
     it('drops every badge when testo.decorations.testFiles turns false (criterion 19: a non-boolean counts as true)', async () => {
       const uri = fixture('tests/MathTest.php');
-      const off = announced(uri);
+      const off = announced(uri, undefined);
       await vscode.workspace.getConfiguration('testo').update('decorations.testFiles', false, vscode.ConfigurationTarget.Global);
       await off;
       assert.equal(badge(uri), undefined);
