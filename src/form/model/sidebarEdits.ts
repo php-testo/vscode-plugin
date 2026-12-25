@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import { COVERAGE_ENGINES } from '../../coverage/settings';
 import { splitArguments } from '../../testo/commandLine';
 import { fieldOf } from './fields';
-import { SIDEBAR_FIELDS, type SidebarKey } from './sidebarFields';
+import { isEditorKey, SIDEBAR_FIELDS, type SidebarKey } from './sidebarFields';
 
 // What an edit in the Settings view of the Testo sidebar writes (spec S12, criteria 19, 21, 22). Kept apart from
 // sidebarFields, which the webview bundles, since these rules need Node.
@@ -28,7 +28,7 @@ export function editOf(key: SidebarKey, raw: string | boolean): { readonly value
   if (text === '') {
     return { value: undefined };
   }
-  if (fieldOf(key).kind === 'list') {
+  if (!isEditorKey(key) && fieldOf(key).kind === 'list') {
     return unclosedQuote(text) ? { reason: 'A quote is not closed.' } : { value: splitArguments(text) };
   }
   return { value: text };

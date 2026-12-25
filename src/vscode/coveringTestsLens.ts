@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
+import { registerSwitchedLens } from './lensSwitch';
 import { openTestItem, runWithProfile } from './profileRuns';
 import type { Parser } from 'web-tree-sitter';
 import { callableLines, CoveringTestsByFile, lensesOf, lensTitle, pickEntries } from '../coverage/coveringLens';
@@ -75,7 +76,7 @@ export function registerCoveringTestsLens(
     new vscode.Disposable(() => {
       lens.dispose();
     }),
-    vscode.languages.registerCodeLensProvider({ language: 'php', scheme: 'file' }, lens),
+    ...registerSwitchedLens(lens, 'codeLens.coveringTests'),
     vscode.workspace.onDidSaveTextDocument(() => {
       lens.refresh();
     }),

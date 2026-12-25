@@ -13,6 +13,7 @@ import { NamedProfiles } from './vscode/profiles';
 import { ConfigForm, defaultFolder } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { registerResultsMenu } from './vscode/resultsMenu';
+import { registerSwitchedLens } from './vscode/lensSwitch';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { registerEditorHelpers } from './vscode/editorHelpers';
 import { registerNewTestCommands } from './vscode/newTestCommands';
@@ -217,7 +218,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.coveragePath', (clicked?: vscode.Uri, selected?: vscode.Uri[]) =>
       runPaths(tree, selected ?? (clicked === undefined ? [] : [clicked]), (items) => runWithProfile(coverageProfile, items)),
     ),
-    vscode.languages.registerCodeLensProvider({ language: 'php', scheme: 'file' }, new RunLensProvider(parser, configs)),
+    ...registerSwitchedLens(new RunLensProvider(parser, configs), 'codeLens.run'),
     vscode.commands.registerCommand(RUN_SCOPE_COMMAND, (folderUri: vscode.Uri, scope: RunScope) => {
       const folder = vscode.workspace.getWorkspaceFolder(folderUri);
       return folder === undefined ? undefined : runner.runScope(folder, scope);

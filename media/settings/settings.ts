@@ -70,7 +70,14 @@ function page(view: SettingsView, post: Post): HTMLElement {
   if (view.folders.length > 1) {
     root.append(folderPicker(view, post));
   }
-  root.append(...view.rows.map((row) => rowOf(row, post)));
+  // The editor switches come last, under one heading (spec S13, criterion 3).
+  const firstEditor = view.rows.find((row) => row.section !== undefined);
+  const heading = firstEditor?.section;
+  root.append(
+    ...view.rows.flatMap((row) =>
+      row === firstEditor && heading !== undefined ? [element('div', 'heading', heading), rowOf(row, post)] : [rowOf(row, post)],
+    ),
+  );
   const all = element('button', 'all-options', 'All options…');
   all.type = 'button';
   all.dataset['focus'] = 'all-options';

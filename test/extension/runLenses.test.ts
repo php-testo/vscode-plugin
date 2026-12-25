@@ -20,6 +20,18 @@ describe('Testo run lenses (spec S2, criteria 29-31)', () => {
     api = await activateTesto();
   });
 
+  // S13 criterion 2: testo.codeLens.run false hides the run lenses of the folder, and true brings them back.
+  it('shows no run lens while testo.codeLens.run is off', async () => {
+    const testo = vscode.workspace.getConfiguration('testo');
+    await testo.update('codeLens.run', false, vscode.ConfigurationTarget.Workspace);
+    try {
+      assert.deepEqual((await lensesIn('testo.php')).map((lens) => lens.command?.title), []);
+    } finally {
+      await testo.update('codeLens.run', undefined, vscode.ConfigurationTarget.Workspace);
+    }
+    assert.equal((await lensesIn('testo.php')).length, 3);
+  });
+
   it('shows «Run all» and one «Run suite» per suite in the config file', async () => {
     const titles = (await lensesIn('testo.php')).map((lens) => lens.command?.title);
     assert.deepEqual(titles, ['Run all', 'Run suite Unit', 'Run suite Sources']);

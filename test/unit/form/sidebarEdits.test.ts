@@ -30,6 +30,11 @@ describe('editOf (criteria 21, 22)', () => {
     expect(editOf('reports.junit', false)).toEqual({ value: false });
   });
 
+  it('writes an editor switch as it is (S13 criterion 3)', () => {
+    expect(editOf('codeLens.history', false)).toEqual({ value: false });
+    expect(editOf('decorations.testFiles', true)).toEqual({ value: true });
+  });
+
   it('refuses a value of the wrong kind', () => {
     expect(editOf('reports.html', 'yes')).toEqual({ reason: 'HTML report takes on or off.' });
     expect(editOf('cwd', true)).toEqual({ reason: 'Working directory takes a text.' });

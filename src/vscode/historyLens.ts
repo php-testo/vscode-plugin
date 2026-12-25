@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { registerSwitchedLens } from './lensSwitch';
 import { historyLenses, keyIn, loadHistoryIndex, NO_RUN_WITH_TEST, RUNS_WITH_TEST, SHOW_HISTORY, type HistoryIndex, type KeyFolder, type LensTest } from '../testo/historyIndex';
 import { historyRow } from '../testo/historyRows';
 import { normalizePath } from '../testo/locationHint';
@@ -49,7 +50,7 @@ export class HistoryLens implements vscode.CodeLensProvider, vscode.Disposable {
 
   register(): vscode.Disposable[] {
     return [
-      vscode.languages.registerCodeLensProvider({ language: 'php', scheme: 'file' }, this),
+      ...registerSwitchedLens(this, 'codeLens.history'),
       vscode.commands.registerCommand(COMMAND, (keys: unknown) =>
         this.pick(Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : []),
       ),

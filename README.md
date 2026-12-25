@@ -127,6 +127,9 @@ The extension is a preview: settings and views may still change between versions
   Testo test, with an empty `#[Test]` method per chosen public method, in the first `autoload-dev` folder by default.
   In the Explorer, Testo test files in a suite location of a folder with Testo installed or a Testo config file carry a
   «T» badge (`testo.decorations.testFiles`).
+- **Lens settings.** Each Testo lens can be hidden for a folder: `testo.codeLens.run` («Run group …», «Run suite …»
+  and «Run all»), `testo.codeLens.history` («Show history») and `testo.codeLens.coveringTests` («N covering tests»).
+  Open editors follow a change at once.
 - **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run:
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
@@ -162,7 +165,7 @@ The extension is a preview: settings and views may still change between versions
 - **Settings.** The Settings section of the Testo sidebar, collapsed at first, edits the main options of a workspace
   folder in one row each: the PHP interpreter (the detected one, the paths already typed, or **Browse…**), interpreter
   options, the Testo executable, the configuration file, the working directory, test runner options, the coverage
-  engine and the HTML and JUnit reports. A change is written when the field is left or Enter is pressed; an empty field
+  engine and the HTML and JUnit reports; under «Editor», the three lens switches and the test file badge. A change is written when the field is left or Enter is pressed; an empty field
   falls back to the default. With several folders, a picker chooses the folder. **All options…** opens the run
   configuration form at that folder's defaults.
 

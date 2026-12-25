@@ -64,9 +64,20 @@ describe('the Settings view webview (S12 criteria 19–24)', () => {
       'Coverage engine',
       'HTML report',
       'JUnit report',
+      'Run lenses',
+      'Show history lens',
+      'Covering tests lens',
+      'Test file badge',
     ]);
     expect(row('cwd').querySelector('.codicon-folder')).not.toBeNull();
     expect(row('cwd').title).toBe(one.rows.find((each) => each.key === 'cwd')?.hint);
+  });
+
+  it('heads the editor switches «Editor», right before the first of them (S13 criterion 3)', () => {
+    const heading = container.querySelector('.heading');
+    expect(heading?.textContent).toBe('Editor');
+    expect(heading?.nextElementSibling).toBe(row('codeLens.run'));
+    expect(container.querySelectorAll('.heading')).toHaveLength(1);
   });
 
   it('shows the folder values in their controls', () => {

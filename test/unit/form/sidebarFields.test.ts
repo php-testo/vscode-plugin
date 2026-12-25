@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { fieldOf } from '../../../src/form/model/fields';
-import { BROWSE, SIDEBAR_FIELDS, sidebarRows, typedPhpPaths } from '../../../src/form/model/sidebarFields';
+import { BROWSE, isEditorKey, SIDEBAR_FIELDS, sidebarRows, typedPhpPaths } from '../../../src/form/model/sidebarFields';
 
 // S12 criteria 19, 22: the fields of the Settings view, their values and PHP choices, and a refused edit.
 
 const empty = { values: {}, detectedPhp: undefined, typedPhp: [], problems: {} };
 
 describe('Settings view fields (S12 criterion 19)', () => {
-  it('lists the eight fields in the order of the spec, with their labels', () => {
+  it('lists the eight fields, then the Editor checkboxes of S13, in the order of the specs, with their labels', () => {
     expect(SIDEBAR_FIELDS.map((field) => [field.key, field.label])).toEqual([
       ['php', 'PHP interpreter'],
       ['phpOptions', 'Interpreter options'],
@@ -18,14 +18,38 @@ describe('Settings view fields (S12 criterion 19)', () => {
       ['coverage.engine', 'Coverage engine'],
       ['reports.html', 'HTML report'],
       ['reports.junit', 'JUnit report'],
+      ['codeLens.run', 'Run lenses'],
+      ['codeLens.history', 'Show history lens'],
+      ['codeLens.coveringTests', 'Covering tests lens'],
+      ['decorations.testFiles', 'Test file badge'],
     ]);
   });
 
-  it('gives each field a codicon and the S11 flag hint as its tooltip', () => {
+  it('puts the four editor switches under the heading «Editor», and nothing else (S13 criterion 3)', () => {
+    expect(SIDEBAR_FIELDS.filter((field) => field.section === 'Editor').map((field) => field.key)).toEqual([
+      'codeLens.run',
+      'codeLens.history',
+      'codeLens.coveringTests',
+      'decorations.testFiles',
+    ]);
+  });
+
+  it('gives each field a codicon and the S11 flag hint as its tooltip, and each editor switch the lens it hides', () => {
+    const editorHints: Record<string, string> = {};
     for (const field of SIDEBAR_FIELDS) {
       expect(field.icon, field.key).toMatch(/^[a-z-]+$/);
-      expect(field.hint, field.key).toBe(fieldOf(field.key).note);
+      if (isEditorKey(field.key)) {
+        editorHints[field.key] = field.hint;
+      } else {
+        expect(field.hint, field.key).toBe(fieldOf(field.key).note);
+      }
     }
+    expect(editorHints).toEqual({
+      'codeLens.run': '«Run group …», «Run suite …» and «Run all» above groups and suite configs',
+      'codeLens.history': '«Show history» above each test an archived run holds',
+      'codeLens.coveringTests': '«N covering tests» above code the shown coverage run covered',
+      'decorations.testFiles': 'The «T» badge on Testo test files in the Explorer',
+    });
   });
 
   it('uses a PHP combo box, Browse… on the config, a choice for the engine and checkboxes for the reports', () => {
@@ -39,6 +63,10 @@ describe('Settings view fields (S12 criterion 19)', () => {
       'coverage.engine': 'choice',
       'reports.html': 'checkbox',
       'reports.junit': 'checkbox',
+      'codeLens.run': 'checkbox',
+      'codeLens.history': 'checkbox',
+      'codeLens.coveringTests': 'checkbox',
+      'decorations.testFiles': 'checkbox',
     });
   });
 });

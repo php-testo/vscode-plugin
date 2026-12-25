@@ -20,3 +20,8 @@ export function readEditorSettings(raw: RawEditorSettings): EditorSettings {
 function booleanOrTrue(value: unknown): boolean {
   return typeof value === 'boolean' ? value : true;
 }
+
+/** Whether a lens shows for a folder whose `testo.codeLens.*` key holds [value] (spec S13, criterion 2). */
+export function lensShown(value: unknown): boolean {
+  return booleanOrTrue(value);
+}

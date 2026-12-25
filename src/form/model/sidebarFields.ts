@@ -1,11 +1,16 @@
 import { COVERAGE_ENGINES } from '../../coverage/settings';
 import { fieldOf, type SettingKey } from './fields';
 
-/** The keys the Settings view of the Testo sidebar edits (spec S12, criterion 19). */
-export type SidebarKey = Extract<
-  SettingKey,
-  'php' | 'phpOptions' | 'executable' | 'config' | 'cwd' | 'runnerOptions' | 'coverage.engine' | 'reports.html' | 'reports.junit'
->;
+/** The editor switches of the Settings view, which the run configuration form does not hold (spec S13, criterion 3). */
+export type EditorKey = 'codeLens.run' | 'codeLens.history' | 'codeLens.coveringTests' | 'decorations.testFiles';
+
+/** The keys the Settings view of the Testo sidebar edits (spec S12, criterion 19; S13, criterion 3). */
+export type SidebarKey =
+  | Extract<
+      SettingKey,
+      'php' | 'phpOptions' | 'executable' | 'config' | 'cwd' | 'runnerOptions' | 'coverage.engine' | 'reports.html' | 'reports.junit'
+    >
+  | EditorKey;
 
 /** How a row edits its value: the PHP combo box, a line of text, a path with «Browse…», a choice or a checkbox. */
 export type SidebarControl = 'php' | 'text' | 'file' | 'choice' | 'checkbox';
@@ -23,8 +28,10 @@ export interface SidebarField {
   /** A codicon name, without `codicon-`. */
   readonly icon: string;
   readonly control: SidebarControl;
-  /** The S11 form's flag hint (`S11:` criterion 13), shown as the row's tooltip. */
+  /** The S11 form's flag hint (`S11:` criterion 13), or what an editor switch shows, as the row's tooltip. */
   readonly hint: string;
+  /** The heading the row sits under; none for the run settings, which come first. */
+  readonly section?: 'Editor';
 }
 
 /** A row as the view draws it: its field, the value shown, the choices it offers and why the last edit was refused. */
@@ -56,8 +63,19 @@ export const BROWSE = '\u0000browse';
 
 const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', none: 'None' };
 
-function field(key: SidebarKey, label: string, icon: string, control: SidebarControl): SidebarField {
+function field(key: Exclude<SidebarKey, EditorKey>, label: string, icon: string, control: SidebarControl): SidebarField {
   return { key, label, icon, control, hint: fieldOf(key).note };
+}
+
+const EDITOR_KEYS: ReadonlySet<SidebarKey> = new Set<EditorKey>(['codeLens.run', 'codeLens.history', 'codeLens.coveringTests', 'decorations.testFiles']);
+
+/** Whether [key] is an editor switch, which has no field in the run configuration form. */
+export function isEditorKey(key: SidebarKey): key is EditorKey {
+  return EDITOR_KEYS.has(key);
+}
+
+function editorSwitch(key: EditorKey, label: string, icon: string, hint: string): SidebarField {
+  return { key, label, icon, control: 'checkbox', hint, section: 'Editor' };
 }
 
 /** The fields in the order the view shows them (criterion 19). */
@@ -71,6 +89,10 @@ export const SIDEBAR_FIELDS: readonly SidebarField[] = [
   field('coverage.engine', 'Coverage engine', 'dashboard', 'choice'),
   field('reports.html', 'HTML report', 'globe', 'checkbox'),
   field('reports.junit', 'JUnit report', 'output', 'checkbox'),
+  editorSwitch('codeLens.run', 'Run lenses', 'play', '«Run group …», «Run suite …» and «Run all» above groups and suite configs'),
+  editorSwitch('codeLens.history', 'Show history lens', 'history', '«Show history» above each test an archived run holds'),
+  editorSwitch('codeLens.coveringTests', 'Covering tests lens', 'checklist', '«N covering tests» above code the shown coverage run covered'),
+  editorSwitch('decorations.testFiles', 'Test file badge', 'tag', 'The «T» badge on Testo test files in the Explorer'),
 ];
 
 /** The rows of one folder. */

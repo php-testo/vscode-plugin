@@ -126,6 +126,16 @@ describe('Testo coverage', () => {
       covering.map((lens) => [lens.range.start.line, lens.command?.title, lens.command?.arguments?.[0] as string[]]),
       [[10, '1 covering test', [method.id]]],
     );
+
+    // S13 criterion 2: testo.codeLens.coveringTests false hides it.
+    const testo = vscode.workspace.getConfiguration('testo');
+    await testo.update('codeLens.coveringTests', false, vscode.ConfigurationTarget.Workspace);
+    try {
+      const hidden = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri);
+      assert.deepEqual(hidden.filter((lens) => lens.command?.command === 'testo.coveringTests'), []);
+    } finally {
+      await testo.update('codeLens.coveringTests', undefined, vscode.ConfigurationTarget.Workspace);
+    }
   });
 
   /** Runs [command] with [args] and gives the profile and the included items of each run it created. */

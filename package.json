@@ -1264,6 +1264,24 @@
           "scope": "resource",
           "markdownDescription": "Warn on `#[Group]` names the command line cannot select: blank, padded, starting with `!`, holding a comma, or none at all."
         },
+        "testo.codeLens.run": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Show the «Run group …», «Run suite …» and «Run all» lenses above `#[Group]` attributes and suite configs."
+        },
+        "testo.codeLens.history": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Show the «Show history» lens above each test that an archived run holds."
+        },
+        "testo.codeLens.coveringTests": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Show the «N covering tests» lens above code that the shown coverage run covered."
+        },
         "testo.decorations.testFiles": {
           "type": "boolean",
           "default": true,

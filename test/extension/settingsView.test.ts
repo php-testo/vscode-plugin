@@ -61,7 +61,7 @@ describe('Settings view of the Testo sidebar (S12.4)', () => {
     assert.equal(view.folder, folder?.uri.toString());
     assert.deepEqual(
       view.rows.map((each) => each.key),
-      ['php', 'phpOptions', 'executable', 'config', 'cwd', 'runnerOptions', 'coverage.engine', 'reports.html', 'reports.junit'],
+      ['php', 'phpOptions', 'executable', 'config', 'cwd', 'runnerOptions', 'coverage.engine', 'reports.html', 'reports.junit', 'codeLens.run', 'codeLens.history', 'codeLens.coveringTests', 'decorations.testFiles'],
     );
     assert.match((await row('php')).choices?.[0]?.label ?? '', /^Detected: /);
     assert.equal((await row('executable')).value, 'vendor/bin/testo');

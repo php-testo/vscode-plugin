@@ -173,5 +173,15 @@ describe('Testo history (S7.2-S7.4)', () => {
 
     assert.deepEqual(history.map((lens) => lens.range.start.line), [14]);
     assert.deepEqual(history[0]?.command?.arguments, [['workspace/tests/MathTest.php::\\Fixture\\Tests\\MathTest::sumsTwoNumbers']]);
+
+    // S13 criterion 2: testo.codeLens.history false hides it.
+    const testo = vscode.workspace.getConfiguration('testo');
+    await testo.update('codeLens.history', false, vscode.ConfigurationTarget.Workspace);
+    try {
+      const hidden = (await vscode.commands.executeCommand<vscode.CodeLens[] | undefined>('vscode.executeCodeLensProvider', uri)) ?? [];
+      assert.deepEqual(hidden.filter((lens) => lens.command?.title === 'Show history'), []);
+    } finally {
+      await testo.update('codeLens.history', undefined, vscode.ConfigurationTarget.Workspace);
+    }
   });
 });
