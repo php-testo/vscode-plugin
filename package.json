@@ -2,7 +2,7 @@
   "name": "testo-vscode",
   "displayName": "Testo PHP",
   "description": "Run Testo PHP tests from the VS Code Test Explorer.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "Testo",
   "license": "BSD-3-Clause",
   "icon": "resources/icon.png",
