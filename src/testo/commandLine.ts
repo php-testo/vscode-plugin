@@ -269,6 +269,28 @@ export function splitArguments(text: string): string[] {
 }
 
 /**
+ * [args] as one text that {@link splitArguments} reads back as [args]: an empty argument, or one with a space or a
+ * quote, is quoted with the quote it does not hold; one with both is written as single-quoted parts with each `'`
+ * double-quoted between them, which splitArguments joins into one argument.
+ */
+export function joinArguments(args: readonly string[]): string {
+  return args.map(quoteArgument).join(' ');
+}
+
+function quoteArgument(arg: string): string {
+  if (arg !== '' && !/[ "']/.test(arg)) {
+    return arg;
+  }
+  if (!arg.includes('"')) {
+    return `"${arg}"`;
+  }
+  return arg
+    .split("'")
+    .map((part) => `'${part}'`)
+    .join(`"'"`);
+}
+
+/**
  * The arguments of «Testo: Run with Arguments…» (spec S8, criterion 16): [text] split as {@link splitArguments}, a
  * leading unquoted `testo run` or `run` dropped, since the base already starts with `run`.
  */

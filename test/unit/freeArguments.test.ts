@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freeArguments, splitArguments } from '../../src/testo/commandLine';
+import { freeArguments, joinArguments, splitArguments } from '../../src/testo/commandLine';
 
 describe('splitArguments (spec S8, criterion 16, Q4)', () => {
   it('splits at spaces, runs of them included', () => {
@@ -51,5 +51,20 @@ describe('freeArguments (spec S8, criterion 16)', () => {
 
   it('keeps a quoted "run": it is an argument the user wrote', () => {
     expect(freeArguments('"run x"')).toEqual(['run x']);
+  });
+});
+
+describe('joinArguments (spec S14, criterion 14)', () => {
+  it('quotes an empty argument and one with a space or a quote, so splitArguments reads it back', () => {
+    const args = ['-d', 'include_path=a b', 'say "hi"', "it's", ''];
+
+    expect(joinArguments(args)).toBe(`-d "include_path=a b" 'say "hi"' "it's" ""`);
+    expect(splitArguments(joinArguments(args))).toEqual(args);
+  });
+
+  it('writes an argument with both quote kinds as quoted parts that splitArguments joins back', () => {
+    const args = [`echo "it's";`, `'"`];
+
+    expect(splitArguments(joinArguments(args))).toEqual(args);
   });
 });
