@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
-import { activateTesto, recordOutcomes } from './testItems';
+import { activateTesto, recordOutcomes, updateWorkspaceSetting } from './testItems';
 
 /** The lenses VS Code shows in [file] of the fixture workspace, resolved. */
 async function lensesIn(file: string): Promise<vscode.CodeLens[]> {
@@ -22,12 +22,11 @@ describe('Testo run lenses (spec S2, criteria 29-31)', () => {
 
   // S13 criterion 2: testo.codeLens.run false hides the run lenses of the folder, and true brings them back.
   it('shows no run lens while testo.codeLens.run is off', async () => {
-    const testo = vscode.workspace.getConfiguration('testo');
-    await testo.update('codeLens.run', false, vscode.ConfigurationTarget.Workspace);
+    await updateWorkspaceSetting('codeLens.run', false);
     try {
       assert.deepEqual((await lensesIn('testo.php')).map((lens) => lens.command?.title), []);
     } finally {
-      await testo.update('codeLens.run', undefined, vscode.ConfigurationTarget.Workspace);
+      await updateWorkspaceSetting('codeLens.run', undefined);
     }
     assert.equal((await lensesIn('testo.php')).length, 3);
   });

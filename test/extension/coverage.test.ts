@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
-import { testPhp, useTestPhp } from './testItems';
+import { testPhp, updateWorkspaceSetting, useTestPhp } from './testItems';
 
 /** What a run of the Coverage profile added and wrote. */
 interface Recorded {
@@ -128,13 +128,12 @@ describe('Testo coverage', () => {
     );
 
     // S13 criterion 2: testo.codeLens.coveringTests false hides it.
-    const testo = vscode.workspace.getConfiguration('testo');
-    await testo.update('codeLens.coveringTests', false, vscode.ConfigurationTarget.Workspace);
+    await updateWorkspaceSetting('codeLens.coveringTests', false);
     try {
       const hidden = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri);
       assert.deepEqual(hidden.filter((lens) => lens.command?.command === 'testo.coveringTests'), []);
     } finally {
-      await testo.update('codeLens.coveringTests', undefined, vscode.ConfigurationTarget.Workspace);
+      await updateWorkspaceSetting('codeLens.coveringTests', undefined);
     }
   });
 

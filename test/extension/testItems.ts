@@ -62,6 +62,26 @@ export async function useTestPhp(): Promise<void> {
   await vscode.workspace.getConfiguration('testo').update('php', php !== undefined && php !== '' ? php : undefined, vscode.ConfigurationTarget.Global);
 }
 
+/**
+ * Sets the workspace setting `testo.<key>`, or removes it when [value] is undefined. On Windows the `.vscode` folder
+ * an earlier suite removed may stay pending deletion while VS Code's watcher holds it, and a write into it fails with
+ * EPERM until it is gone, so the write is retried for up to 10 seconds.
+ */
+export async function updateWorkspaceSetting(key: string, value: unknown): Promise<void> {
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    try {
+      await vscode.workspace.getConfiguration('testo').update(key, value, vscode.ConfigurationTarget.Workspace);
+      return;
+    } catch (error: unknown) {
+      if (!String(error).includes('EPERM') || Date.now() > deadline) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+}
+
 /** Activates the extension with the PHP of {@link useTestPhp} and waits for the first discovery. */
 export async function activateTesto(): Promise<TestoExtensionApi> {
   await useTestPhp();

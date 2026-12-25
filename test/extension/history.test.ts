@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
-import { child, useTestPhp } from './testItems';
+import { child, updateWorkspaceSetting, useTestPhp } from './testItems';
 
 /** The folder of the latest run, found from its HTML report in `p0/`. */
 function latestRunFolder(api: TestoExtensionApi): string {
@@ -175,13 +175,12 @@ describe('Testo history (S7.2-S7.4)', () => {
     assert.deepEqual(history[0]?.command?.arguments, [['workspace/tests/MathTest.php::\\Fixture\\Tests\\MathTest::sumsTwoNumbers']]);
 
     // S13 criterion 2: testo.codeLens.history false hides it.
-    const testo = vscode.workspace.getConfiguration('testo');
-    await testo.update('codeLens.history', false, vscode.ConfigurationTarget.Workspace);
+    await updateWorkspaceSetting('codeLens.history', false);
     try {
       const hidden = (await vscode.commands.executeCommand<vscode.CodeLens[] | undefined>('vscode.executeCodeLensProvider', uri)) ?? [];
       assert.deepEqual(hidden.filter((lens) => lens.command?.title === 'Show history'), []);
     } finally {
-      await testo.update('codeLens.history', undefined, vscode.ConfigurationTarget.Workspace);
+      await updateWorkspaceSetting('codeLens.history', undefined);
     }
   });
 });
