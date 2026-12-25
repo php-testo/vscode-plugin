@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [1.x]
   pull_request:
   workflow_dispatch:
   # release.yml runs these checks on the release commit and takes the VSIX of the package job.
@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   # A newer push to a pull request replaces its run. Every other run has a group of its own, since a group also
-  # drops its pending run when a third one arrives: so no main commit loses its result.
+  # drops its pending run when a third one arrives: so no 1.x commit loses its result.
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

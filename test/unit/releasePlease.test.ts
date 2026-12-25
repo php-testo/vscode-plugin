@@ -30,15 +30,20 @@ describe('releases through release-please', () => {
     expect(manifest).toEqual(released ? { '.': version } : {});
   });
 
-  it('runs on main and publishes only the release it created, from the released commit', () => {
+  it('runs on 1.x and publishes only the release it created, from the released commit', () => {
     const workflow = read('.github/workflows/release.yml');
-    expect(workflow).toContain('  push:\n    branches: [main]\n');
+    expect(workflow).toContain('  push:\n    branches: [1.x]\n');
+    expect(workflow).toContain('          target-branch: 1.x\n');
     expect(workflow).not.toMatch(/tags:/);
     expect(workflow).toContain('uses: googleapis/release-please-action@v5');
     expect(workflow.match(/if: needs\.release-please\.outputs\.release_created == 'true'/g)).toHaveLength(2);
     expect(workflow.match(/ref: \$\{\{ needs\.release-please\.outputs\.sha \}\}/g)).toHaveLength(2);
     expect(workflow).toContain('name: testo-vscode-${{ needs.release-please.outputs.sha }}');
     expect(workflow).not.toContain('github.sha');
+  });
+
+  it('checks every push to 1.x, the branch release.yml releases from', () => {
+    expect(read('.github/workflows/ci.yml')).toContain('  push:\n    branches: [1.x]\n');
   });
 
   it('checks and packages the commit release.yml names', () => {

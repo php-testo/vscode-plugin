@@ -1,13 +1,13 @@
 name: Release
 
-# release-please keeps a release pull request open on main: the version from the conventional commits, CHANGELOG.md
+# release-please keeps a release pull request open on 1.x: the version from the conventional commits, CHANGELOG.md
 # and package.json. Merging it is the release: a run then creates the GitHub release and its tag (the bare version,
 # no v), and only then checks, packages and publishes the tagged commit, which need not be the commit of the run: a
 # queued run that a later push replaced leaves the release to that later run. A release made with GITHUB_TOKEN starts
 # no other workflow, so publishing lives here.
 on:
   push:
-    branches: [main]
+    branches: [1.x]
 
 permissions:
   contents: read
@@ -40,6 +40,7 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          target-branch: 1.x
 
   ci:
     name: CI

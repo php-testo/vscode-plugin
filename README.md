@@ -1,7 +1,7 @@
 <p align="center">
     <a href="#features"
 ><img alt="TESTO"
-         src="https://raw.githubusercontent.com/php-testo/vscode-plugin/main/resources/readme/logo-full.png"
+         src="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/resources/readme/logo-full.png"
          style="width: 2in; display: block"
     /></a>
 </p>
@@ -16,7 +16,7 @@
 [![VS Marketplace](https://vsmarketplacebadges.dev/version-short/Testo.testo-vscode.svg?label=VS%20Marketplace&style=flat-square)](https://marketplace.visualstudio.com/items?itemName=Testo.testo-vscode)
 [![Open VSX](https://img.shields.io/open-vsx/v/Testo/testo-vscode?label=Open%20VSX&style=flat-square)](https://open-vsx.org/extension/Testo/testo-vscode)
 [![GitHub release](https://img.shields.io/github/v/release/php-testo/vscode-plugin?label=GitHub&style=flat-square)](https://github.com/php-testo/vscode-plugin/releases/latest)
-[![CI](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml/badge.svg?branch=1.x)](https://github.com/php-testo/vscode-plugin/actions/workflows/ci.yml?query=branch%3A1.x)
 [![License](https://img.shields.io/github/license/php-testo/vscode-plugin.svg?style=flat-square)](LICENSE)
 
 </div>
@@ -221,7 +221,7 @@ carries no `node_modules`, since the bundle already contains every runtime depen
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on every pull request:
+`.github/workflows/ci.yml` runs on every push to `1.x` and on every pull request:
 
 1. `check`, on Ubuntu and Windows: `npm ci --ignore-scripts`, lint, typecheck, unit tests, `composer install` in the
    fixture project, and the extension tests (under `xvfb-run` on Linux).
@@ -242,9 +242,9 @@ npm run vsix
 ## Releasing
 
 Releases go through [release-please](https://github.com/googleapis/release-please). `.github/workflows/release.yml`
-runs on every push to `main`:
+runs on every push to `1.x`:
 
-1. `release-please` keeps one release pull request open, «chore(main): release <version>». It takes the version
+1. `release-please` keeps one release pull request open, «chore(1.x): release <version>». It takes the version
    from the conventional commits since the last release (`feat` a minor version, `fix` and the rest a patch, a
    breaking change a major one; 0.1.0 while there is no release yet) and writes it into `package.json`,
    `package-lock.json` and a new section of `CHANGELOG.md`: features, bug fixes, performance, reverts,
@@ -261,7 +261,7 @@ the same VSIX by hand; the workflow holds no Marketplace token.
 To release:
 
 1. Read the open release pull request: its version and changelog section. Edit the section only through new commits on
-   `main`: release-please rewrites the pull request on every push.
+   `1.x`: release-please rewrites the pull request on every push.
 2. Merge it. Only the person who owns the release merges it. Wait for the Release run to pass.
 3. Download `testo-vscode-<version>.vsix` from the GitHub release.
 4. At <https://marketplace.visualstudio.com/manage/publishers/Testo>, signed in as an owner of the publisher `Testo`:
