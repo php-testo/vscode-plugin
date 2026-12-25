@@ -180,3 +180,76 @@ describe('panel page', () => {
     expect(rowNamed('adds')?.getAttribute('aria-selected')).toBe('true');
   });
 });
+
+describe('panel page in the sidebar Tests view (S12 criteria 2–4, 10)', () => {
+  const buttons = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('.toolbar button')];
+
+  beforeEach(() => {
+    posted = [];
+    panel = createPanel(container, (message) => posted.push(message), 'tests');
+  });
+
+  it('opens with one toolbar row of five icon buttons with tooltips, in order', () => {
+    expect(buttons().map((button) => button.title)).toEqual([
+      'Run All Tests',
+      'Rerun Failed Tests',
+      'Stop',
+      'Refresh Tests',
+      'Show Test Explorer',
+    ]);
+    expect(buttons().every((button) => button.querySelector('.codicon') !== null)).toBe(true);
+    expect(container.firstElementChild?.classList.contains('toolbar')).toBe(true);
+  });
+
+  it('posts the command of a pressed button', () => {
+    buttons()[0]?.click();
+    buttons()[3]?.click();
+
+    expect(posted).toContainEqual({ type: 'command', command: 'testing.runAll' });
+    expect(posted).toContainEqual({ type: 'command', command: 'testo.refresh' });
+  });
+
+  it('disables Rerun Failed and Stop until the host enables them', () => {
+    const [, rerun, stop] = buttons();
+    expect([rerun?.disabled, stop?.disabled]).toEqual([true, true]);
+
+    panel.receive({ type: 'toolbar', toolbar: { stop: true, rerunFailed: false } });
+    expect([rerun?.disabled, stop?.disabled]).toEqual([true, false]);
+
+    panel.receive({ type: 'toolbar', toolbar: { stop: false, rerunFailed: true } });
+    expect([rerun?.disabled, stop?.disabled]).toEqual([false, true]);
+  });
+
+  it('says «No Testo run yet.» under the toolbar while there is no run, and shows the run once there is one', () => {
+    show(new RunModel(() => 0).state(), 0);
+    expect(container.querySelector('.empty')?.textContent).toBe('No Testo run yet.');
+    expect(buttons()).toHaveLength(5);
+
+    show(stateOf());
+    expect(container.querySelector('.empty')).toBeNull();
+    expect(labels()).toContain('failsOnPurpose');
+    expect(container.querySelector('button.counter')).not.toBeNull();
+  });
+
+  it('shows no output tabs or cards', () => {
+    show(stateOf());
+
+    expect(container.querySelector('.output')).toBeNull();
+  });
+});
+
+describe('panel page in the bottom output view (S12 criterion 17)', () => {
+  beforeEach(() => {
+    posted = [];
+    panel = createPanel(container, (message) => posted.push(message), 'output');
+  });
+
+  it('shows the output only: no toolbar, summary row or tree', () => {
+    show(stateOf());
+
+    expect(container.querySelector('.output')).not.toBeNull();
+    expect(container.querySelector('.toolbar')).toBeNull();
+    expect(container.querySelector('.summary')).toBeNull();
+    expect(rows()).toEqual([]);
+  });
+});

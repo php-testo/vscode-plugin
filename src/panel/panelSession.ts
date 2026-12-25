@@ -2,7 +2,8 @@ import type { RunObserver } from '../testo/runObserver';
 import { DEFAULT_LOG_LEVEL, type LogLevel } from './model/logLevel';
 import { RunModel, type PanelState } from './model/runModel';
 import type { ReportButton } from '../testo/reportButton';
-import type { HostMessage, ReportAction, ViewState, WebviewMessage } from './protocol';
+import { toolbarOf } from './model/toolbar';
+import type { HostMessage, ReportAction, ToolbarCommand, ViewState, WebviewMessage } from './protocol';
 
 /** What the session needs from one webview view: the VS Code side, or a fake in tests. */
 export interface PanelSink {
@@ -31,6 +32,8 @@ export interface PanelHost {
   storeLevel(level: LogLevel): void;
   /** The user pressed the report button of [path], or picked an entry of its menu (S5 criteria 18, 19). */
   report(path: string, action: ReportAction): void;
+  /** Runs the command of a toolbar button (S12 criterion 2). */
+  command(command: ToolbarCommand): void;
 }
 
 /** The output view's description while nothing is selected (S12 criterion 18). */
@@ -54,6 +57,7 @@ export class PanelSession implements RunObserver {
   private revealed = false;
   private scheduled = false;
   private description: string | undefined;
+  private replay = false;
 
   constructor(
     private readonly host: PanelHost,
@@ -149,6 +153,9 @@ export class PanelSession implements RunObserver {
       case 'openFile':
         this.host.openFile(message.path, message.line);
         return;
+      case 'command':
+        this.host.command(message.command);
+        return;
     }
   }
 
@@ -166,6 +173,12 @@ export class PanelSession implements RunObserver {
   /** Selects node [nodeId], as a click in the tree does (S7 criterion 26). */
   select(nodeId: string): void {
     this.view = { ...this.view, selected: nodeId };
+    this.flush();
+  }
+
+  /** Whether the run shown is a replay, which the toolbar's Stop and Rerun Failed cannot act on (S12 criterion 3). */
+  setReplay(replay: boolean): void {
+    this.replay = replay;
     this.flush();
   }
 
@@ -200,6 +213,7 @@ export class PanelSession implements RunObserver {
     const message: HostMessage = { type: 'state', run: this.run, state, view: this.view };
     this.views.tests.post(message);
     this.views.output.post(message);
+    this.views.tests.post({ type: 'toolbar', toolbar: toolbarOf(this.run, state, this.replay) });
     const selected = this.view.selected === null ? undefined : state.nodes[this.view.selected];
     const description = selected?.name ?? WHOLE_RUN;
     if (description !== this.description) {

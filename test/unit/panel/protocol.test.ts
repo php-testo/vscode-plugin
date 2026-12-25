@@ -44,6 +44,14 @@ describe('parseWebviewMessage', () => {
     expect(parseWebviewMessage(message)).toBeUndefined();
   });
 
+  it('takes a toolbar button by its command (S12 criterion 2), and no other command', () => {
+    for (const command of ['testing.runAll', 'testing.reRunFailTests', 'testing.cancelRun', 'testo.refresh', 'workbench.view.testing.focus']) {
+      expect(parseWebviewMessage({ type: 'command', command })).toEqual({ type: 'command', command });
+    }
+    expect(parseWebviewMessage({ type: 'command', command: 'workbench.action.quit' })).toBeUndefined();
+    expect(parseWebviewMessage({ type: 'command' })).toBeUndefined();
+  });
+
   it('drops fields the protocol does not know', () => {
     expect(parseWebviewMessage({ type: 'open', nodeId: '0:3', extra: true })).toEqual({ type: 'open', nodeId: '0:3' });
   });

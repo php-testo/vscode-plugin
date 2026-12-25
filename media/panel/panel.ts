@@ -5,6 +5,7 @@ import { OutputView } from './output';
 import { patchChildren } from './patch';
 import { renderReports, ReportMenu } from './reports';
 import { renderSummary } from './summary';
+import { Toolbar } from './toolbar';
 import { TreeView } from './tree';
 
 /** The page: summary row above the tree. It renders what the host sends and posts what the user does. */
@@ -12,7 +13,21 @@ export interface Panel {
   receive(message: HostMessage): void;
 }
 
-export function createPanel(container: HTMLElement, post: (message: WebviewMessage) => void): Panel {
+/**
+ * What the page shows (spec S12): `tests`, the sidebar's toolbar, summary row and tree; `output`, the bottom output
+ * tabs and cards only; `whole`, all of them, as the S4 panel did.
+ */
+export type PanelMode = 'tests' | 'output' | 'whole';
+
+/** The mode a page's root element names in `data-mode`; `whole` when it names none. */
+export function modeOf(root: HTMLElement): PanelMode {
+  const mode = root.dataset['mode'];
+  return mode === 'tests' || mode === 'output' ? mode : 'whole';
+}
+
+export function createPanel(container: HTMLElement, post: (message: WebviewMessage) => void, mode: PanelMode = 'whole'): Panel {
+  const showsTree = mode !== 'output';
+  const showsOutput = mode !== 'tests';
   let state: PanelState | undefined;
   let run: number | undefined;
   let view: ViewState = { filter: null, selected: null, minLevel: 'info' };
@@ -21,7 +36,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
     select: (nodeId) => {
       view = { ...view, selected: nodeId };
       post({ type: 'select', nodeId });
-      if (state !== undefined) {
+      if (state !== undefined && showsOutput) {
         output.render(state, view);
       }
     },
@@ -52,10 +67,36 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       render();
     },
   );
-  container.replaceChildren(summary, element('div', 'body', tree.element), output.element, menu.element);
+  const toolbar = new Toolbar((command) => {
+    post({ type: 'command', command });
+  });
+  const empty = element('div', 'empty', 'No Testo run yet.');
+  const body = element('div', 'body', tree.element);
+  container.replaceChildren(
+    ...(mode === 'tests' ? [toolbar.element] : []),
+    ...(showsTree ? [summary, body] : []),
+    ...(showsOutput ? [output.element] : []),
+    menu.element,
+  );
 
   const render = (): void => {
     if (state === undefined) {
+      return;
+    }
+    if (mode === 'tests') {
+      const noRun = run === 0;
+      if (noRun) {
+        summary.replaceWith(empty);
+      } else {
+        empty.replaceWith(summary);
+      }
+      body.hidden = noRun;
+      if (noRun) {
+        return;
+      }
+    }
+    if (!showsTree) {
+      output.render(state, view);
       return;
     }
     const reports = state.reports;
@@ -76,7 +117,9 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       }),
     ]);
     tree.render(state, view.filter, view.selected);
-    output.render(state, view);
+    if (showsOutput) {
+      output.render(state, view);
+    }
   };
 
   post({ type: 'ready' });
@@ -98,6 +141,9 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
           return;
         case 'collapse':
           tree.collapseAll();
+          return;
+        case 'toolbar':
+          toolbar.render(message.toolbar);
           return;
       }
     },

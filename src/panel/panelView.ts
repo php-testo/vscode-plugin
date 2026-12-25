@@ -8,7 +8,7 @@ import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
 import { newNonce, panelHtml } from './html';
 import { PanelSession, type PanelHost, type PanelSink } from './panelSession';
-import { parseWebviewMessage, type HostMessage, type ReportAction } from './protocol';
+import { parseWebviewMessage, type HostMessage, type ReportAction, type ToolbarCommand } from './protocol';
 
 export const PANEL_VIEW_ID = 'testo.panel';
 
@@ -50,6 +50,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSi
   setReplayTitle(label: string | undefined): void {
     this.replayTitle = label === undefined ? undefined : `${label} (replay)`;
     this.showTitle();
+    this.session.setReplay(label !== undefined);
   }
 
   private showTitle(): void {
@@ -105,6 +106,10 @@ export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSi
 
   reveal(): void {
     this.view?.show(true);
+  }
+
+  command(command: ToolbarCommand): void {
+    void vscode.commands.executeCommand(command);
   }
 
   describe(text: string): void {

@@ -23,6 +23,11 @@ describe('panelHtml', () => {
     expect(page).toContain('<link rel="stylesheet" href="https://res/media/panel/panel.css">');
   });
 
+  it("names the page's mode on the root element, and leaves it out when none is given (S12)", () => {
+    expect(panelHtml({ cspSource: 'a', nonce: 'n', script: 's', styles: [], mode: 'tests' })).toContain('<div id="panel" data-mode="tests"></div>');
+    expect(page).toContain('<div id="panel"></div>');
+  });
+
   it('escapes what it puts in attributes', () => {
     expect(panelHtml({ cspSource: 'a', nonce: 'n', script: 'x"><b', styles: [] })).toContain('src="x&quot;&gt;&lt;b"');
   });

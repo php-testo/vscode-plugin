@@ -2,11 +2,23 @@ import type { PanelState } from './model/runModel';
 import { LOG_LEVELS, type LogLevel } from './model/logLevel';
 import { toStatus, type TestoStatus } from './model/status';
 import type { ReportMenuAction } from '../testo/reportButton';
+import type { ToolbarState } from './model/toolbar';
 
 /** What the user did with a report button: pressed it, or picked a menu entry (S5 criteria 18, 19). */
 export type ReportAction = 'press' | ReportMenuAction;
 
 const REPORT_ACTIONS: readonly ReportAction[] = ['press', 'tab', 'browser', 'reveal', 'copy'];
+
+/** The commands of the Tests view's toolbar, in its order (S12 criterion 2): the only ones a webview may ask to run. */
+export const TOOLBAR_COMMANDS = [
+  'testing.runAll',
+  'testing.reRunFailTests',
+  'testing.cancelRun',
+  'testo.refresh',
+  'workbench.view.testing.focus',
+] as const;
+
+export type ToolbarCommand = (typeof TOOLBAR_COMMANDS)[number];
 
 /** What the panel's view state holds besides the run: kept by the host, so a view that was hidden gets it back. */
 export interface ViewState {
@@ -22,7 +34,9 @@ export type HostMessage =
   /** [run] counts the runs of this window: a new number means a new run. */
   | { readonly type: 'state'; readonly run: number; readonly state: PanelState; readonly view: ViewState }
   /** The view title's Expand All and Collapse All (criterion 21). */
-  | { readonly type: 'expand' | 'collapse' };
+  | { readonly type: 'expand' | 'collapse' }
+  /** The enabled states of the Tests view's toolbar (S12 criterion 3). */
+  | { readonly type: 'toolbar'; readonly toolbar: ToolbarState };
 
 /** A message from the webview to the extension. */
 export type WebviewMessage =
@@ -34,7 +48,9 @@ export type WebviewMessage =
   /** A `path:N`-style reference clicked in an output tab (criterion 43); [line] counts from 1. */
   | { readonly type: 'openFile'; readonly path: string; readonly line: number }
   /** A report button of the summary row, by the path Testo announced. */
-  | { readonly type: 'report'; readonly path: string; readonly action: ReportAction };
+  | { readonly type: 'report'; readonly path: string; readonly action: ReportAction }
+  /** A toolbar button of the Tests view. */
+  | { readonly type: 'command'; readonly command: ToolbarCommand };
 
 /** The message the webview posted, checked; undefined when it is not one the protocol knows. */
 export function parseWebviewMessage(value: unknown): WebviewMessage | undefined {
@@ -75,6 +91,10 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
       const path = message['path'];
       const action = REPORT_ACTIONS.find((each) => each === message['action']);
       return typeof path === 'string' && path !== '' && action !== undefined ? { type: 'report', path, action } : undefined;
+    }
+    case 'command': {
+      const command = TOOLBAR_COMMANDS.find((each) => each === message['command']);
+      return command === undefined ? undefined : { type: 'command', command };
     }
     default:
       return undefined;
