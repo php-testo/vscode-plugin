@@ -5,6 +5,7 @@ import { OutputView } from './output';
 import { patchChildren } from './patch';
 import { renderReports, ReportMenu } from './reports';
 import { renderSummary } from './summary';
+import { TimeTooltip } from './timeTooltip';
 import { Toolbar } from './toolbar';
 import { TreeView } from './tree';
 
@@ -68,6 +69,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       render();
     },
   );
+  const timeTooltip = new TimeTooltip();
   const toolbar = new Toolbar((command) => {
     post({ type: 'command', command });
   });
@@ -78,6 +80,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
     ...(showsTree ? [summary, body] : []),
     ...(showsOutput ? [output.element] : []),
     menu.element,
+    timeTooltip.element,
   );
 
   const render = (): void => {
@@ -93,6 +96,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
       }
       body.hidden = noRun;
       if (noRun) {
+        timeTooltip.close();
         return;
       }
     }
@@ -107,7 +111,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
         view = { ...view, filter: status };
         post({ type: 'filter', status });
         render();
-      }),
+      }, timeTooltip),
       ...renderReports(reports, menu.openFor, {
         act: (path, action) => {
           post({ type: 'report', path, action });
@@ -117,6 +121,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
         },
       }),
     ]);
+    timeTooltip.render(state.time.tooltip, summary.querySelector<HTMLElement>('.time') ?? undefined);
     tree.render(state, view.filter, view.selected, runnable);
     if (showsOutput) {
       output.render(state, view);

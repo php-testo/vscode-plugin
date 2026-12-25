@@ -136,22 +136,22 @@ body {
   color: var(--vscode-descriptionForeground);
 }
 
-.time .tooltip {
-  display: none;
-  position: absolute;
-  top: 100%;
-  left: 0;
+/* Fixed, so that the view clips it nowhere; timeTooltip.ts places it inside the view. */
+.tooltip {
+  display: table;
+  position: fixed;
   z-index: 10;
   padding: 4px 8px;
   border: 1px solid var(--vscode-editorHoverWidget-border);
   background: var(--vscode-editorHoverWidget-background);
   color: var(--vscode-editorHoverWidget-foreground);
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
   border-collapse: collapse;
+  white-space: nowrap;
 }
 
-.time:hover .tooltip,
-.time:focus .tooltip {
-  display: table;
+.tooltip[hidden] {
+  display: none;
 }
 
 .tooltip .label {

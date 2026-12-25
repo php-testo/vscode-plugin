@@ -1,6 +1,7 @@
 import type { PanelState } from '../../src/panel/model/runModel';
 import type { TestoStatus } from '../../src/panel/model/status';
 import { element, statusIcon } from './dom';
+import type { TimeTooltip } from './timeTooltip';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const RING_RADIUS = 6;
@@ -11,6 +12,7 @@ export function renderSummary(
   state: PanelState,
   filter: TestoStatus | null,
   onFilter: (status: TestoStatus | null) => void,
+  tooltip: TimeTooltip,
 ): Node[] {
   const cells: Node[] = [state.verdict === undefined ? ring(state.progress) : statusIcon(state.verdict)];
 
@@ -33,7 +35,7 @@ export function renderSummary(
     });
     cells.push(button);
   }
-  cells.push(timeCell(state.time));
+  cells.push(timeCell(state.time, tooltip));
   return cells;
 }
 
@@ -63,15 +65,23 @@ function circle(className: string): SVGCircleElement {
   return shape;
 }
 
-/** The run time, with a tooltip table of its phases that shows on hover and on focus. */
-function timeCell(time: PanelState['time']): HTMLElement {
-  const table = element('table', 'tooltip');
-  table.setAttribute('role', 'tooltip');
-  for (const line of time.tooltip) {
-    const row = element('tr', line.bold ? 'bold' : '', element('td', 'label', line.label), element('td', 'value', line.value));
-    table.append(row);
-  }
-  const cell = element('span', 'time', element('span', '', time.text), table);
+/** The run time; hover or focus opens [tooltip], the table of its phases (#630). */
+function timeCell(time: PanelState['time'], tooltip: TimeTooltip): HTMLElement {
+  const cell = element('span', 'time', element('span', '', time.text));
   cell.tabIndex = 0;
+  cell.setAttribute('aria-describedby', tooltip.element.id);
+  const open = (): void => {
+    tooltip.open(cell);
+  };
+  cell.addEventListener('mouseenter', open);
+  cell.addEventListener('focusin', open);
+  cell.addEventListener('mouseleave', () => {
+    if (document.activeElement !== cell) {
+      tooltip.close();
+    }
+  });
+  cell.addEventListener('focusout', () => {
+    tooltip.close();
+  });
   return cell;
 }
