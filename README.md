@@ -86,8 +86,13 @@ The extension is a preview: settings and views may still change between versions
     parent.
   - Test output goes to the test's output.
 - **Cancel.** Stopping a run stops Testo.
+- **Testo sidebar and panel.** The Tests view of the Testo sidebar shows the latest run as IDEA does: a toolbar row
+  (Run All Tests, Rerun Failed Tests, Stop, Refresh Tests, Show Test Explorer), the summary row with a counter per
+  status that filters the tree, and the run's tree with Testo's status icons and durations. Its title has Expand All,
+  Collapse All and the run actions below. The Testo panel at the bottom shows the output of the node selected in the
+  tree, or of the whole run, and opens when the first test of a run starts.
 - **History.** The History view in the Testo sidebar lists the archived runs, newest first. **Replay** shows a run in
-  the Testo panel again, **Repeat Run** starts it anew, **Keep**, **Do Not Keep** and **Lock** set how long it stays
+  the Tests view again, **Repeat Run** starts it anew, **Keep**, **Do Not Keep** and **Lock** set how long it stays
   (`testo.history.keep` runs are kept, besides locked ones), and **Export Run…**, **Import Run…** and **Clear
   History** move runs in and out.
 - **Debug.** The Debug profile runs the same tests under Xdebug: a breakpoint in a test or in the code under test stops
@@ -125,8 +130,8 @@ The extension is a preview: settings and views may still change between versions
   **Select Mutation Run…** lists the kept runs, pinned ones first; **Mutation Options…** opens the run configuration
   form at the Mutation section of the shown run's folder. The **Mutation** profile in the Test Explorer's
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
-  always written, then starts Infection over each process whose tests all passed. On a complete run, in the Testo
-  panel or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
+  always written, then starts Infection over each process whose tests all passed. On a complete run, in the Tests
+  view or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
   runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists, in a tab or the
   browser as `testo.reports.openIn` says; **Copy Path** in the tab's title copies its path. In the editor and Explorer
   menus, **Mutate This File** and **Mutate This Folder** start Infection over the newest coverage or mutation run of the

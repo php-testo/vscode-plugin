@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { errorLine } from './discovery/discoveryLog';
 import { loadPhpParser } from './discovery/phpParser';
 import type { PanelState } from './panel/model/runModel';
-import { PANEL_VIEW_ID, PanelView } from './panel/panelView';
+import { PANEL_VIEW_ID, PanelView, RESULTS_VIEW_ID } from './panel/panelView';
 import { nodeWithKey } from './testo/historyIndex';
 import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
@@ -214,8 +214,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     }),
     registerRunWithArguments(context.workspaceState, (folder, scope) => runner.runScope(folder, scope)),
     vscode.tasks.registerTaskProvider('testo', new TestoTaskProvider(phpLocator)),
-    vscode.window.registerTreeDataProvider('testo.actions', new EmptyView()),
-    vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel),
+    vscode.window.registerWebviewViewProvider(RESULTS_VIEW_ID, panel.tests),
+    vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel.output),
     namedProfiles,
     configForm,
     vscode.commands.registerCommand('testo.editRunConfigurations', () => { configForm.open(); }),
@@ -278,17 +278,6 @@ async function runPaths(runner: TestRunner, tree: TestTree, uris: readonly vscod
     return;
   }
   await startRequest(runner, new vscode.TestRunRequest(items));
-}
-
-/** The Testo side bar view shows only its welcome text, which links to the Test Explorer. */
-class EmptyView implements vscode.TreeDataProvider<never> {
-  getTreeItem(element: never): vscode.TreeItem {
-    return element;
-  }
-
-  getChildren(): never[] {
-    return [];
-  }
 }
 
 export function deactivate(): void {

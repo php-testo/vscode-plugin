@@ -6,59 +6,27 @@ import { locationOf } from '../testo/runReader';
 import { folderMappers, storeMinLogLevel, type ProfileValues } from '../vscode/settings';
 import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
-import { newNonce, panelHtml } from './html';
-import { PanelSession, type PanelHost, type PanelSink } from './panelSession';
+import { newNonce, panelHtml, type PanelPage } from './html';
+import { PanelSession, type PanelHost, type PanelSink, type PanelViews } from './panelSession';
 import { parseWebviewMessage, type HostMessage, type ReportAction, type ToolbarCommand } from './protocol';
 
+/** The bottom output view (spec S12, criteria 17, 18). */
 export const PANEL_VIEW_ID = 'testo.panel';
+/** The sidebar's Tests view: toolbar, summary row and tree (spec S12, criteria 2–4, 9, 10). */
+export const RESULTS_VIEW_ID = 'testo.results';
 
-/** The Testo panel: a webview view in the bottom panel that shows the latest run (spec S4). */
-export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSink {
-  readonly session: PanelSession;
+/** One webview view of the run: it loads the panel page in its mode and hands what the page posts to [receive]. */
+export class RunView implements vscode.WebviewViewProvider, PanelSink {
   private view: vscode.WebviewView | undefined;
-  /** The title of a replay, «<label> (replay)»; undefined for a live run (S7 criterion 13). */
-  private replayTitle: string | undefined;
-  private viewTitle: string | undefined;
+  /** The latest description, kept while the view is not resolved: the session sends one only when it changes. */
+  private description = '';
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly tree: TestTree,
-    /** A press of a report button, or an entry of its menu (S5 criteria 18, 19). */
-    readonly report: (path: string, action: ReportAction) => void,
-    /** The clock of the run model; a replay sets it to each event's recorded time (S7 criterion 13). */
-    now: () => number = Date.now,
-    /** The named profile's run-time keys of the run shown, whose `pathMappings` may differ (spec S11, criterion 7). */
-    private readonly profileValues: () => ProfileValues | undefined = () => undefined,
-  ) {
-    // Until the sidebar's Tests view exists, this one view shows the whole run: it takes the posts as the Tests view
-    // and is revealed as the output view (spec S12, slice S12.1).
-    const isResolved = (): boolean => this.resolved;
-    const output: PanelSink = {
-      get resolved() {
-        return isResolved();
-      },
-      post: () => undefined,
-      reveal: () => {
-        this.reveal();
-      },
-      describe: () => undefined,
-    };
-    this.session = new PanelSession(this, { tests: this, output }, undefined, now);
-  }
-
-  /** Titles the panel «[label] (replay)», or gives it back its own title for a live run when [label] is undefined. */
-  setReplayTitle(label: string | undefined): void {
-    this.replayTitle = label === undefined ? undefined : `${label} (replay)`;
-    this.showTitle();
-    this.session.setReplay(label !== undefined);
-  }
-
-  private showTitle(): void {
-    const title = this.replayTitle ?? this.viewTitle;
-    if (this.view !== undefined && title !== undefined) {
-      this.view.title = title;
-    }
-  }
+    private readonly id: string,
+    private readonly mode: NonNullable<PanelPage['mode']>,
+    private readonly receive: (value: unknown) => void,
+  ) {}
 
   get resolved(): boolean {
     return this.view !== undefined;
@@ -66,8 +34,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSi
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    this.viewTitle = view.title;
-    this.showTitle();
+    this.showDescription();
     const webview = view.webview;
     webview.options = {
       enableScripts: true,
@@ -79,6 +46,7 @@ export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSi
       nonce: newNonce(),
       script: uri('dist', 'panel.js'),
       styles: [uri('dist', 'codicon.css'), uri('media', 'panel', 'panel.css')],
+      mode: this.mode,
     });
     webview.onDidReceiveMessage((value: unknown) => {
       this.receive(value);
@@ -88,34 +56,79 @@ export class PanelView implements vscode.WebviewViewProvider, PanelHost, PanelSi
     });
   }
 
-  /** A message the webview posted: checked, then handed to the session. */
-  receive(value: unknown): void {
-    const message = parseWebviewMessage(value);
-    if (message !== undefined) {
-      this.session.receive(message);
+  post(message: HostMessage): void {
+    void this.view?.webview.postMessage(message);
+  }
+
+  /** Shows the view and leaves the focus where it is; a view never opened is opened through its focus command. */
+  reveal(): void {
+    if (this.view === undefined) {
+      void vscode.commands.executeCommand(`${this.id}.focus`, { preserveFocus: true });
+    } else {
+      this.view.show(true);
     }
   }
 
-  post(message: HostMessage): void {
-    void this.view?.webview.postMessage(message);
+  describe(text: string): void {
+    this.description = text;
+    this.showDescription();
+  }
+
+  private showDescription(): void {
+    if (this.view !== undefined) {
+      this.view.description = this.description;
+    }
+  }
+}
+
+/**
+ * The run's two webview views, the sidebar's Tests view and the bottom output view, over one session (spec S12), and
+ * what the session asks of VS Code.
+ */
+export class PanelView implements PanelHost {
+  readonly session: PanelSession;
+  readonly tests: RunView;
+  readonly output: RunView;
+
+  constructor(
+    extensionUri: vscode.Uri,
+    private readonly tree: TestTree,
+    /** A press of a report button, or an entry of its menu (S5 criteria 18, 19). */
+    readonly report: (path: string, action: ReportAction) => void,
+    /** The clock of the run model; a replay sets it to each event's recorded time (S7 criterion 13). */
+    now: () => number = Date.now,
+    /** The named profile's run-time keys of the run shown, whose `pathMappings` may differ (spec S11, criterion 7). */
+    private readonly profileValues: () => ProfileValues | undefined = () => undefined,
+  ) {
+    this.tests = new RunView(extensionUri, RESULTS_VIEW_ID, 'tests', (value) => {
+      this.receive(value, 'tests');
+    });
+    this.output = new RunView(extensionUri, PANEL_VIEW_ID, 'output', (value) => {
+      this.receive(value, 'output');
+    });
+    this.session = new PanelSession(this, { tests: this.tests, output: this.output }, undefined, now);
+  }
+
+  /** Describes the Tests view as «[label] (replay)», or clears it for a live run when [label] is undefined (criterion 9). */
+  setReplayTitle(label: string | undefined): void {
+    this.tests.describe(label === undefined ? '' : `${label} (replay)`);
+    this.session.setReplay(label !== undefined);
+  }
+
+  /** A message a view's page posted, checked, then handed to the session; [from] is unset when an extension test sends it. */
+  receive(value: unknown, from?: keyof PanelViews): void {
+    const message = parseWebviewMessage(value);
+    if (message !== undefined) {
+      this.session.receive(message, from);
+    }
   }
 
   storeLevel(level: LogLevel): void {
     void storeMinLogLevel(level);
   }
 
-  reveal(): void {
-    this.view?.show(true);
-  }
-
   command(command: ToolbarCommand): void {
     void vscode.commands.executeCommand(command);
-  }
-
-  describe(text: string): void {
-    if (this.view !== undefined) {
-      this.view.description = text;
-    }
   }
 
   /** Opens the discovered test the hint names, or the hint's file at the top when none matches (criterion 20). */

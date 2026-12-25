@@ -123,18 +123,22 @@ export class PanelSession implements RunObserver {
     this.flush();
   }
 
-  receive(message: WebviewMessage): void {
+  /**
+   * A message one of the views posted. A selection or a filter is not posted back to [from], which shows it already: an
+   * echo of an older click could show for a moment after a newer one.
+   */
+  receive(message: WebviewMessage, from?: keyof PanelViews): void {
     switch (message.type) {
       case 'ready':
         this.flush();
         return;
       case 'filter':
         this.view = { ...this.view, filter: message.status };
-        this.flush();
+        this.flush(from);
         return;
       case 'select':
         this.view = { ...this.view, selected: message.nodeId };
-        this.flush();
+        this.flush(from);
         return;
       case 'setLevel':
         this.setMinLevel(message.level);
@@ -208,11 +212,15 @@ export class PanelSession implements RunObserver {
     }, BATCH_MS);
   }
 
-  private flush(): void {
+  private flush(except?: keyof PanelViews): void {
     const state = this.model.state();
     const message: HostMessage = { type: 'state', run: this.run, state, view: this.view };
-    this.views.tests.post(message);
-    this.views.output.post(message);
+    if (except !== 'tests') {
+      this.views.tests.post(message);
+    }
+    if (except !== 'output') {
+      this.views.output.post(message);
+    }
     this.views.tests.post({ type: 'toolbar', toolbar: toolbarOf(this.run, state, this.replay) });
     const selected = this.view.selected === null ? undefined : state.nodes[this.view.selected];
     const description = selected?.name ?? WHOLE_RUN;

@@ -240,6 +240,19 @@ describe('PanelSession: the Tests view and the output view (S12 criteria 5–8, 
     expect(statesOf(tests).at(-1)?.view.filter).toBeNull();
   });
 
+  it('does not echo a selection or a filter to the view that sent it, which shows it already', () => {
+    started();
+    const sent = statesOf(tests).length;
+    session.receive({ type: 'select', nodeId: '0:1' }, 'tests');
+    session.receive({ type: 'filter', status: 'failed' }, 'tests');
+
+    expect(statesOf(tests)).toHaveLength(sent);
+    expect(statesOf(output).at(-1)?.view).toMatchObject({ selected: '0:1', filter: 'failed' });
+
+    session.runEnded(false);
+    expect(statesOf(tests).at(-1)?.view).toMatchObject({ selected: '0:1', filter: 'failed' });
+  });
+
   it('does not reveal the output view for a plain selection (7)', () => {
     started();
     const before = output.reveals;

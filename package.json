@@ -197,8 +197,9 @@
     "views": {
       "testo": [
         {
-          "id": "testo.actions",
-          "name": "Testo",
+          "id": "testo.results",
+          "name": "Tests",
+          "type": "webview",
           "when": "testo.enabled"
         },
         {
@@ -224,11 +225,6 @@
       ]
     },
     "viewsWelcome": [
-      {
-        "view": "testo.actions",
-        "contents": "Testo tests of this workspace are in the Test Explorer.\n[Show Test Explorer](command:workbench.view.testing.focus)\n[Run All Tests](command:testing.runAll)\n[Refresh Tests](command:testo.refresh)",
-        "when": "testo.enabled"
-      },
       {
         "view": "testo.history",
         "contents": "No archived Testo runs yet — run some tests first",
@@ -320,19 +316,19 @@
         "command": "testo.history.keep",
         "title": "Keep",
         "category": "Testo",
-        "toggled": "view == testo.panel && testo.panel.retention == auto || view == testo.history && viewItem =~ /^testoRun-auto(-|$)/"
+        "toggled": "view == testo.results && testo.panel.retention == auto || view == testo.history && viewItem =~ /^testoRun-auto(-|$)/"
       },
       {
         "command": "testo.history.discard",
         "title": "Do Not Keep",
         "category": "Testo",
-        "toggled": "view == testo.panel && testo.panel.retention == discard || view == testo.history && viewItem =~ /^testoRun-discard(-|$)/"
+        "toggled": "view == testo.results && testo.panel.retention == discard || view == testo.history && viewItem =~ /^testoRun-discard(-|$)/"
       },
       {
         "command": "testo.history.lock",
         "title": "Lock",
         "category": "Testo",
-        "toggled": "view == testo.panel && testo.panel.retention == locked || view == testo.history && viewItem =~ /^testoRun-locked(-|$)/"
+        "toggled": "view == testo.results && testo.panel.retention == locked || view == testo.history && viewItem =~ /^testoRun-locked(-|$)/"
       },
       {
         "command": "testo.history.clear",
@@ -563,57 +559,57 @@
       "view/title": [
         {
           "command": "testo.panel.expandAll",
-          "when": "testo.enabled && view == testo.panel",
+          "when": "testo.enabled && view == testo.results",
           "group": "navigation@1"
         },
         {
           "command": "testo.panel.collapseAll",
-          "when": "testo.enabled && view == testo.panel",
+          "when": "testo.enabled && view == testo.results",
           "group": "navigation@2"
         },
         {
           "command": "testo.history.repeat",
-          "when": "testo.enabled && view == testo.panel && testo.panel.replay",
+          "when": "testo.enabled && view == testo.results && testo.panel.replay",
           "group": "navigation@3"
         },
         {
           "command": "testo.history.keep",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.results && testo.panel.run",
           "group": "retention@1"
         },
         {
           "command": "testo.history.discard",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.results && testo.panel.run",
           "group": "retention@2"
         },
         {
           "command": "testo.history.lock",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.results && testo.panel.run",
           "group": "retention@3"
         },
         {
           "command": "testo.history.export",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete",
+          "when": "testo.enabled && view == testo.results && testo.panel.run && testo.panel.complete",
           "group": "files@1"
         },
         {
           "command": "testo.history.reveal",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run",
+          "when": "testo.enabled && view == testo.results && testo.panel.run",
           "group": "files@2"
         },
         {
           "command": "testo.mutate",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete",
+          "when": "testo.enabled && view == testo.results && testo.panel.run && testo.panel.complete",
           "group": "mutation@1"
         },
         {
           "command": "testo.mutationRuns",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete",
+          "when": "testo.enabled && view == testo.results && testo.panel.run && testo.panel.complete",
           "group": "mutation@2"
         },
         {
           "command": "testo.openMutationReport",
-          "when": "testo.enabled && view == testo.panel && testo.panel.run && testo.panel.complete && testo.panel.mutationReport",
+          "when": "testo.enabled && view == testo.results && testo.panel.run && testo.panel.complete && testo.panel.mutationReport",
           "group": "mutation@3"
         },
         {

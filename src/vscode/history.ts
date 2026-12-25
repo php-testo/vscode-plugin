@@ -162,7 +162,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       void vscode.window.showErrorMessage(loaded.kind === 'newer' ? REPLAY_NEWER : `Cannot read the Testo run ${run.id}.`);
       return false;
     }
-    await vscode.commands.executeCommand('testo.panel.focus');
+    await vscode.commands.executeCommand('testo.results.focus');
     // A run may have started while the panel opened; it owns the panel now (criterion 14).
     if (this.busy()) {
       void vscode.window.showInformationMessage(REPLAY_BUSY);
