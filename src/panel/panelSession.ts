@@ -1,6 +1,7 @@
 import type { RunObserver } from '../testo/runObserver';
 import { DEFAULT_LOG_LEVEL, type LogLevel } from './model/logLevel';
-import { RunModel, type PanelState } from './model/runModel';
+import { RunModel, type PanelNode, type PanelState } from './model/runModel';
+import { NodeTargets } from './model/nodeTarget';
 import type { ReportButton } from '../testo/reportButton';
 import { toolbarOf } from './model/toolbar';
 import type { HostMessage, ReportAction, ToolbarCommand, ViewState, WebviewMessage } from './protocol';
@@ -34,6 +35,8 @@ export interface PanelHost {
   report(path: string, action: ReportAction): void;
   /** Runs the command of a toolbar button (S12 criterion 2). */
   command(command: ToolbarCommand): void;
+  /** The id of the Test Explorer item [node] reruns; undefined when it maps to none (S12 criteria 11, 14). */
+  itemOf(node: PanelNode): string | undefined;
 }
 
 /** The output view's description while nothing is selected (S12 criterion 18). */
@@ -58,6 +61,7 @@ export class PanelSession implements RunObserver {
   private scheduled = false;
   private description: string | undefined;
   private replay = false;
+  private readonly targets: NodeTargets;
 
   constructor(
     private readonly host: PanelHost,
@@ -66,12 +70,14 @@ export class PanelSession implements RunObserver {
     now: () => number = Date.now,
   ) {
     this.model = new RunModel(now);
+    this.targets = new NodeTargets((node) => host.itemOf(node));
   }
 
   runStarted(folders: readonly string[]): void {
     this.run++;
     this.view = { ...this.view, filter: null, selected: null };
     this.revealed = false;
+    this.targets.clear();
     this.model.runStarted(folders);
     this.flush();
   }
@@ -192,6 +198,11 @@ export class PanelSession implements RunObserver {
     this.views.output.reveal();
   }
 
+  /** The id of the Test Explorer item node [nodeId] of the run shown reruns, if any (S12 criteria 12–14). */
+  itemOfNode(nodeId: string): string | undefined {
+    return this.targets.itemOf(this.model.state().nodes, nodeId);
+  }
+
   expandAll(): void {
     this.views.tests.post({ type: 'expand' });
   }
@@ -214,7 +225,8 @@ export class PanelSession implements RunObserver {
 
   private flush(except?: keyof PanelViews): void {
     const state = this.model.state();
-    const message: HostMessage = { type: 'state', run: this.run, state, view: this.view };
+    const runnable = this.targets.runnable(state.nodes);
+    const message: HostMessage = { type: 'state', run: this.run, state, view: this.view, runnable };
     if (except !== 'tests') {
       this.views.tests.post(message);
     }

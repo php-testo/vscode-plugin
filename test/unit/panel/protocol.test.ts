@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWebviewMessage } from '../../../src/panel/protocol';
+import { nodeIdOf, parseWebviewMessage } from '../../../src/panel/protocol';
 
 describe('parseWebviewMessage', () => {
   it.each([
@@ -55,4 +55,18 @@ describe('parseWebviewMessage', () => {
   it('drops fields the protocol does not know', () => {
     expect(parseWebviewMessage({ type: 'open', nodeId: '0:3', extra: true })).toEqual({ type: 'open', nodeId: '0:3' });
   });
+});
+
+describe('nodeIdOf (S12 criteria 12–15)', () => {
+  it('reads the node id of the context VS Code hands a Tests view menu command', () => {
+    const context = { webview: 'testo.results', webviewSection: 'node', nodeId: '0:3', testoNodeRunnable: true, preventDefaultContextMenuItems: true };
+    expect(nodeIdOf(context)).toBe('0:3');
+  });
+
+  it.each([[undefined], [null], ['0:3'], [{}], [{ nodeId: 3 }], [{ webview: 'testo.panel', nodeId: '0:3' }]])(
+    'reads no node id from %j',
+    (value) => {
+      expect(nodeIdOf(value)).toBeUndefined();
+    },
+  );
 });

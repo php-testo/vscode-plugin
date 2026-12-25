@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffProfiles, profileLabel, recordedProfile, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
+import { configurationChoices, diffProfiles, profileLabel, recordedProfile, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -248,5 +248,21 @@ describe('recordedProfile (S11 criteria 23, 24)', () => {
     expect(recordedProfile('Db', [profile('Api'), db])).toBe(db);
     expect(recordedProfile('Gone', [db])).toBeUndefined();
     expect(recordedProfile(undefined, [db])).toBeUndefined();
+  });
+});
+
+describe('configurationChoices (S12 criterion 13)', () => {
+  it('offers one entry per named profile and kind, «<name> · Run|Debug|Coverage|Mutation», in the list order', () => {
+    const choices = configurationChoices([profile('Database', { kinds: ['debug', 'run'] }), profile('Fast', { kinds: ['mutation'] })]);
+
+    expect(choices).toEqual([
+      { label: 'Database · Run', name: 'Database', kind: 'run' },
+      { label: 'Database · Debug', name: 'Database', kind: 'debug' },
+      { label: 'Fast · Mutation', name: 'Fast', kind: 'mutation' },
+    ]);
+  });
+
+  it('offers nothing without a named profile', () => {
+    expect(configurationChoices([])).toEqual([]);
   });
 });

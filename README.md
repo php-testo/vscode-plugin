@@ -89,7 +89,10 @@ The extension is a preview: settings and views may still change between versions
 - **Testo sidebar and panel.** The Tests view of the Testo sidebar shows the latest run as IDEA does: a toolbar row
   (Run All Tests, Rerun Failed Tests, Stop, Refresh Tests, Show Test Explorer), the summary row with a counter per
   status that filters the tree, and the run's tree with Testo's status icons and durations. Its title has Expand All,
-  Collapse All and the run actions below. The Testo panel at the bottom shows the output of the node selected in the
+  Collapse All and the run actions below. A right-click on a test, a data set, a class or a file reruns it with
+  **Run**, **Debug**, **Run with Coverage**, **Run with Mutation** or **Run with Configuration…** (a named profile), or
+  offers **Jump to Source** and **Show Output**; the root, folder groups and suites without a location offer **Show
+  Output** only. The Testo panel at the bottom shows the output of the node selected in the
   tree, or of the whole run, and opens when the first test of a run starts.
 - **History.** The History view in the Testo sidebar lists the archived runs, newest first. **Replay** shows a run in
   the Tests view again, **Repeat Run** starts it anew, **Keep**, **Do Not Keep** and **Lock** set how long it stays

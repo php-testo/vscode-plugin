@@ -32,7 +32,8 @@ export interface ViewState {
 /** A message from the extension to the webview. */
 export type HostMessage =
   /** [run] counts the runs of this window: a new number means a new run. */
-  | { readonly type: 'state'; readonly run: number; readonly state: PanelState; readonly view: ViewState }
+  /** [runnable] lists the nodes that map to a Test Explorer item, which get the run entries of their menu (S12 criterion 11). */
+  | { readonly type: 'state'; readonly run: number; readonly state: PanelState; readonly view: ViewState; readonly runnable: readonly string[] }
   /** The view title's Expand All and Collapse All (criterion 21). */
   | { readonly type: 'expand' | 'collapse' }
   /** The enabled states of the Tests view's toolbar (S12 criterion 3). */
@@ -99,4 +100,16 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
     default:
       return undefined;
   }
+}
+
+/**
+ * The node id of the context VS Code hands a command of the Tests view's node menu: the row's `data-vscode-context`
+ * with the `webview` id added (S12 criteria 12–15). Undefined for any other value.
+ */
+export function nodeIdOf(context: unknown): string | undefined {
+  if (typeof context !== 'object' || context === null) {
+    return undefined;
+  }
+  const { webview, nodeId } = context as Record<string, unknown>;
+  return webview === 'testo.results' && typeof nodeId === 'string' ? nodeId : undefined;
 }

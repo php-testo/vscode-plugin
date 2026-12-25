@@ -27,8 +27,8 @@ let container: HTMLElement;
 let posted: WebviewMessage[];
 let panel: Panel;
 
-function show(state: PanelState, run = 1): void {
-  panel.receive({ type: 'state', run, state, view: { filter: null, selected: null, minLevel: 'info' } });
+function show(state: PanelState, run = 1, runnable: readonly string[] = []): void {
+  panel.receive({ type: 'state', run, state, view: { filter: null, selected: null, minLevel: 'info' }, runnable });
 }
 
 const rows = (): HTMLElement[] => [...container.querySelectorAll<HTMLElement>('[role="treeitem"]')];
@@ -98,6 +98,24 @@ describe('panel page', () => {
 
     expect(rowNamed('adds')?.querySelector('.duration')?.textContent).toBe('107 ms');
     expect(rowNamed('adds')?.title).toBe('Adds');
+  });
+
+  it('gives each row the context of its menu: the node, whether it reruns, and no browser entries (S12 11, 14)', () => {
+    const state = stateOf();
+    const [first, second] = Object.values(state.nodes);
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    show(state, 1, [first?.id ?? '']);
+    const contextOf = (row: HTMLElement | undefined): unknown => JSON.parse(row?.dataset['vscodeContext'] ?? 'null');
+
+    expect(contextOf(rowNamed(first?.name ?? ''))).toEqual({
+      webviewSection: 'node',
+      nodeId: first?.id,
+      testoNodeRunnable: true,
+      preventDefaultContextMenuItems: true,
+    });
+    expect(contextOf(rowNamed(second?.name ?? ''))).toMatchObject({ nodeId: second?.id, testoNodeRunnable: false });
+    expect(contextOf(rowNamed('Test Results'))).toMatchObject({ nodeId: 'root', testoNodeRunnable: false });
   });
 
   it('posts open with the node id on a double-click and on Enter', () => {

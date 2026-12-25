@@ -27,7 +27,7 @@ const state = stateOf();
 const idOf = (name: string): string => Object.values(state.nodes).find((node) => node.name === name)?.id ?? '';
 
 function show(view: Partial<ViewState> = {}): void {
-  panel.receive({ type: 'state', run: 1, state, view: { filter: null, selected: null, minLevel: 'info', ...view } });
+  panel.receive({ type: 'state', run: 1, state, view: { filter: null, selected: null, minLevel: 'info', ...view }, runnable: [] });
 }
 
 const tabs = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];

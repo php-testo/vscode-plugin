@@ -227,6 +227,27 @@ export function profileLabel(name: string, kind: ProfileKind): string {
   return kind === 'mutation' ? `${name}${MUTATION_SUFFIX}` : name;
 }
 
+/** The kind words of a «Run with Configuration…» entry. */
+const KIND_WORDS: Readonly<Record<ProfileKind, string>> = { run: 'Run', debug: 'Debug', coverage: 'Coverage', mutation: 'Mutation' };
+
+/** One entry of «Run with Configuration…»: a named profile in one of its kinds. */
+export interface ConfigurationChoice {
+  readonly label: string;
+  readonly name: string;
+  readonly kind: ProfileKind;
+}
+
+/** The entries of «Run with Configuration…», «<name> · <Kind>», by profile and then kind (spec S12, criterion 13). */
+export function configurationChoices(profiles: readonly TestoProfile[]): ConfigurationChoice[] {
+  return profiles.flatMap((profile) =>
+    PROFILE_KINDS.filter((kind) => profile.kinds.includes(kind)).map((kind) => ({
+      label: `${profile.name} · ${KIND_WORDS[kind]}`,
+      name: profile.name,
+      kind,
+    })),
+  );
+}
+
 /** One test run profile a named profile makes: its name and kind identify it. */
 export interface ProfileSlot {
   readonly name: string;

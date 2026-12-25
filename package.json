@@ -302,6 +302,41 @@
         "icon": "$(collapse-all)"
       },
       {
+        "command": "testo.results.run",
+        "title": "Run",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.results.debug",
+        "title": "Debug",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.results.coverage",
+        "title": "Run with Coverage",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.results.mutation",
+        "title": "Run with Mutation",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.results.runWithConfiguration",
+        "title": "Run with Configuration…",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.results.jumpToSource",
+        "title": "Jump to Source",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.results.showOutput",
+        "title": "Show Output",
+        "category": "Testo"
+      },
+      {
         "command": "testo.openReport",
         "title": "Open Report",
         "category": "Testo",
@@ -563,6 +598,43 @@
       }
     ],
     "menus": {
+      "webview/context": [
+        {
+          "command": "testo.results.run",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node && testoNodeRunnable",
+          "group": "1_run@1"
+        },
+        {
+          "command": "testo.results.debug",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node && testoNodeRunnable",
+          "group": "1_run@2"
+        },
+        {
+          "command": "testo.results.coverage",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node && testoNodeRunnable",
+          "group": "1_run@3"
+        },
+        {
+          "command": "testo.results.mutation",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node && testoNodeRunnable",
+          "group": "1_run@4"
+        },
+        {
+          "command": "testo.results.runWithConfiguration",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node && testoNodeRunnable",
+          "group": "2_configuration@1"
+        },
+        {
+          "command": "testo.results.jumpToSource",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node && testoNodeRunnable",
+          "group": "3_navigate@1"
+        },
+        {
+          "command": "testo.results.showOutput",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == node",
+          "group": "3_navigate@2"
+        }
+      ],
       "view/title": [
         {
           "command": "testo.panel.expandAll",
@@ -814,6 +886,34 @@
         },
         {
           "command": "testo.panel.collapseAll",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.run",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.debug",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.coverage",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.mutation",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.runWithConfiguration",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.jumpToSource",
+          "when": "false"
+        },
+        {
+          "command": "testo.results.showOutput",
           "when": "false"
         },
         {

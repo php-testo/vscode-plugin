@@ -31,6 +31,7 @@ export class TreeView {
   private state: PanelState | undefined;
   private filter: TestoStatus | null = null;
   private selected: string | null = null;
+  private runnable: ReadonlySet<string> = new Set();
   private rows: Row[] = [];
 
   constructor(private readonly events: TreeEvents) {
@@ -47,8 +48,9 @@ export class TreeView {
     this.collapsed.clear();
   }
 
-  render(state: PanelState, filter: TestoStatus | null, selected: string | null): void {
+  render(state: PanelState, filter: TestoStatus | null, selected: string | null, runnable: ReadonlySet<string> = new Set()): void {
     this.state = state;
+    this.runnable = runnable;
     this.filter = filter;
     this.selected = selected;
     this.rows = this.buildRows();
@@ -81,7 +83,7 @@ export class TreeView {
 
   private rerender(): void {
     if (this.state !== undefined) {
-      this.render(this.state, this.filter, this.selected);
+      this.render(this.state, this.filter, this.selected, this.runnable);
     }
   }
 
@@ -122,6 +124,13 @@ export class TreeView {
     const item = element('div', 'row', this.chevron(row), this.iconOf(row), label);
     item.id = rowId(row.id);
     item.dataset['nodeId'] = row.id;
+    // The context of the row's menu in VS Code: the `when` keys and the argument of its commands (S12 criteria 11, 14).
+    item.dataset['vscodeContext'] = JSON.stringify({
+      webviewSection: 'node',
+      nodeId: row.id,
+      testoNodeRunnable: this.runnable.has(row.id),
+      preventDefaultContextMenuItems: true,
+    });
     item.setAttribute('role', 'treeitem');
     item.setAttribute('aria-level', String(row.depth + 1));
     item.setAttribute('aria-selected', String(row.id === this.selected));

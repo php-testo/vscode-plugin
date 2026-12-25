@@ -6,6 +6,8 @@ import { locationOf } from '../testo/runReader';
 import { folderMappers, storeMinLogLevel, type ProfileValues } from '../vscode/settings';
 import type { TestTree } from '../vscode/testTree';
 import type { LogLevel } from './model/logLevel';
+import { nodeItem } from './model/nodeTarget';
+import type { PanelNode } from './model/runModel';
 import { newNonce, panelHtml, type PanelPage } from './html';
 import { PanelSession, type PanelHost, type PanelSink, type PanelViews } from './panelSession';
 import { parseWebviewMessage, type HostMessage, type ReportAction, type ToolbarCommand } from './protocol';
@@ -143,6 +145,10 @@ export class PanelView implements PanelHost {
     const uri = item?.uri ?? vscode.Uri.file(location.path);
     const range = item?.uri === undefined ? undefined : item.range;
     void vscode.window.showTextDocument(uri, range === undefined ? {} : { selection: new vscode.Range(range.start, range.start) });
+  }
+
+  itemOf(node: PanelNode): string | undefined {
+    return nodeItem(node, (file) => this.hostFile(file), (id) => this.tree.itemById(id) !== undefined);
   }
 
   /** A file Testo named, on the host: the panel shows a run's paths as Testo printed them (spec S10, criterion 15). */

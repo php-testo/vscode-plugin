@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PanelSession, type PanelHost, type PanelSink } from '../../../src/panel/panelSession';
+import type { PanelNode } from '../../../src/panel/model/runModel';
 import type { HostMessage } from '../../../src/panel/protocol';
 
 const STARTED = "##teamcity[testStarted name='a' locationHint='php_qn://C:/p/T.php::\\T::a' testType='test' nodeId='1' parentNodeId='0']";
@@ -30,6 +31,12 @@ class FakeHost implements PanelHost {
   stored: string[] = [];
   reports: [string, string][] = [];
   commands: string[] = [];
+  /** The hints with an item, and its id. */
+  items = new Map([['php_qn://C:/p/T.php::\\T::a', 'item-a']]);
+
+  itemOf(node: PanelNode): string | undefined {
+    return node.locationHint === undefined ? undefined : this.items.get(node.locationHint);
+  }
 
   command(command: string): void {
     this.commands.push(command);
@@ -260,6 +267,19 @@ describe('PanelSession: the Tests view and the output view (S12 criteria 5–8, 
     session.select('0:1');
 
     expect(output.reveals).toBe(before);
+  });
+
+  it('tells the views which nodes map to a Test Explorer item, and names the item of one (11, 14)', () => {
+    started();
+    session.stdout(0, SECOND);
+    session.runEnded(false);
+
+    expect(statesOf(tests).at(-1)?.runnable).toEqual(['0:1']);
+    expect(session.itemOfNode('0:1')).toBe('item-a');
+    expect(session.itemOfNode('0:2')).toBeUndefined();
+
+    session.runStarted(['C:/p']);
+    expect(statesOf(tests).at(-1)?.runnable).toEqual([]);
   });
 
   it('selects the node and reveals the output view on Show Output, resolved or not (7)', () => {

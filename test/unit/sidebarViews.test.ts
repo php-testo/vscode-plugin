@@ -96,3 +96,40 @@ describe('the title actions (S12 criteria 9, 17)', () => {
     }
   });
 });
+
+describe('the context menu of a Tests view node (S12 criteria 11, 14)', () => {
+  const NODE = 'testo.enabled && webviewId == testo.results && webviewSection == node';
+  const RUNNABLE = `${NODE} && testoNodeRunnable`;
+  const entries = menus['webview/context'] ?? [];
+
+  it('offers the four runs, then Run with Configuration…, then Jump to Source and Show Output, on a node with an item', () => {
+    expect(entries.map((entry) => [entry.command, entry.when, entry.group])).toEqual([
+      ['testo.results.run', RUNNABLE, '1_run@1'],
+      ['testo.results.debug', RUNNABLE, '1_run@2'],
+      ['testo.results.coverage', RUNNABLE, '1_run@3'],
+      ['testo.results.mutation', RUNNABLE, '1_run@4'],
+      ['testo.results.runWithConfiguration', RUNNABLE, '2_configuration@1'],
+      ['testo.results.jumpToSource', RUNNABLE, '3_navigate@1'],
+      ['testo.results.showOutput', NODE, '3_navigate@2'],
+    ]);
+  });
+
+  it('names the entries as the spec does and keeps them out of the Command Palette', () => {
+    const titles = Object.fromEntries(
+      (manifest.contributes.commands as readonly (Command & { title?: string })[])
+        .filter((command) => command.command.startsWith('testo.results.'))
+        .map((command) => [command.command, command.title]),
+    );
+    expect(titles).toEqual({
+      'testo.results.run': 'Run',
+      'testo.results.debug': 'Debug',
+      'testo.results.coverage': 'Run with Coverage',
+      'testo.results.mutation': 'Run with Mutation',
+      'testo.results.runWithConfiguration': 'Run with Configuration…',
+      'testo.results.jumpToSource': 'Jump to Source',
+      'testo.results.showOutput': 'Show Output',
+    });
+    const hidden = (menus['commandPalette'] ?? []).filter((entry) => entry.when === 'false').map((entry) => entry.command);
+    expect(hidden).toEqual(expect.arrayContaining(Object.keys(titles)));
+  });
+});

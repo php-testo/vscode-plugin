@@ -54,7 +54,7 @@ let posted: WebviewMessage[];
 let panel: Panel;
 
 function show(state: PanelState): void {
-  panel.receive({ type: 'state', run: 1, state, view: { filter: null, selected: null, minLevel: 'info' } });
+  panel.receive({ type: 'state', run: 1, state, view: { filter: null, selected: null, minLevel: 'info' }, runnable: [] });
 }
 
 const buttons = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('.summary button.report-open')];

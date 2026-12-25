@@ -31,6 +31,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
   let state: PanelState | undefined;
   let run: number | undefined;
   let view: ViewState = { filter: null, selected: null, minLevel: 'info' };
+  let runnable: ReadonlySet<string> = new Set();
   const summary = element('div', 'summary');
   const tree = new TreeView({
     select: (nodeId) => {
@@ -116,7 +117,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
         },
       }),
     ]);
-    tree.render(state, view.filter, view.selected);
+    tree.render(state, view.filter, view.selected, runnable);
     if (showsOutput) {
       output.render(state, view);
     }
@@ -134,6 +135,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
           }
           state = message.state;
           view = message.view;
+          runnable = new Set(message.runnable);
           render();
           return;
         case 'expand':

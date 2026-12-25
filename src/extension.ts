@@ -12,6 +12,7 @@ import { registerCoverageProfile, testItemsByKey } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
 import { ConfigForm, defaultFolder } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
+import { registerResultsMenu } from './vscode/resultsMenu';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
 import { registerEditorHelpers } from './vscode/editorHelpers';
 import { registerNewTestCommands } from './vscode/newTestCommands';
@@ -239,6 +240,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...registerEditorHelpers(parser, (path) => configs.rulesFor(path)),
     ...registerNewTestCommands(parser, (path) => configs.rulesFor(path)),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
+    ...registerResultsMenu(panel, tree, { run: runProfile, debug: debugProfile, coverage: coverageProfile, mutation: mutationProfile }, namedProfiles, () => { configForm.open(); }),
     history,
     ...history.register(),
     ...mutations.disposables,
