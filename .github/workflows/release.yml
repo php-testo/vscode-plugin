@@ -19,7 +19,7 @@ concurrency:
 env:
   NODE_VERSION: '22'
   OVSX_VERSION: '1.5.0'
-  OVSX_NAMESPACE: Testo
+  VSCE_VERSION: '4.1.1'
 
 jobs:
   release-please:
@@ -89,25 +89,11 @@ jobs:
             exit 1
           fi
 
-      # The VSIX the CI package job built from the release commit: the one artefact that goes to every store.
+      # The VSIX the CI package job built from the release commit: the one artefact that goes to the GitHub release and
+      # to every store.
       - uses: actions/download-artifact@v7
         with:
           name: testo-vscode-${{ needs.release-please.outputs.sha }}
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      # The Visual Studio Marketplace gets the same VSIX by hand, from the GitHub release (README «Releasing»).
-      # --skip-duplicate: a rerun after the GitHub release step failed does not fail on the version Open VSX already has.
-      - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          if ! npx --yes "ovsx@$OVSX_VERSION" verify-pat "$OVSX_NAMESPACE"; then
-            npx --yes "ovsx@$OVSX_VERSION" create-namespace "$OVSX_NAMESPACE"
-          fi
-          npx --yes "ovsx@$OVSX_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate
 
       # release-please wrote the release notes from the commits only; the changelog section also holds the text
       # written by hand (all of it, for 0.1.0).
@@ -118,3 +104,50 @@ jobs:
           cp testo-vscode.vsix "testo-vscode-$VERSION.vsix"
           gh release upload "$TAG" "testo-vscode-$VERSION.vsix" --clobber
           gh release edit "$TAG" --notes-file notes.md
+
+  # Both stores trust release.yml of this repository (Trusted Publishing, README «Releasing»): each takes the job's
+  # GitHub OIDC token instead of a stored access token, and reads the publisher and the version from the VSIX. A job
+  # per store, so only these jobs can ask for that token, a refused publish leaves the GitHub release whole and reruns
+  # alone, and --skip-duplicate lets a rerun pass over the version a store already has.
+  open-vsx:
+    name: Open VSX
+    needs: [release-please, publish]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: testo-vscode-${{ needs.release-please.outputs.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # --trusted-publishing: fail rather than fall back to an access token.
+      - name: Publish to Open VSX
+        run: npx --yes "ovsx@$OVSX_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate --trusted-publishing
+
+  marketplace:
+    name: Visual Studio Marketplace
+    needs: [release-please, publish]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: testo-vscode-${{ needs.release-please.outputs.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Publish to the Visual Studio Marketplace
+        run: npx --yes "@vscode/vsce@$VSCE_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate --oidc

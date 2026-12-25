@@ -19,10 +19,6 @@ describe('the extension id in the stores', () => {
     expect(readme).not.toMatch(/testo\.testo-vscode|publishers\/testo\b|extension\/testo\//);
   });
 
-  it('is the namespace the release workflow publishes to on Open VSX', () => {
-    expect(read('.github/workflows/release.yml')).toContain('OVSX_NAMESPACE: Testo\n');
-  });
-
   it('is the id the extension looks itself up by', () => {
     expect(read('src/vscode/runJob.ts')).toContain("getExtension('Testo.testo-vscode')");
   });

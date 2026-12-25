@@ -5,6 +5,14 @@ import { describe, expect, it } from 'vitest';
 const root = join(__dirname, '../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
 
+/** The text of one job of a workflow, from its key to the next job's. */
+const job = (workflow: string, name: string): string => {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  expect(start).toBeGreaterThan(-1);
+  const end = workflow.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+  return end === -1 ? workflow.slice(start) : workflow.slice(start, start + 1 + end);
+};
+
 // Every test here must also pass on the tree a release pull request produces (version, manifest and changelog
 // written by release-please), since the release run checks that tree before it publishes.
 describe('releases through release-please', () => {
@@ -36,10 +44,32 @@ describe('releases through release-please', () => {
     expect(workflow).toContain('          target-branch: 1.x\n');
     expect(workflow).not.toMatch(/tags:/);
     expect(workflow).toContain('uses: googleapis/release-please-action@v5');
-    expect(workflow.match(/if: needs\.release-please\.outputs\.release_created == 'true'/g)).toHaveLength(2);
+    expect(workflow.match(/if: needs\.release-please\.outputs\.release_created == 'true'/g)).toHaveLength(4);
     expect(workflow.match(/ref: \$\{\{ needs\.release-please\.outputs\.sha \}\}/g)).toHaveLength(2);
     expect(workflow).toContain('name: testo-vscode-${{ needs.release-please.outputs.sha }}');
     expect(workflow).not.toContain('github.sha');
+  });
+
+  // Both stores take the run's GitHub OIDC token instead of a stored access token (Trusted Publishing): Azure DevOps
+  // retires the global tokens the Marketplace took on 2027-01-27.
+  it('publishes the one VSIX to both stores through Trusted Publishing, a rerun passing over a published version', () => {
+    const workflow = read('.github/workflows/release.yml');
+    expect(workflow).not.toMatch(/_PAT\b|secrets\./);
+    expect(job(workflow, 'publish')).not.toContain('id-token');
+    const stores: [string, string][] = [
+      ['open-vsx', 'npx --yes "ovsx@$OVSX_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate --trusted-publishing\n'],
+      ['marketplace', 'npx --yes "@vscode/vsce@$VSCE_VERSION" publish --packagePath testo-vscode.vsix --skip-duplicate --oidc\n'],
+    ];
+    for (const [name, command] of stores) {
+      const text = job(workflow, name);
+      expect(text).toContain('    needs: [release-please, publish]\n');
+      expect(text).toContain("    if: needs.release-please.outputs.release_created == 'true'\n");
+      expect(text).toContain('    permissions:\n      contents: read\n      id-token: write\n');
+      expect(text).toContain('name: testo-vscode-${{ needs.release-please.outputs.sha }}\n');
+      expect(text).toContain(command);
+    }
+    expect(workflow).toMatch(/^ {2}OVSX_VERSION: '\d+\.\d+\.\d+'$/m);
+    expect(workflow).toMatch(/^ {2}VSCE_VERSION: '\d+\.\d+\.\d+'$/m);
   });
 
   it('checks every push to 1.x, the branch release.yml releases from', () => {

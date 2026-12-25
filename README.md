@@ -254,22 +254,33 @@ runs on every push to `1.x`:
    Do not edit `CHANGELOG.md` by hand or add an «Unreleased» section to it: the commit subjects are the changelog.
 2. When that pull request is merged, the same workflow creates the GitHub release and its tag, the bare version without a
    `v` (`0.1.0`, `0.2.0`). Then `ci` checks and packages the tagged commit as CI does, and `publish` checks that
-   `package.json` holds the released version, publishes that one VSIX to Open VSX (namespace `Testo`, secret
-   `OVSX_PAT`), attaches it to the GitHub release and sets the release notes to its `CHANGELOG.md` section.
+   `package.json` holds the released version, attaches that one VSIX to the GitHub release and sets the release notes
+   to its `CHANGELOG.md` section. Then `open-vsx` and `marketplace` publish the same VSIX to Open VSX and to the Visual
+   Studio Marketplace (publisher `Testo` in both).
 
-Neither store reads tags: both take the version from `package.json` inside the VSIX. The Visual Studio Marketplace gets
-the same VSIX by hand; the workflow holds no Marketplace token.
+Neither store reads tags: both take the version from `package.json` inside the VSIX. A rerun of a failed Release run
+passes over a version a store already has.
+
+The workflow holds no store token: both stores take the run's GitHub OIDC token through Trusted Publishing (`ovsx
+publish --trusted-publishing`, `vsce publish --oidc`). Azure DevOps retires the global personal access tokens the
+Marketplace took on 2027-01-27. Each store trusts this workflow once, set up by an owner of the publisher `Testo` with
+the repository owner `php-testo`, the repository `vscode-plugin`, the workflow `release.yml` and no environment:
+
+- Visual Studio Marketplace: <https://marketplace.visualstudio.com/manage/publishers/Testo>, Trusted Publishing, a new
+  policy.
+- Open VSX: <https://open-vsx.org/user-settings/trusted-publishers>, a trusted publisher for the extension
+  `Testo.testo-vscode` (one per extension; the namespace owner registers it, and the extension must already have a
+  version).
+
+Renaming the workflow file needs both set up again.
 
 To release:
 
 1. Read the open release pull request: its version and changelog section. Edit the section only through new commits on
    `1.x`: release-please rewrites the pull request on every push.
 2. Merge it. Only the person who owns the release merges it. Wait for the Release run to pass.
-3. Download `testo-vscode-<version>.vsix` from the GitHub release.
-4. At <https://marketplace.visualstudio.com/manage/publishers/Testo>, signed in as an owner of the publisher `Testo`:
-   the first version is uploaded as a new Visual Studio Code extension; a later one as an update of `Testo PHP`. Upload
-   that file.
-5. Check the extension's page in both stores after their checks finish (the Marketplace takes a few minutes).
+3. Check the extension's page in both stores after their checks finish (the Marketplace takes a few minutes; its
+   publisher page is <https://marketplace.visualstudio.com/manage/publishers/Testo>).
 
 The first release pull request starts from `bootstrap-sha` in `release-please-config.json`: its 0.1.0 section lists
 the commits after it, above the text written by hand that `CHANGELOG.md` held before (release-please adds the title
