@@ -44,8 +44,24 @@ export function argumentsOf(node: Node): Argument[] {
     .flatMap((argument) => {
       const name = argument.childForFieldName('name');
       const value = argument.namedChildren.find((child) => child.id !== name?.id);
-      return value === undefined ? [] : [name === null ? { value } : { name: name.text, value }];
+      if (value === undefined) {
+        return [];
+      }
+      return [name === null ? (keywordNamed(value) ?? { value }) : { name: name.text, value }];
     });
+}
+
+/**
+ * `include: value` or `require: value`, a keyword naming an argument (as `FinderConfig(include: …)` does, #591): the
+ * grammar reads it as an include or require expression whose operand opens with an error node holding the colon.
+ */
+function keywordNamed(value: Node): Argument | undefined {
+  const [colon, operand] = value.namedChildren;
+  const keyword = value.child(0)?.text;
+  const isKeywordExpression = /^(include|require)(_once)?_expression$/.test(value.type);
+  return isKeywordExpression && keyword !== undefined && colon?.type === 'ERROR' && colon.text.trim() === ':' && operand !== undefined
+    ? { name: keyword, value: operand }
+    : undefined;
 }
 
 /** The argument at [position], or the one named [name]; named arguments come after the positional ones in PHP. */

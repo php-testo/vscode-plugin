@@ -72,6 +72,18 @@ describe('readTestoConfig (spec S2, assumptions 5 and 6)', () => {
     }
   });
 
+  // #591: `include` is a PHP keyword, which the grammar reads as an include expression when it names an argument.
+  it('reads a FinderConfig whose include is a named argument, and leaves a copy in a tool folder outside', () => {
+    const suites = read(`${ROOT}/named`, `${ROOT}/named/testo.php`);
+    const rules = (path: string) => rulesForFile(`${ROOT}/named/${path}`, suites);
+    expect(rules('src/Client.php')).toEqual({});
+    expect(rules('tests/Unit/ClientTest.php')).toEqual({});
+    expect(rules('tests/Acceptance/CallTest.php')).toEqual({});
+    expect(rules('tests/Unit/Stub/FakeTest.php')).toBeUndefined();
+    expect(rules('.trunk/tmp/trunk/2wnawlh/tests/Unit/ClientTest.php')).toBeUndefined();
+    expect(rules('.trunk/tmp/trunk/2wnawlh/testo.php')).toBeUndefined();
+  });
+
   it('takes the whole workspace when a suite is built in code', () => {
     const suites = read(`${ROOT}/../baseline`, `${ROOT}/../baseline/testo.php`);
     expect(rulesForFile(`${ROOT}/../baseline/src/Calculator.php`, suites)).toEqual({});
