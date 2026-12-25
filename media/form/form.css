@@ -83,6 +83,12 @@ body {
   margin: 6px 0;
 }
 
+/* A grid item stretches across its column by default, and a stretched checkbox is drawn in its middle (#618). */
+.field input[type='checkbox'] {
+  justify-self: start;
+  margin-left: 0;
+}
+
 .field-note,
 .field-error {
   grid-column: 2;

@@ -80,6 +80,7 @@ select:focus {
 }
 
 input.check {
+  flex: none;
   margin: 0;
   accent-color: var(--vscode-checkbox-background);
 }
