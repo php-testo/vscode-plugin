@@ -8,10 +8,12 @@ import type { ListedRun } from '../../testo/runFolders';
 import type { TestoProfile } from '../../testo/profiles';
 import type { PhpLocator } from '../phpLocator';
 import type { ProfileValues } from '../settings';
+import { MutateFiles } from './mutateFiles';
 import { MutationCommands, type StartedMutationRun } from './mutationCommands';
 import { MutationDocuments } from './mutationDocuments';
 import { MutationEdits } from './mutationEdits';
 import { MutationLineActions } from './mutationLineActions';
+import { MutationReportTabs } from './mutationReport';
 import { MutationMarks } from './mutationMarks';
 import { MutationOpeners } from './mutationOpeners';
 import { MutationReruns } from './mutationReruns';
@@ -26,6 +28,8 @@ export interface MutationsApi {
   follow(launch: StartedMutationRun, title: string): Promise<void>;
   rows(row?: MutationViewRow): MutationViewRow[];
   message(): string | undefined;
+  /** Opens Infection's HTML report at a path as «Open Mutation Report» does (criterion 25). */
+  openReport(report: string): Promise<void>;
   /** The editor marks of the marked run (criteria 23, 24). */
   readonly marks: MutationMarks;
 }
@@ -40,6 +44,8 @@ export interface MutationHost {
   readonly runs: () => readonly ListedRun[];
   /** The folder of a history row, or of the run the panel shows when there is no row. */
   readonly runFolderOf: (row: ListedRun | undefined) => string | undefined;
+  /** Fires when a Testo run is archived. */
+  readonly historyChanged: vscode.Event<unknown>;
   /** Hears that a followed mutation run ended. */
   readonly runEnded: () => void;
   /** Opens the run configuration form at a target (spec S11, criterion 23). */
@@ -81,9 +87,12 @@ export function registerMutations(host: MutationHost): Mutations {
   starter.namedProfiles = host.namedProfiles;
   const reruns = new MutationReruns(view, starter);
   commands.stopRerun = (dir) => reruns.stop(dir);
+  const reportTabs = new MutationReportTabs();
+  commands.openReportFile = (report) => reportTabs.open(report);
   const edits = new MutationEdits(view, (mutant) => view.localPath(mutant.file), parser);
   const tests = new MutationTests(view, host.coverageProfile, host.testItemsByKey);
   const marks = new MutationMarks(view, context.globalState, statusIcons, () => mutationCatalog(host.runs(), archive), (dir) => archive.load(dir), workspaceRoots);
+  const mutateFiles = new MutateFiles(host.runs, starter);
   const lineActions = new MutationLineActions(marks, view, (dir) => commands.showArchived(dir), reruns, edits, parser);
   return {
     disposables: [
@@ -97,6 +106,8 @@ export function registerMutations(host: MutationHost): Mutations {
       ...tests.register(),
       ...marks.register(),
       ...lineActions.register(),
+      ...mutateFiles.register(host.historyChanged),
+      ...reportTabs.register(),
       // «Mutate» on a history row or the panel's run (criterion 2).
       vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {
         const runFolder = host.runFolderOf(row);
@@ -108,12 +119,14 @@ export function registerMutations(host: MutationHost): Mutations {
       follow: (launch, title) => commands.follow(launch, title),
       rows: (row) => view.getChildren(row),
       message: () => view.message(),
+      openReport: (report) => reportTabs.open(report),
       marks,
     },
     start: (runFolder, afterProfileRun, values) => starter.start(runFolder, afterProfileRun, values),
     runRemoved: (runFolder) => {
       view.runRemoved(runFolder);
       marks.historyChanged();
+      mutateFiles.refresh();
     },
   };
 }

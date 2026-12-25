@@ -123,8 +123,11 @@ The extension is a preview: settings and views may still change between versions
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
   always written, then starts Infection over each process whose tests all passed. On a complete run, in the Testo
   panel or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
-  runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists. Infection is looked
-  for next to Testo, in `vendor/bin`, `tools/infection` or as a `.phar`.
+  runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists, in a tab or the
+  browser as `testo.reports.openIn` says; **Copy Path** in the tab's title copies its path. In the editor and Explorer
+  menus, **Mutate This File** and **Mutate This Folder** start Infection over the newest coverage or mutation run of the
+  workspace folder whose tests passed with coverage-xml and JUnit written, narrowed to the file or folder clicked; they show only where that run covered code, and are
+  disabled while a mutation run of it goes. Infection is looked for next to Testo, in `vendor/bin`, `tools/infection` or as a `.phar`.
   On a mutant row, **Rerun Mutants** runs the chosen mutants again (a whole file in one process, except under the `git-lines` scope), **Tests** lists the
   tests that killed or covered it, each opening its declaration, and **Run Covering Tests (N)** runs them with
   coverage. **Apply Mutation** writes a mutant into its file and **Revert Mutation** takes it out again; **Ignore This

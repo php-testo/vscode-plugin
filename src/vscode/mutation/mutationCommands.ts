@@ -39,6 +39,8 @@ export class MutationCommands {
 
   /** Stops the rerun of the kept run in [dir] (criterion 18). */
   stopRerun: (dir: string) => unknown = () => undefined;
+  /** Opens Infection's HTML report at a path (criteria 2, 11, 25). */
+  openReportFile: (report: string) => Promise<void> = () => Promise.resolve();
 
   /** Opens the run configuration form at [target]; [fallback] gives criterion 11's folder (spec S11, criterion 23). */
   openOptions: ((target: FormTarget) => void) | undefined;
@@ -147,7 +149,7 @@ export class MutationCommands {
       this.view.show(ended);
       await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
     } else if (choice === OPEN_REPORT) {
-      await openMutationReport(report);
+      await this.openReportFile(report);
     }
   }
 
@@ -195,7 +197,7 @@ export class MutationCommands {
       void vscode.window.showInformationMessage('No mutation report for this run yet.');
       return;
     }
-    await openMutationReport(report);
+    await this.openReportFile(report);
   }
 
   /**
@@ -221,9 +223,4 @@ export class MutationCommands {
       void vscode.window.showErrorMessage(`Cannot read the mutation run in ${picked.dir}.`);
     }
   }
-}
-
-/** Opens Infection's HTML report [report] in the browser (criteria 2, 11). */
-async function openMutationReport(report: string): Promise<void> {
-  await vscode.env.openExternal(vscode.Uri.file(report));
 }

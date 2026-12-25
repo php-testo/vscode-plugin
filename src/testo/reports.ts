@@ -306,14 +306,21 @@ const HASH_LINKS =
 
 /**
  * The report [page] as a webview tab shows it (criterion 10): the content security policy for [cspSource], a `<base>`
- * at [baseUri], the report folder's webview URI, and the script that restores hash links, first in its head.
+ * at [baseUri], the report folder's webview URI, and the script that restores hash links, first in its head;
+ * [scriptSources] are allowed to serve scripts too.
  */
-export function reportTabHtml(page: string, baseUri: string, cspSource: string): string {
-  const csp = `default-src 'none'; script-src 'unsafe-inline' ${cspSource}; style-src 'unsafe-inline' ${cspSource}; img-src data: ${cspSource}`;
+export function reportTabHtml(page: string, baseUri: string, cspSource: string, scriptSources: readonly string[] = []): string {
+  const csp = `default-src 'none'; script-src 'unsafe-inline' ${[cspSource, ...scriptSources].join(' ')}; style-src 'unsafe-inline' ${cspSource}; img-src data: ${cspSource}`;
   const head = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}"><base href="${escapeAttribute(baseUri)}"><script>${HASH_LINKS}</script>`;
-  const opening = /<head(\s[^>]*)?>/i.exec(page);
+  // Only before the first <body> or <script>: a page's own data may hold the text «<head>» (#508 review of c4413db).
+  const content = page.search(/<(body|script)[\s>]/i);
+  const prologue = content < 0 ? page : page.slice(0, content);
+  const opening = /<head(\s[^>]*)?>/i.exec(prologue);
   if (opening === null) {
-    return `<head>${head}</head>${page}`;
+    // A page without a head, such as Infection's report: inside <html>, so a doctype before it stays first.
+    const html = /<html(\s[^>]*)?>/i.exec(prologue);
+    const after = html === null ? 0 : html.index + html[0].length;
+    return `${page.slice(0, after)}<head>${head}</head>${page.slice(after)}`;
   }
   const at = opening.index + opening[0].length;
   return `${page.slice(0, at)}${head}${page.slice(at)}`;

@@ -365,6 +365,18 @@
         "category": "Testo"
       },
       {
+        "command": "testo.mutateFile",
+        "title": "Mutate This File",
+        "category": "Testo",
+        "enablement": "resourcePath not in testo.mutate.busy"
+      },
+      {
+        "command": "testo.mutateFolder",
+        "title": "Mutate This Folder",
+        "category": "Testo",
+        "enablement": "resourcePath not in testo.mutate.busy"
+      },
+      {
         "command": "testo.mutationRuns",
         "title": "Mutation Runs…",
         "category": "Testo"
@@ -373,6 +385,12 @@
         "command": "testo.openMutationReport",
         "title": "Open Mutation Report",
         "category": "Testo"
+      },
+      {
+        "command": "testo.copyMutationReportPath",
+        "title": "Copy Path",
+        "category": "Testo",
+        "icon": "$(copy)"
       },
       {
         "command": "testo.mutations.selectRun",
@@ -686,6 +704,13 @@
           "group": "3_options@1"
         }
       ],
+      "editor/title": [
+        {
+          "command": "testo.copyMutationReportPath",
+          "when": "testo.enabled && activeWebviewPanelId == testo.mutationReport",
+          "group": "navigation@1"
+        }
+      ],
       "editor/title/run": [
         {
           "command": "testo.runFile",
@@ -713,6 +738,16 @@
           "command": "testo.newTestForClass",
           "when": "testo.enabled && resourceExtname == .php",
           "group": "testo@3"
+        },
+        {
+          "command": "testo.mutateFile",
+          "when": "testo.enabled && !explorerResourceIsFolder && resourcePath in testo.mutate.targets",
+          "group": "testo@4"
+        },
+        {
+          "command": "testo.mutateFolder",
+          "when": "testo.enabled && explorerResourceIsFolder && resourcePath in testo.mutate.targets",
+          "group": "testo@4"
         }
       ],
       "editor/context": [
@@ -720,6 +755,11 @@
           "command": "testo.newTestForClass",
           "when": "testo.enabled && editorLangId == php",
           "group": "testo@1"
+        },
+        {
+          "command": "testo.mutateFile",
+          "when": "testo.enabled && resourcePath in testo.mutate.targets",
+          "group": "testo@2"
         }
       ],
       "commandPalette": [
@@ -738,6 +778,18 @@
         {
           "command": "testo.mutate",
           "when": "testo.enabled && testo.panel.run && testo.panel.complete"
+        },
+        {
+          "command": "testo.mutateFile",
+          "when": "testo.enabled && resourcePath in testo.mutate.targets"
+        },
+        {
+          "command": "testo.mutateFolder",
+          "when": "false"
+        },
+        {
+          "command": "testo.copyMutationReportPath",
+          "when": "testo.enabled && activeWebviewPanelId == testo.mutationReport"
         },
         {
           "command": "testo.mutationRuns",

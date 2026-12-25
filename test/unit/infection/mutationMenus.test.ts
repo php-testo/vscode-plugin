@@ -12,7 +12,7 @@ interface MenuEntry {
 
 interface Manifest {
   readonly contributes: {
-    readonly commands: readonly { readonly command: string }[];
+    readonly commands: readonly { readonly command: string; readonly enablement?: string }[];
     readonly menus: Readonly<Record<string, readonly MenuEntry[]>>;
   };
 }
@@ -117,5 +117,21 @@ describe('the editor marks switch (spec S9, criteria 23, 24)', () => {
   it.each(LINE_COMMANDS)('keeps %s out of the palette', (command) => {
     expect(commands.some((each) => each.command === command)).toBe(true);
     expect(paletteWhen(command)).toBe('false');
+  });
+});
+
+describe('Mutate a file or folder (spec S9, criterion 2)', () => {
+  const whenOf = (place: string, command: string): string | undefined => menus[place]?.find((entry) => entry.command === command)?.when;
+
+  it('shows in the editor and Explorer menus only where the source run covers the file or folder', () => {
+    expect(whenOf('editor/context', 'testo.mutateFile')).toBe('testo.enabled && resourcePath in testo.mutate.targets');
+    expect(whenOf('explorer/context', 'testo.mutateFile')).toBe('testo.enabled && !explorerResourceIsFolder && resourcePath in testo.mutate.targets');
+    expect(whenOf('explorer/context', 'testo.mutateFolder')).toBe('testo.enabled && explorerResourceIsFolder && resourcePath in testo.mutate.targets');
+  });
+
+  it('is disabled while the source run is busy', () => {
+    for (const id of ['testo.mutateFile', 'testo.mutateFolder']) {
+      expect(commands.find((each) => each.command === id)?.enablement).toBe('resourcePath not in testo.mutate.busy');
+    }
   });
 });
