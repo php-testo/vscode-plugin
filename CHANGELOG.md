@@ -1,5 +1,53 @@
 # Changelog
 
+## [1.0.0](https://github.com/php-testo/vscode-plugin/compare/v0.1.0...1.0.0) (2026-12-25)
+
+
+### Features
+
+* **docker:** run mutation testing in a container through testo.commandPrefix, with staging and a container stop ([ce753e1](https://github.com/php-testo/vscode-plugin/commit/ce753e10feb7170be109f3c9269e6c28c14690fa))
+* **editor:** Testo snippets in completion and the Generate Testo Test Method source action ([a8fe087](https://github.com/php-testo/vscode-plugin/commit/a8fe087478f1e3b468bacd26aabd30ab133e3459))
+* **editor:** Testo test files carry a «T» badge in the Explorer ([e254b90](https://github.com/php-testo/vscode-plugin/commit/e254b90e62d015cef1644be6869eeb011a442c84))
+* **editor:** Testo: New Test… creates a test in a folder, Testo: New Test for Class the test of a class ([1535036](https://github.com/php-testo/vscode-plugin/commit/15350368be30d3fda64d1c616b3a0cf196e86906))
+* **form:** edit run configurations and profiles in a form, as PhpStorm's Run Configurations dialog ([27c3fec](https://github.com/php-testo/vscode-plugin/commit/27c3feca6bb4ceb7e2bf51baf05b41411276c50c))
+* **form:** edit the coverage settings in the run configuration form ([c38317e](https://github.com/php-testo/vscode-plugin/commit/c38317eb22938fbf3c45dd6a9bc56a33119a7899))
+* **history:** Repeat Run and Mutate of a run of a named configuration use that configuration ([dc94ee8](https://github.com/php-testo/vscode-plugin/commit/dc94ee8825f4fb46cd682109b9b09a460a47ae7d))
+* **launch:** run a testo launch configuration with the named profile it names ([71c7add](https://github.com/php-testo/vscode-plugin/commit/71c7add841942294bc045c4fc6fb3732a863f3fd))
+* **launch:** run the Testo test at the cursor from Run and Debug ([639a846](https://github.com/php-testo/vscode-plugin/commit/639a846b28019df094beda808a90a78af2fe4d73))
+* **launch:** start Testo from Run and Debug with launch configurations of type testo ([4353f69](https://github.com/php-testo/vscode-plugin/commit/4353f698a631f369c51773252c8719528591c1a3))
+* **mutation:** a mutant's tooltip lists the tests that cover its lines ([58cdf9d](https://github.com/php-testo/vscode-plugin/commit/58cdf9d769a68674614f6f462cc12a82184c39fc))
+* **mutation:** Apply Mutation and Revert Mutation write a mutant into its file and take it out again ([934379c](https://github.com/php-testo/vscode-plugin/commit/934379c02bc5aeecaba952b25444a5890f6fef17))
+* **mutation:** Ignore This Statement puts an infection-ignore-all annotation above a mutant's statement ([b214316](https://github.com/php-testo/vscode-plugin/commit/b214316df637112dd964aeae6a5b808f4a2175a6))
+* **mutation:** mutants in the editor: a gutter mark per line with the worst status, escaped code underlined, and a hover and Code Actions that reveal, rerun, apply or ignore them ([5550a58](https://github.com/php-testo/vscode-plugin/commit/5550a587e4834e5736a9ffa374978b2718d85b17))
+* **mutation:** Mutate This File and Mutate This Folder in the editor and Explorer menus ([7c29007](https://github.com/php-testo/vscode-plugin/commit/7c29007c9842f48481cf4bd92b1e5f2abe48d37a))
+* **mutation:** Mutate, Mutation Runs… and Open Mutation Report on a run in the panel and the history ([688f0cb](https://github.com/php-testo/vscode-plugin/commit/688f0cba75bfc7fe44c112047d6de02290b1a840))
+* **mutation:** Mutation Options… in the Mutations view opens the run configuration form at the Mutation section ([dc94ee8](https://github.com/php-testo/vscode-plugin/commit/dc94ee8825f4fb46cd682109b9b09a460a47ae7d))
+* **mutation:** Mutation profile runs the tests with coverage, then mutation-tests each passing process ([c3fe3c4](https://github.com/php-testo/vscode-plugin/commit/c3fe3c4fe2e12b19c87bb5899ed4010da8f4b452))
+* **mutation:** Mutations view to browse a mutation run's mutants by file, mutator or status, with diff and output ([3df81d3](https://github.com/php-testo/vscode-plugin/commit/3df81d377e8c0dfd8199ce35e5eb528adb3ad96f))
+* **mutation:** Rerun Mutants, Rerun Escaped Mutants and Rerun Mutation Testing in the Mutations view ([22d1da9](https://github.com/php-testo/vscode-plugin/commit/22d1da97e32d9a9271cc1257f5182d74d9af1676))
+* **mutation:** Tests of a mutant lists the tests that killed or covered it and runs the covering ones, Copy Mutation ID copies the hashes ([347610d](https://github.com/php-testo/vscode-plugin/commit/347610d10d61ffee5d9624e8c386cb1c081f2312))
+* **mutation:** the mutation report opens in a tab, or the browser as testo.reports.openIn says, with Copy Path in its title ([7c29007](https://github.com/php-testo/vscode-plugin/commit/7c29007c9842f48481cf4bd92b1e5f2abe48d37a))
+* **profiles:** run named profiles from testo.profiles in Run, Debug and Coverage, with testo.env and testo.phpOptions ([1ae3f57](https://github.com/php-testo/vscode-plugin/commit/1ae3f578b82e4f26a444e4c52db58e2b89e8c439))
+* **run:** Testo: Run with Arguments… runs a workspace folder with arguments of your own, and a testo task type runs Testo in a terminal ([84a85f9](https://github.com/php-testo/vscode-plugin/commit/84a85f94c5a7922c2ae499afcf9c535bff474607))
+
+
+### Bug Fixes
+
+* **history:** a run's end spares the run the panel shows, not only itself ([0b51c48](https://github.com/php-testo/vscode-plugin/commit/0b51c48f9bf0ab8fb26e495e4b97c84b871ac0b5))
+* **history:** cap what an import unpacks; lock the run before it moves into runs/ ([5b01174](https://github.com/php-testo/vscode-plugin/commit/5b011745c95d8c9d79611949a82490492902a3d4))
+* **history:** refuse a replay during a run without a folder; reveal only a shown replay ([77aaa58](https://github.com/php-testo/vscode-plugin/commit/77aaa581754c46fce402778c9c438c2385853f06))
+* **history:** Repeat Run names the workspace folder of a scope that is not open ([d4cc595](https://github.com/php-testo/vscode-plugin/commit/d4cc595d27ea277aba747bd38179a617575fce19))
+
+
+### Performance
+
+* **history:** index the keys a run holds once, at load ([095db1f](https://github.com/php-testo/vscode-plugin/commit/095db1fd2fb3955996b9bfebe69b71385ebd2d3f))
+
+
+### Miscellaneous Chores
+
+* release 1.0.0 ([9bc2510](https://github.com/php-testo/vscode-plugin/commit/9bc25109b09082a4346efcb778d3c468015ebc34))
+
 ## 0.1.0 (2026-12-24)
 
 The first preview (alpha) release, published by `Testo` as `Testo.testo-vscode` on the Visual Studio Marketplace and

@@ -2,7 +2,7 @@
   "name": "testo-vscode",
   "displayName": "Testo PHP",
   "description": "Run Testo PHP tests from the VS Code Test Explorer.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "Testo",
   "license": "BSD-3-Clause",
   "icon": "resources/icon.png",
@@ -1110,7 +1110,16 @@
       "properties": {
         "testo.console.minLogLevel": {
           "type": "string",
-          "enum": ["emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"],
+          "enum": [
+            "emergency",
+            "alert",
+            "critical",
+            "error",
+            "warning",
+            "notice",
+            "info",
+            "debug"
+          ],
           "default": "info",
           "scope": "application",
           "description": "The lowest PSR-3 level the Testo panel shows. Messages with no level, stdout and stderr always show."
@@ -1238,24 +1247,44 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["cobertura", "clover", "coverage-xml"]
+            "enum": [
+              "cobertura",
+              "clover",
+              "coverage-xml"
+            ]
           },
           "uniqueItems": true,
-          "default": ["cobertura", "coverage-xml"],
+          "default": [
+            "cobertura",
+            "coverage-xml"
+          ],
           "scope": "resource",
           "description": "The coverage reports Testo writes on a coverage run. With none, Testo collects coverage with a bare --coverage."
         },
         "testo.coverage.level": {
           "type": "string",
-          "enum": ["auto", "line", "branch", "path"],
+          "enum": [
+            "auto",
+            "line",
+            "branch",
+            "path"
+          ],
           "default": "auto",
           "scope": "resource",
           "description": "Testo's --coverage-level. auto sends branch for Xdebug with Cobertura or Clover, else none. Needs Testo 0.10.41 or later."
         },
         "testo.coverage.engine": {
           "type": "string",
-          "enum": ["xdebug", "pcov", "none"],
-          "enumDescriptions": ["Set XDEBUG_MODE=coverage.", "Pass -dpcov.enabled=1 to PHP.", "Enable no engine."],
+          "enum": [
+            "xdebug",
+            "pcov",
+            "none"
+          ],
+          "enumDescriptions": [
+            "Set XDEBUG_MODE=coverage.",
+            "Pass -dpcov.enabled=1 to PHP.",
+            "Enable no engine."
+          ],
           "default": "xdebug",
           "scope": "resource",
           "description": "The PHP extension a coverage run enables. Testo picks the driver itself."
@@ -1265,7 +1294,9 @@
           "items": {
             "type": "string"
           },
-          "default": ["--type=!bench"],
+          "default": [
+            "--type=!bench"
+          ],
           "scope": "resource",
           "description": "Testo options added to coverage runs only. --type=!bench is left out for a run of a bench."
         },
@@ -1317,7 +1348,11 @@
         },
         "testo.infection.scope": {
           "type": "string",
-          "enum": ["covered", "git-lines", "all"],
+          "enum": [
+            "covered",
+            "git-lines",
+            "all"
+          ],
           "enumDescriptions": [
             "Mutate the code the run's tests covered.",
             "Mutate the lines changed since the Git base (--git-diff-lines).",
