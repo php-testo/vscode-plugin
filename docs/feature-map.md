@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | 0.8 (#592: S12 approved, the Testo sidebar: rows R9, R10, F16 and the S12 line; Y3 moves to the Testo container under S12 Q5; 0.7: #527: F9 names the `ssh` prefix limit, S10 v0.4; 0.6: S10 and S11 decided in #499: a command prefix with path mappings and a staging folder, Debug refused under a prefix until F12; named profiles from `testo.profiles` and a form in an editor tab; new «later» rows F12–F15; 0.5: S7, S8 and S9 decided in #496: Mutation is a coverage-kind profile, E8 moves to S8 as `testo` only, new «later» rows Y7, Y8, E11–E13, M11, M12; 0.4: H3 defaults to the tab and V6 is later, #494; 0.3: line references corrected, F1 follows Testo's rules, #487) |
-| Date | 2026-12-25 |
+| Version | 0.9 (#617: S13 approved: rows M13, M14, E14 and the S13 line; R10 gets the Rerun split; 0.8: #592: S12 approved, the Testo sidebar: rows R9, R10, F16 and the S12 line; Y3 moves to the Testo container under S12 Q5; 0.7: #527: F9 names the `ssh` prefix limit, S10 v0.4; 0.6: S10 and S11 decided in #499: a command prefix with path mappings and a staging folder, Debug refused under a prefix until F12; named profiles from `testo.profiles` and a form in an editor tab; new «later» rows F12–F15; 0.5: S7, S8 and S9 decided in #496: Mutation is a coverage-kind profile, E8 moves to S8 as `testo` only, new «later» rows Y7, Y8, E11–E13, M11, M12; 0.4: H3 defaults to the tab and V6 is later, #494; 0.3: line references corrected, F1 follows Testo's rules, #487) |
+| Date | 2026-12-26 |
 | Status | Accepted by the lead in substance; decisions Q1–Q7 recorded (§3). Research for #484 (parent #483) |
 | Author | spec analyst (AI agent), team vscode-plugin |
 | Approved by | — (a map, not a spec: each slice gets its own triage and, where needed, a spec with the person's approval) |
@@ -263,7 +263,7 @@ The **Slice** column points to the build order in §4.
 | R7 | **Too-old Testo**: stop at the first node message without `nodeId` and say what to update (`K/tests/console/TestoProtocolGate.kt`) | **Native**: `window.showWarningMessage`. | Same. | S1 |
 | R8 | **buildProblem** as a red line in Output, a notice in All, and a notification, once per `identity` (`K/tests/console/TestoOutputToGeneralEventsConverter.kt:246-264`) | **Native**: `showErrorMessage` + a line in the output. | Same. | S1 |
 | R9 | **Rerun from a results-tree node**: Run, Debug, Coverage and Mutation on a test, a case or a class, with its suite, type and filter; no entries on a node without a location (`PS/tests/run/TestoRunConfigurationProducer.kt:67-96`; `K/launch/TestoRunContexts.kt:348-368`; `K/infection/TestoMutationExecutor.kt:14-31`) | **Native**: a `webview/context` menu on the Testo sidebar's Tests view; the node's `TestItem` runs with the built-in profile of each kind, or a named profile. | Same, plus «Run with Configuration…». | S12 |
-| R10 | **Run toolbar**: Rerun ▾ (Run, Debug, Coverage, Mutation), Rerun Failed, Stop (`P:src/main/resources/META-INF/plugin.xml:107-121`; `D:.vitepress/theme/ide/IdeRun.vue:266-269,392-393`) | **Native** commands in one toolbar row of the Tests view: Run All, Rerun Failed, Stop, Refresh, Show Test Explorer. | **Partial**: no Rerun ▾ split; the Tests view's context menu reruns a node in each mode. | S12 |
+| R10 | **Run toolbar**: Rerun ▾ (Run, Debug, Coverage, Mutation), Rerun Failed, Stop (`P:src/main/resources/META-INF/plugin.xml:107-121`; `D:.vitepress/theme/ide/IdeRun.vue:266-269,392-393`) | **Native** commands in one toolbar row of the Tests view: Run All, Rerun Failed, Stop, Refresh, Show Test Explorer. | Same: S13 adds the Run All and Rerun split buttons (Run, Debug, Coverage, Mutation). | S12, S13 |
 
 ### 2.3 Console: output tabs and channels
 
@@ -317,6 +317,8 @@ The **Slice** column points to the build order in §4.
 | M10 | **History of mutation runs** with the run they mutate (`K/infection/TestoMutationArchive.kt:46-322`) | Same archive as Y1 (S7). | Same. | S9 |
 | M11 | **Mutate Selected** in the Coverage view: a file or folder of the shown coverage run (`K/coverage/TestoCoverageMutation.kt:44-50`) | Needs the custom coverage tree (V4): whether the native view takes extension menu items is not verified. | Mutate a file or folder from the editor and the Explorer instead (S9). | later (#496, S9 Q5) |
 | M12 | **Mutation cell** in the reports row: a live ring with the escaped count and elapsed time, the options dropdown, this run's mutation history (`K/infection/TestoMutationCell.kt:58-64,249`) | **Webview** cell in the panel's summary row. | S9 puts its actions in the panel title; no ring. | later (#496, S9 scope) |
+| M13 | **Mutation readiness before a click**: the Mutation button is disabled with the reason as its tooltip (`K/infection/TestoMutationCell.kt:207-215`; `B:175-178`) | **Native**: a setup check list in the Mutations view (driver, Infection, adapter, config, a ready run) with a fix per failed check. | More than IDEA: install and config actions; IDEA has none. | S13 |
+| M14 | **Adapter version check**: `testo/bridge-infection` against the Testo and Infection versions | **Native**: read `composer.lock`. | — | later (#617, S13 scope) |
 
 ### 2.7 Run history and replay
 
@@ -348,6 +350,7 @@ The **Slice** column points to the build order in §4.
 | E11 | **Edit template** of Generate ▸ Test Method (`PS/actions/TestoGenerateMethodActionBase.kt:92-103`) | **Native**: a setting or a snippet file the user edits. | — | later (#496, S8 Q6) |
 | E12 | **Suppress actions** of the `#[Group]` inspection: for the file, a statement, a PhpDoc comment… (`BL/group-name-inspection.txt:13`) | **Native**: a Code Action that writes a suppress comment the diagnostics provider reads. | — | later (#496, S8 Q6) |
 | E13 | **Test-to-subject navigation** (Go to Test / Go to Subject) from `testFrameworkType` (`P:src/phpstorm/resources/META-INF/testo-php.xml:29-30`) | **Native**: commands with a file-name rule and the PSR-4 mapping of E2. | — | later (#496, S8 Q6) |
+| E14 | **Code Vision toggles** for the history and covering-tests lenses in Settings › Editor › Inlay Hints (`P:src/main/resources/META-INF/plugin.xml:37-45`; `B:93-94`) | **Native**: `testo.codeLens.run`, `.history`, `.coveringTests`, also in the Settings view. | Same, plus the run lenses. | S13 |
 
 ---
 
@@ -399,6 +402,7 @@ Each slice can be checked on its own and ends with something a user can see. «N
 | S10 | Docker Compose and path mapping | <ul><li>Runs inside a container without Dev Containers.</li><li>Paths in results, stack frames, coverage, reports and mutants mapped back.</li><li>Cancel stops PHP in the container.</li></ul>Spec `docs/specs/s10-docker-path-mapping.md` (slices S10.1–S10.3). | S1 (S10.1); S5, S6, S7 (S10.2); S9 (S10.3) | Unit: mapper, command and wrapper, cancel plan, staging. Stand: a Compose service on Windows and Linux. |
 | S11 | Run configuration form | <ul><li>Named profiles in every kind.</li><li>An IDEA-like settings form: Test runner, Command line, Filter, Reports, Coverage and Mutation sections, each field naming its CLI flag.</li></ul>Spec `docs/specs/s11-run-configurations.md` (slices S11.1–S11.3). | S1 (S11.1); S2, S4, S5 (S11.2); S6, S7, S9, S10 (S11.3); Q4 | Unit: profiles, settings → argv for every field, the form model. Extension test: profiles from both lists; the form saves each list to its source. |
 | S12 | Testo sidebar | <ul><li>Sections Settings, Tests and History in the Testo container.</li><li>The run's tree with statuses and a compact toolbar in the sidebar; a right-click rerun in every mode.</li><li>The bottom panel keeps the output tabs only.</li></ul>Spec `docs/specs/s12-sidebar.md` (slices S12.1–S12.4). | S4, S7, S11 | Unit: the manifest, the session with two views, node targets, the sidebar fields. Extension test: each rerun command runs its item with its profile. Stand: the context menu, a 250 px sidebar. |
+| S13 | Run modes and mutation setup | <ul><li>Settings to hide each Testo lens.</li><li>Run All and Rerun of the shown run in every mode.</li><li>Coverage wherever Mutation sits beside a run.</li><li>A mutation setup check with fixes, and clearer notices.</li></ul>Spec `docs/specs/s13-run-modes-and-mutation-setup.md` (slices S13.1–S13.5). | S7, S9, S11, S12 | Unit: manifest, lens keys, repeat with a kind, setup checks. Extension test: each entry starts its profile. Stand: setup on a fixture copy without Infection. |
 
 The first slice to hand out is S1. It overlaps with #485 (the skeleton that «discovers and runs Testo tests in the Test Explorer»). Recommended: #485 builds the skeleton and S1 as written here. All questions S1 depends on (Q1, Q2 and Q3) are decided.
 
