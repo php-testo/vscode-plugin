@@ -20,6 +20,7 @@ import { MutationReruns } from './mutationReruns';
 import { MutationStarter } from './mutationStarter';
 import { MutationTests } from './mutationTests';
 import { MUTATIONS_VIEW_ID, MutationsView, type MutationsTreeRow } from './mutationsView';
+import { MutationRunsView, type MutationRunRow } from './mutationRunsView';
 import { MutationSetup } from './mutationSetup';
 import type { SetupCheck } from '../../testo/infection/setupChecks';
 
@@ -31,6 +32,10 @@ export interface MutationsApi {
   rows(row?: MutationViewRow): MutationViewRow[];
   /** The top rows of the Mutations view: of the shown run, or the setup list while none is shown. */
   topRows(): readonly MutationsTreeRow[];
+  /** The rows of «Mutation Runs» (spec S15). */
+  runRows(): MutationRunRow[];
+  /** Fires when «Mutation Runs» redraws. */
+  readonly onDidChangeRunRows: vscode.Event<undefined>;
   message(): string | undefined;
   /** Opens Infection's HTML report at a path as «Open Mutation Report» does (criterion 25). */
   openReport(report: string): Promise<void>;
@@ -111,6 +116,12 @@ export function registerMutations(host: MutationHost): Mutations {
   const tests = new MutationTests(view, host.coverageProfile, host.testItemsByKey);
   const marks = new MutationMarks(view, context.globalState, statusIcons, () => mutationCatalog(host.runs(), archive), (dir) => archive.load(dir), workspaceRoots);
   const mutateFiles = new MutateFiles(host.runs, starter);
+  const runsView = new MutationRunsView({
+    entries: () => mutationCatalog(host.runs(), archive, commands.liveRuns()),
+    pinned: () => view.pinned(),
+    shownDir: () => view.shown?.dir,
+    show: (dir) => commands.showRun(dir),
+  });
   const lineActions = new MutationLineActions(marks, view, (dir) => commands.showArchived(dir), reruns, edits, parser);
   return {
     disposables: [
@@ -122,6 +133,12 @@ export function registerMutations(host: MutationHost): Mutations {
       // A run that ended may be the one check (e) looks at (spec S13, criterion 14).
       host.historyChanged(() => { setup.recheck(); }),
       ...commands.register(),
+      runsView,
+      ...runsView.register(),
+      // A run shown, started, ended, rerun or removed, a pin, a history change (spec S15, criterion 7).
+      view.onDidChangeTreeData(runsView.refresh),
+      view.onDidChangePins(runsView.refresh),
+      host.historyChanged(runsView.refresh),
       ...reruns.register(),
       ...edits.register(),
       ...new MutationOpeners(view, documents).register(),
@@ -143,6 +160,8 @@ export function registerMutations(host: MutationHost): Mutations {
       follow: (launch, title) => commands.follow(launch, title),
       rows: (row) => view.runRows(row),
       topRows: () => view.getChildren(),
+      runRows: () => runsView.rows(),
+      onDidChangeRunRows: runsView.onDidChangeTreeData,
       message: () => view.message(),
       openReport: (report) => reportTabs.open(report),
       marks,

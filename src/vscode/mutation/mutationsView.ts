@@ -27,6 +27,9 @@ export type MutationsTreeRow = MutationViewRow | SetupTreeRow;
 export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>, vscode.Disposable {
   private readonly changedTree = new vscode.EventEmitter<undefined>();
   readonly onDidChangeTreeData = this.changedTree.event;
+  private readonly changedPins = new vscode.EventEmitter<undefined>();
+  /** Fires when a run is pinned or unpinned, or loses its pin with its Testo run. */
+  readonly onDidChangePins = this.changedPins.event;
   private shownRun: ShownMutationRun | undefined;
   /** The covering tests of the shown run's source process, read once per run (criterion 16). */
   private coveringIndex: { readonly dir: string; readonly index: CoveringTestIndex } | undefined;
@@ -40,7 +43,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
   /** The setup list shown in place of a run (spec S13, criterion 12). */
   setup: MutationSetup | undefined;
   private changedTimer: NodeJS.Timeout | undefined;
-  private readonly subscriptions: { dispose(): void }[] = [this.changedTree];
+  private readonly subscriptions: { dispose(): void }[] = [this.changedTree, this.changedPins];
 
   constructor(
     private readonly state: vscode.Memento,
@@ -161,7 +164,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     const pinned = this.pinned();
     const kept = [...pinned].filter((dir) => !isUnder(dir, runFolder));
     if (kept.length !== pinned.size) {
-      void this.state.update(PINNED_KEY, kept).then(() => { this.updateContext(); });
+      void this.state.update(PINNED_KEY, kept).then(() => { this.updateContext(); this.changedPins.fire(undefined); });
     }
     if (this.shownRun !== undefined && isUnder(this.shownRun.dir, runFolder)) {
       this.showSetup();
@@ -201,7 +204,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     } else {
       pinned.delete(dir);
     }
-    void this.state.update(PINNED_KEY, [...pinned]).then(() => { this.updateContext(); });
+    void this.state.update(PINNED_KEY, [...pinned]).then(() => { this.updateContext(); this.changedPins.fire(undefined); });
   }
 
   getTreeItem(row: MutationsTreeRow): vscode.TreeItem {

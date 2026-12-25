@@ -297,6 +297,79 @@ describe('the Mutations view (S9.2)', () => {
   });
 });
 
+describe('the Mutation Runs view (S15.1)', () => {
+  let api: TestoExtensionApi;
+
+  before(async () => {
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
+    assert.ok(extension, 'the extension is installed');
+    api = await (await extension.activate()).api;
+  });
+
+  /** The process folder p0 of a fresh Testo run in the history, and that run's label. */
+  async function freshRun(): Promise<{ p0: string; label: string; folder: string }> {
+    await useTestPhp();
+    await api.run(new vscode.TestRunRequest());
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html !== undefined);
+    const folder = path.dirname(path.dirname(html.path));
+    const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'run.json'), 'utf8')) as { label: string };
+    return { p0: path.join(folder, 'p0'), label: manifest.label, folder };
+  }
+
+  const rowOf = (dir: string) => api.mutations.runRows().find((row) => row.dir === dir);
+
+  // Criteria 2-4: a kept mutation run of a Testo run is a row; a click shows it, and its row says so.
+  it('lists a kept mutation run of the history and shows it on a click', async function () {
+    this.timeout(180000);
+    const { p0, label } = await freshRun();
+    const dir = keptRun({}, p0);
+    const row = rowOf(dir);
+    assert.ok(row !== undefined, 'the kept run is a row');
+    assert.equal(row.label, `${label}  ·  Failed  ·  MSI 94%  ·  1 escaped  ·  12.00 sec`);
+    assert.equal(row.description, new Date(1_000).toLocaleString());
+    assert.equal(row.icon, 'passed');
+
+    await vscode.commands.executeCommand('testo.mutationRuns.show', dir);
+    assert.equal(rowOf(dir)?.description, `${new Date(1_000).toLocaleString()} · shown`);
+    assert.equal(api.mutations.message(), 'MSI 94%  ·  covered 94%  ·  1 escaped  ·  19 of 19  ·  12s');
+  });
+
+  // Criterion 5: a row whose folder went away gives the error and is dropped, even if the folder comes back.
+  it('drops a row whose folder cannot be read', async function () {
+    this.timeout(180000);
+    const { p0 } = await freshRun();
+    const dir = keptRun({}, p0);
+    assert.ok(rowOf(dir) !== undefined);
+    const summary = fs.readFileSync(path.join(dir, 'mutation.json'));
+    fs.rmSync(dir, { recursive: true, force: true });
+
+    await vscode.commands.executeCommand('testo.mutationRuns.show', dir);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'mutation.json'), summary);
+    assert.equal(rowOf(dir), undefined);
+  });
+
+  // Criterion 7: a change of the history redraws the list; a Testo run that is gone takes its mutation runs with it.
+  it('follows the history', async function () {
+    this.timeout(180000);
+    const { p0, folder } = await freshRun();
+    const dir = keptRun({}, p0);
+    assert.ok(rowOf(dir) !== undefined);
+    const redrawn = new Promise<void>((resolve) => {
+      const listener = api.mutations.onDidChangeRunRows(() => {
+        listener.dispose();
+        resolve();
+      });
+    });
+    await vscode.commands.executeCommand('testo.history.lock');
+    await redrawn;
+    await vscode.commands.executeCommand('testo.history.keep');
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    assert.equal(rowOf(dir), undefined);
+  });
+});
+
 // Criteria 23, 24 on the fixture run: a file laid out so that the escaped mutant's code is the whole of line 2.
 describe('the mutants in the editor (S9.5)', () => {
   let api: TestoExtensionApi;

@@ -76,6 +76,21 @@ export class MutationCommands {
     return mutationOptionsTarget(this.view.shown?.dir, this.history(), folders, this.optionsFallback(), this.optionsProfiles());
   }
 
+  /** The runs Infection is still writing, which [follow] shows. */
+  liveRuns(): ShownMutationRun[] {
+    return [...this.followed.values()];
+  }
+
+  /** Shows the run in [dir], live or kept (criterion 15; spec S15, criterion 4); false when it cannot be read. */
+  showRun(dir: string): boolean {
+    const live = this.followed.get(dir);
+    if (live === undefined) {
+      return this.showArchived(dir);
+    }
+    this.view.show(live);
+    return true;
+  }
+
   /** Shows the kept run in [dir]; false when it cannot be read. */
   showArchived(dir: string): boolean {
     const archived = this.archive.load(dir);
@@ -218,7 +233,7 @@ export class MutationCommands {
    */
   private async selectRun(testoRunId?: string): Promise<void> {
     const pinned = this.view.pinned();
-    const catalog = mutationCatalog(this.history(), this.archive, [...this.followed.values()]);
+    const catalog = mutationCatalog(this.history(), this.archive, this.liveRuns());
     const entries = pickerOrder(testoRunId === undefined ? catalog : runEntries(catalog, testoRunId), pinned);
     const picked = await vscode.window.showQuickPick(
       entries.map((entry) => ({
@@ -228,10 +243,7 @@ export class MutationCommands {
       })),
       { title: 'Select Mutation Run', placeHolder: entries.length === 0 ? 'No mutation runs yet' : 'A mutation run to show' },
     );
-    const live = picked === undefined ? undefined : this.followed.get(picked.dir);
-    if (live !== undefined) {
-      this.view.show(live);
-    } else if (picked !== undefined && !this.showArchived(picked.dir)) {
+    if (picked !== undefined && !this.showRun(picked.dir)) {
       void vscode.window.showErrorMessage(`Cannot read the mutation run in ${picked.dir}.`);
     }
   }

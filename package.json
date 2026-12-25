@@ -228,6 +228,12 @@
           "id": "testo.mutations",
           "name": "Mutations",
           "when": "testo.enabled"
+        },
+        {
+          "id": "testo.mutationRuns",
+          "name": "Mutation Runs",
+          "when": "testo.enabled",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -236,6 +242,11 @@
         "view": "testo.history",
         "contents": "No archived Testo runs yet — run some tests first",
         "when": "testo.enabled"
+      },
+      {
+        "view": "testo.mutationRuns",
+        "when": "testo.enabled",
+        "contents": "No mutation runs yet."
       }
     ],
     "commands": [

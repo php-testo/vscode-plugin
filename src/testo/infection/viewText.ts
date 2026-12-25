@@ -1,4 +1,6 @@
 import { formatElapsed } from '../../panel/model/timings';
+import type { RunColour } from '../historyRows';
+import type { MutationSummary } from './archiveSummary';
 import { progressText, type Mutant, type MutationRun } from './model';
 import { STATUS_LABELS } from './view';
 
@@ -67,6 +69,38 @@ export function pickerText(run: PickerRun): string {
 export function pickerOrder<T extends { readonly dir: string; readonly startedAt: number }>(runs: readonly T[], pinned: ReadonlySet<string>): T[] {
   const newest = [...runs].sort((a, b) => b.startedAt - a.startedAt);
   return [...newest.filter((run) => pinned.has(run.dir)), ...newest.filter((run) => !pinned.has(run.dir))];
+}
+
+/**
+ * How a kept mutation run ended (spec S15, criterion 2): cancelled when the user stopped it, passed when Infection exited
+ * with 0, else failed, as when it did not start, exited with another code or gave none.
+ */
+export function mutationOutcome(summary: Pick<MutationSummary, 'stopped' | 'exitCode' | 'failureReason'>): RunColour {
+  if (summary.stopped) {
+    return 'cancelled';
+  }
+  return summary.failureReason === undefined && summary.exitCode === 0 ? 'passed' : 'failed';
+}
+
+/** The icon of a «Mutation Runs» row (criterion 2): a spinner while it runs, a pin when pinned, else its outcome. */
+export type RunRowIcon = RunColour | 'running' | 'pinned';
+
+export function runRowIcon(
+  entry: { readonly dir: string; readonly outcome?: RunColour; readonly picker: { readonly running?: boolean } },
+  pinned: ReadonlySet<string>,
+): RunRowIcon {
+  if (entry.picker.running === true) {
+    return 'running';
+  }
+  if (pinned.has(entry.dir)) {
+    return 'pinned';
+  }
+  return entry.outcome ?? 'passed';
+}
+
+/** The description of a «Mutation Runs» row: its start [time], and «· shown» for the run «Mutations» shows (criteria 2, 3). */
+export function runRowDescription(time: string, shown: boolean): string {
+  return shown ? `${time} · shown` : time;
 }
 
 /** A test that killed or covered a mutant. */

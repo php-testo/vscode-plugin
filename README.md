@@ -138,7 +138,8 @@ The extension is a preview: settings and views may still change between versions
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
   its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
-  **Select Mutation Run…** lists the kept runs, pinned ones first; **Mutation Options…** opens the run configuration
+  **Select Mutation Run…** lists the kept runs, pinned ones first, and so does the collapsible **Mutation Runs** view
+  under it, where a click shows a run and the shown one is marked; **Mutation Options…** opens the run configuration
   form at the Mutation section of the shown run's folder. The **Mutation** profile in the Test Explorer's
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
   always written, then starts Infection over each process whose tests all passed. On a complete Coverage or Mutation

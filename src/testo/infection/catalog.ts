@@ -5,7 +5,7 @@ import { processRoots, readSummary, type MutationArchive } from './archive';
 import { HTML_REPORT } from './launch';
 import type { MutationRun } from './model';
 import { isUnder } from './runFiles';
-import type { PickerRun } from './viewText';
+import { mutationOutcome, type PickerRun } from './viewText';
 
 /** A kept mutation run of a Testo run in the history. */
 export interface CatalogEntry {
@@ -14,6 +14,8 @@ export interface CatalogEntry {
   readonly processIndex: number;
   readonly startedAt: number;
   readonly picker: PickerRun;
+  /** How a kept run ended; undefined while it runs (spec S15, criterion 2). */
+  readonly outcome?: RunColour;
 }
 
 /** A mutation run Infection is still writing: no summary yet, its progress read from the stream. */
@@ -56,7 +58,7 @@ export function mutationCatalog(
           escaped: summary.escaped,
           elapsedMs: summary.finishedAt > 0 ? summary.finishedAt - summary.startedAt : 0,
         };
-        return [{ dir, testoRunId: testoRun.id, processIndex, startedAt: summary.startedAt, picker }];
+        return [{ dir, testoRunId: testoRun.id, processIndex, startedAt: summary.startedAt, picker, outcome: mutationOutcome(summary) }];
       });
     }),
   );
