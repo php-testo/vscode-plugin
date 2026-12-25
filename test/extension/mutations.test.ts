@@ -206,6 +206,58 @@ describe('the Mutations view (S9.2)', () => {
     assert.equal(typeof notice, 'string');
     assert.ok(String(notice).startsWith(`Mutation testing: ${manifest.label}. Mutation testing needs a run`), String(notice));
   });
+
+  // Criterion 2 (S9.6): «Mutate This File» narrows a mutation run of the folder's newest ready coverage run to the file;
+  // here it gets as far as looking for Infection, which the fixture does not install. A file it did not cover is refused.
+  it('mutates a file the newest ready coverage run covered', async function () {
+    this.timeout(180000);
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    await useTestPhp();
+    await api.run(new vscode.TestRunRequest());
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html !== undefined);
+    const folder = path.dirname(path.dirname(html.path));
+    const record = path.join(folder, 'run.json');
+    const manifest = JSON.parse(fs.readFileSync(record, 'utf8')) as { processes: { exitCode: number | null }[] };
+    const [first] = manifest.processes;
+    assert.ok(first !== undefined);
+    fs.writeFileSync(record, JSON.stringify({ ...manifest, profile: 'coverage', cancelled: false, processes: [{ ...first, exitCode: 0 }] }));
+    const p0 = path.join(folder, 'p0');
+    fs.mkdirSync(path.join(p0, 'coverage-xml'), { recursive: true });
+    fs.writeFileSync(path.join(p0, 'junit.xml'), '<testsuites/>');
+    fs.writeFileSync(
+      path.join(p0, 'coverage-xml', 'index.xml'),
+      `<phpunit><project source="${workspace}"><directory name="/"><file name="math.php" href="src/math.php.xml"><totals><lines total="3" executed="2"/></totals></file></directory></project></phpunit>`,
+    );
+
+    const notice: unknown = await vscode.commands.executeCommand('testo.mutateFile', vscode.Uri.file(path.join(workspace, 'src', 'math.php')));
+    assert.ok(String(notice).startsWith('Infection is not installed where Testo looks for it:'), String(notice));
+
+    const refused: unknown = await vscode.commands.executeCommand('testo.mutateFile', vscode.Uri.file(path.join(workspace, 'testo.php')));
+    assert.match(String(refused), /^Mutation testing: testo\.php\. The run .+ covered nothing there\.$/);
+  });
+
+  // Criterion 25 (S9.6): the report opens in a webview tab, its Back link blanked; Copy Path copies its path.
+  it('opens the mutation report in a tab and copies its path', async () => {
+    const dir = keptRun();
+    const report = path.join(dir, 'report.html');
+    fs.writeFileSync(report, '<!DOCTYPE html>\n<html>\n<body>\n<a href="/">Back</a>\n<mutation-test-report-app></mutation-test-report-app>\n</body>\n</html>');
+
+    await api.mutations.openReport(report);
+    assert.equal(fs.readFileSync(report, 'utf8').includes('<a href="/">Back</a>'), false);
+    // The tab list follows the new panel a moment later.
+    const activeTab = (): vscode.Tab | undefined => vscode.window.tabGroups.activeTabGroup.activeTab;
+    for (let wait = 0; wait < 50 && !(activeTab()?.input instanceof vscode.TabInputWebview); wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const tab = activeTab();
+    assert.ok(tab?.input instanceof vscode.TabInputWebview, String(tab?.label));
+    assert.match(tab.input.viewType, /testo\.mutationReport$/);
+    await vscode.commands.executeCommand('testo.copyMutationReportPath');
+    assert.equal(await vscode.env.clipboard.readText(), report);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
 });
 
 // Criteria 23, 24 on the fixture run: a file laid out so that the escaped mutant's code is the whole of line 2.

@@ -126,6 +126,23 @@ describe('LiveMutationRuns (criterion 5)', () => {
     expect(runs.get(RUN, 0)).toBe('live');
   });
 
+  it('tells each change of what is busy, for the Mutate menus (criterion 2)', async () => {
+    const runs = new LiveMutationRuns<string>();
+    const busy: boolean[] = [];
+    runs.onChange = () => { busy.push(runs.busy(RUN, 0)); };
+    runs.reserve(RUN, 0);
+    runs.reserve(RUN, 0);
+    runs.unreserve(RUN, 0);
+    let finish: () => void = () => undefined;
+    const finished = new Promise<void>((resolve) => { finish = resolve; });
+    runs.reserve(RUN, 0);
+    runs.add(RUN, 0, 'live', finished);
+    finish();
+    await finished;
+    await Promise.resolve();
+    expect(busy).toEqual([true, false, true, true, false]);
+  });
+
   it('frees a reservation whose start ended without a run', () => {
     const runs = new LiveMutationRuns<string>();
     runs.reserve(RUN, 0);

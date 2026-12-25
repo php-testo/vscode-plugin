@@ -67,6 +67,8 @@ function sameDirectory(left: string, right: string): boolean {
 export class LiveMutationRuns<T> {
   private readonly runs = new Map<string, T>();
   private readonly starting = new Set<string>();
+  /** Called after each change of what is busy: a reservation, its end, a run's start and its end. */
+  onChange: () => void = () => undefined;
 
   /** Whether process [index] of [runFolder] has a run in progress or a start under way. */
   busy(runFolder: string, index: number): boolean {
@@ -80,12 +82,15 @@ export class LiveMutationRuns<T> {
       return false;
     }
     this.starting.add(keyOf(runFolder, index));
+    this.onChange();
     return true;
   }
 
   /** Ends a reservation whose start made no run. */
   unreserve(runFolder: string, index: number): void {
-    this.starting.delete(keyOf(runFolder, index));
+    if (this.starting.delete(keyOf(runFolder, index))) {
+      this.onChange();
+    }
   }
 
   /** Holds [run] of process [index] of [runFolder] until [finished] settles. */
@@ -93,9 +98,11 @@ export class LiveMutationRuns<T> {
     const key = keyOf(runFolder, index);
     this.starting.delete(key);
     this.runs.set(key, run);
+    this.onChange();
     const release = (): void => {
       if (this.runs.get(key) === run) {
         this.runs.delete(key);
+        this.onChange();
       }
     };
     finished.then(release, release);

@@ -181,6 +181,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     phpLocator,
     runs: () => reports.history.list(),
     runFolderOf: (row) => history.runFolderOf(row),
+    historyChanged: reports.onDidArchive,
     runEnded: () => { history.mutationRunEnded(); },
     openOptions: (target) => { configForm.open(target); },
     optionsFallback: defaultFolder,

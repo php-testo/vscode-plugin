@@ -74,6 +74,17 @@ function mutationFolder(cwd: string, runId: string, processIndex: number, starte
   return `${stagingPaths(cwd, runId, processIndex).process}/infection/${String(startedAt)}`;
 }
 
+/** A path as the interpreter names it on the host: itself without mappings, undefined where no mapping reaches it. */
+export function hostPathOf(mapper: PathMapper): (interpreterPath: string) => string | undefined {
+  return (interpreterPath) => {
+    if (!mapper.active) {
+      return interpreterPath;
+    }
+    const host = mapper.toHost(interpreterPath);
+    return mapper.isMapped(host) ? host : undefined;
+  };
+}
+
 export function infectionContainer(input: InfectionContainerInput): InfectionContainer {
   const { mapper } = input;
   return {
@@ -90,13 +101,7 @@ export function infectionContainer(input: InfectionContainerInput): InfectionCon
         ...(input.variables === undefined ? {} : { variables: input.variables }),
       }),
     toInterpreter: (hostPath) => mapper.toContainer(hostPath),
-    toHost: (interpreterPath) => {
-      if (!mapper.active) {
-        return interpreterPath;
-      }
-      const host = mapper.toHost(interpreterPath);
-      return mapper.isMapped(host) ? host : undefined;
-    },
+    toHost: hostPathOf(mapper),
     staging: input.prefix.length === 0 ? undefined : staging(input),
     stop: input.prefix.length === 0 ? undefined : stopper(input),
   };

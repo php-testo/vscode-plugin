@@ -8,6 +8,7 @@ import { processOfMutationDir } from '../../testo/infection/rerun';
 import { rerunMutants, type MutantRerun } from '../../testo/infection/rerunLaunch';
 import { containerRefusal, manifestRefusal } from '../../testo/infection/mutationProfile';
 import { LiveMutationRuns, mutationStart } from '../../testo/infection/mutationStart';
+import type { MutateTarget } from '../../testo/infection/mutateTarget';
 import { readInfectionSettings } from '../../testo/infection/settings';
 import { recordedProfile, type TestoProfile } from '../../testo/profiles';
 import { PathMapper } from '../../testo/pathMapping';
@@ -69,6 +70,30 @@ export class MutationStarter {
     return undefined;
   }
 
+  /** Whether process [index] of [runFolder] has a mutation run or a rerun in progress, or a start under way. */
+  isBusy(runFolder: string, index: number): boolean {
+    return this.live.busy(runFolder, index);
+  }
+
+  /** Called after each change of what is busy (criterion 2: «Mutate <name>» is disabled while its run is busy). */
+  set onBusyChange(listener: () => void) {
+    this.live.onChange = listener;
+  }
+
+  /** «Mutate <name>» (criterion 2): a mutation run of [target]'s process narrowed to its file or folder. */
+  async startNarrowed(target: MutateTarget): Promise<string | undefined> {
+    const read = readManifestFile(recordOf(target.runFolder));
+    const manifest = read.kind === 'manifest' ? read.manifest : undefined;
+    const reserved = this.live.reserve(target.runFolder, target.processIndex);
+    try {
+      return await this.startProcess(target.runFolder, manifest, target.processIndex, false, this.recordedValues(manifest), !reserved, target);
+    } finally {
+      if (reserved) {
+        this.live.unreserve(target.runFolder, target.processIndex);
+      }
+    }
+  }
+
   /**
    * «Rerun Mutation Testing» (criterion 19): a new mutation run of process [index] of [runFolder] with the settings of
    * now. Resolves the notice it showed instead, if any.
@@ -128,18 +153,21 @@ export class MutationStarter {
     afterProfileRun: boolean,
     values: ProfileValues | undefined,
     busy: boolean,
+    narrowed?: Pick<MutateTarget, 'filter' | 'title'>,
   ): Promise<string | undefined> {
     const ready = await this.prepare(runFolder, manifest, index, afterProfileRun, values, busy);
     if (ready === undefined || typeof ready === 'string') {
       return ready;
     }
-    const launch = startMutationRun({ ...ready.launch, runFolder, processIndex: index, title: ready.manifest.label });
+    const title = narrowed?.title ?? ready.manifest.label;
+    const filter = narrowed?.filter;
+    const launch = startMutationRun({ ...ready.launch, runFolder, processIndex: index, title, ...(filter === undefined ? {} : { filter }) });
     if (launch.kind === 'refused') {
       void vscode.window.showErrorMessage(launch.message);
       return launch.message;
     }
     this.live.add(runFolder, index, launch, launch.finished);
-    void this.commands.follow(launch, ready.manifest.label, ready.toHost);
+    void this.commands.follow(launch, title, ready.toHost);
     return undefined;
   }
 
