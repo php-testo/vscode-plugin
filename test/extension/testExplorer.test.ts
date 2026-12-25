@@ -176,11 +176,13 @@ describe('Testo in the Test Explorer', () => {
       [
         ['testo.runFile', 'testo.enabled && resourcePath in testo.testFiles'],
         ['testo.debugFile', 'testo.enabled && resourcePath in testo.testFiles'],
+        ['testo.coverageFile', 'testo.enabled && resourcePath in testo.testFiles'],
       ],
     );
     const commands = new Map(json.contributes.commands.map((command) => [command.command, command]));
     assert.equal(commands.get('testo.runFile')?.title, 'Run Testo Tests in File');
     assert.equal(commands.get('testo.debugFile')?.title, 'Debug Testo Tests in File');
+    assert.equal(commands.get('testo.coverageFile')?.title, 'Run Testo Tests in File with Coverage');
     assert.ok(commands.get('testo.runFile')?.icon !== undefined, 'the entry carries the Testo icon');
     const files = api.editorTestFiles().map((file) => path.basename(file)).sort();
     assert.deepEqual(files, [

@@ -127,6 +127,44 @@ describe('Testo coverage', () => {
       [[10, '1 covering test', [method.id]]],
     );
   });
+
+  /** Runs [command] with [args] and gives the profile and the included items of each run it created. */
+  async function requestsOf(command: string, ...args: unknown[]): Promise<{ profile: vscode.TestRunProfile | undefined; include: string[] }[]> {
+    const requests: { profile: vscode.TestRunProfile | undefined; include: string[] }[] = [];
+    const createTestRun = api.controller.createTestRun.bind(api.controller);
+    api.controller.createTestRun = (request, name, persist) => {
+      requests.push({ profile: request.profile, include: (request.include ?? []).map((item) => item.id) });
+      return createTestRun(request, name, persist);
+    };
+    try {
+      await vscode.commands.executeCommand(command, ...args);
+    } finally {
+      api.controller.createTestRun = createTestRun;
+    }
+    return requests;
+  }
+
+  function workspaceUri(...parts: string[]): vscode.Uri {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder, 'a workspace folder is open');
+    return vscode.Uri.joinPath(folder.uri, ...parts);
+  }
+
+  it('runs the file of the editor title with the Coverage profile (S13 criterion 11)', async function () {
+    this.timeout(180000);
+    const file = child(api.controller.items, 'tests/MathTest.php');
+    const requests = await requestsOf('testo.coverageFile', workspaceUri('tests', 'MathTest.php'));
+    assert.deepEqual(requests, [{ profile: api.coverageProfile, include: [file.id] }]);
+  });
+
+  it('runs the files picked in the Explorer with the Coverage profile (S13 criterion 11)', async function () {
+    this.timeout(180000);
+    const math = child(api.controller.items, 'tests/MathTest.php');
+    const calculator = child(api.controller.items, 'tests/CalculatorTest.php');
+    const picked = [workspaceUri('tests', 'MathTest.php'), workspaceUri('tests', 'CalculatorTest.php')];
+    const requests = await requestsOf('testo.coveragePath', picked[0], picked);
+    assert.deepEqual(requests, [{ profile: api.coverageProfile, include: [math.id, calculator.id] }]);
+  });
 });
 
 describe('the Mutation profile (S9.3)', () => {

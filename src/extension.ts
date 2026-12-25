@@ -19,6 +19,7 @@ import { registerNewTestCommands } from './vscode/newTestCommands';
 import { registerRunWithArguments, repeatWithArguments } from './vscode/runWithArguments';
 import { TestoTaskProvider } from './vscode/testoTasks';
 import { EditorRun, startRequest } from './vscode/editorRun';
+import { runWithProfile } from './vscode/profileRuns';
 import { registerGroupNameDiagnostics } from './vscode/groupNameDiagnostics';
 import { History } from './vscode/history';
 import { MutationArchive } from './testo/infection/archive';
@@ -197,7 +198,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   });
   runner.mutationRunEnded = (runFolder, values) => void mutations.start(runFolder, true, values);
   controller.refreshHandler = () => tree.discoverAll();
-  const editorRun = new EditorRun(tree, runner);
+  const editorRun = new EditorRun(tree, runner, coverageProfile);
   tree.watch();
   context.subscriptions.push(
     controller,
@@ -211,7 +212,10 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.refresh', () => tree.discoverAll()),
     vscode.commands.registerCommand('testo.openReport', () => reports.openLatest()),
     vscode.commands.registerCommand('testo.runPath', (clicked?: vscode.Uri, selected?: vscode.Uri[]) =>
-      runPaths(runner, tree, selected ?? (clicked === undefined ? [] : [clicked])),
+      runPaths(tree, selected ?? (clicked === undefined ? [] : [clicked]), (items) => startRequest(runner, new vscode.TestRunRequest(items))),
+    ),
+    vscode.commands.registerCommand('testo.coveragePath', (clicked?: vscode.Uri, selected?: vscode.Uri[]) =>
+      runPaths(tree, selected ?? (clicked === undefined ? [] : [clicked]), (items) => runWithProfile(coverageProfile, items)),
     ),
     vscode.languages.registerCodeLensProvider({ language: 'php', scheme: 'file' }, new RunLensProvider(parser, configs)),
     vscode.commands.registerCommand(RUN_SCOPE_COMMAND, (folderUri: vscode.Uri, scope: RunScope) => {
@@ -280,14 +284,14 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   };
 }
 
-/** Runs the tests in files and directories picked in the Explorer. */
-async function runPaths(runner: TestRunner, tree: TestTree, uris: readonly vscode.Uri[]): Promise<void> {
+/** Runs the tests in files and directories picked in the Explorer with [start]. */
+async function runPaths(tree: TestTree, uris: readonly vscode.Uri[], start: (items: vscode.TestItem[]) => Promise<void>): Promise<void> {
   const items = uris.flatMap((uri) => tree.itemsUnder(uri));
   if (items.length === 0) {
     void vscode.window.showInformationMessage('No Testo tests found there.');
     return;
   }
-  await startRequest(runner, new vscode.TestRunRequest(items));
+  await start(items);
 }
 
 export function deactivate(): void {

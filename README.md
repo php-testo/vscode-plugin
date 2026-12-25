@@ -66,8 +66,9 @@ The extension is a preview: settings and views may still change between versions
   every error: a config file that cannot be read statically, a file that cannot be read, a PHP parser that does not
   load. Edits as you type are logged at the Trace level.
 - **Run.** Run everything, a file, a class, a method, a function or one data set from the Testing view, from the run icons
-  in the editor gutter, or from the Explorer context menu (**Run Testo Tests** on a file or folder). In a file with
-  Testo tests, the run button of the editor title offers **Run Testo Tests in File** and **Debug Testo Tests in File**.
+  in the editor gutter, or from the Explorer context menu (**Run Testo Tests** and **Run Testo Tests with Coverage** on
+  a file or folder). In a file with Testo tests, the run button of the editor title offers **Run Testo Tests in File**,
+  **Debug Testo Tests in File** and **Run Testo Tests in File with Coverage**.
 - **Run with arguments.** **Testo: Run with Arguments…** asks for the arguments after `testo run` (the last ones are
   filled in), and runs one workspace folder with them in the Testing view; tests Testo does not report keep their
   state. A `--config` among them replaces `testo.config`. Repeating such a run from the history shows its arguments in

@@ -272,6 +272,12 @@
         "icon": "$(run)"
       },
       {
+        "command": "testo.coveragePath",
+        "title": "Run Testo Tests with Coverage",
+        "category": "Testo",
+        "icon": "$(run-coverage)"
+      },
+      {
         "command": "testo.runFile",
         "title": "Run Testo Tests in File",
         "category": "Testo",
@@ -283,6 +289,15 @@
       {
         "command": "testo.debugFile",
         "title": "Debug Testo Tests in File",
+        "category": "Testo",
+        "icon": {
+          "light": "resources/icons/testo/icon.svg",
+          "dark": "resources/icons/testo/icon_dark.svg"
+        }
+      },
+      {
+        "command": "testo.coverageFile",
+        "title": "Run Testo Tests in File with Coverage",
         "category": "Testo",
         "icon": {
           "light": "resources/icons/testo/icon.svg",
@@ -794,11 +809,21 @@
           "command": "testo.debugFile",
           "when": "testo.enabled && resourcePath in testo.testFiles",
           "group": "testo@2"
+        },
+        {
+          "command": "testo.coverageFile",
+          "when": "testo.enabled && resourcePath in testo.testFiles",
+          "group": "testo@3"
         }
       ],
       "explorer/context": [
         {
           "command": "testo.runPath",
+          "when": "testo.enabled && (explorerResourceIsFolder || resourceExtname == .php)",
+          "group": "testo@1"
+        },
+        {
+          "command": "testo.coveragePath",
           "when": "testo.enabled && (explorerResourceIsFolder || resourceExtname == .php)",
           "group": "testo@1"
         },
@@ -877,6 +902,10 @@
           "when": "false"
         },
         {
+          "command": "testo.coveragePath",
+          "when": "false"
+        },
+        {
           "command": "testo.editRunConfigurations",
           "when": "testo.enabled"
         },
@@ -922,6 +951,10 @@
         },
         {
           "command": "testo.debugFile",
+          "when": "testo.enabled && resourcePath in testo.testFiles"
+        },
+        {
+          "command": "testo.coverageFile",
           "when": "testo.enabled && resourcePath in testo.testFiles"
         },
         {
