@@ -16,6 +16,19 @@ function latestCommand(api: TestoExtensionApi): string[] {
   return (record.processes[0]?.command ?? []).filter((part) => !part.startsWith('--log-'));
 }
 
+/** The profile and the Testo arguments of the latest run, as its `run.json` records them. */
+function latestRun(api: TestoExtensionApi): { profile: string; command: string[] } {
+  const html = api.latestReports().find((report) => report.format === 'html');
+  assert.ok(html !== undefined, 'the run wrote its HTML report');
+  const record = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(html.path)), 'run.json'), 'utf8')) as { profile: string };
+  return { profile: record.profile, command: latestCommand(api) };
+}
+
+/** The `--path` and `--filter` pairs of [command]: the tests a run selects, whatever its kind adds. */
+function selection(command: readonly string[]): string[] {
+  return command.flatMap((part, index) => (part === '--path' || part === '--filter' ? [part, command[index + 1] ?? ''] : []));
+}
+
 /** The context VS Code hands a node menu command of the Tests view: the row's `data-vscode-context` and the view id. */
 function rowContext(nodeId: string): Record<string, unknown> {
   return { webview: 'testo.results', webviewSection: 'node', nodeId, preventDefaultContextMenuItems: true };
@@ -86,5 +99,51 @@ describe('The Testo sidebar (S12.1, S12.2)', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase(), file.toLowerCase());
+  });
+});
+
+describe('Run All and Rerun in every mode (S13.2)', () => {
+  let api: TestoExtensionApi;
+
+  before(async () => {
+    api = await activateTesto();
+  });
+
+  // S13 criterion 6: an entry of the Run All menu runs every test with the built-in profile of its kind.
+  it('runs every test with the built-in profile of the picked kind', async function () {
+    this.timeout(180000);
+    await api.run(new vscode.TestRunRequest());
+    const all = latestRun(api);
+    assert.equal(all.profile, 'run');
+
+    await vscode.commands.executeCommand('testo.runAll.run');
+    assert.deepEqual(latestRun(api), all);
+
+    await vscode.commands.executeCommand('testo.runAll.coverage');
+    const coverage = latestRun(api);
+    assert.equal(coverage.profile, 'coverage');
+    assert.deepEqual(selection(coverage.command), selection(all.command));
+  });
+
+  // S13 criterion 8: Rerun in a kind rebuilds the shown run's request and runs it with the built-in profile of that kind.
+  it('reruns the shown run in another kind with the same tests', async function () {
+    this.timeout(180000);
+    await api.run(new vscode.TestRunRequest([child(api.controller.items, 'tests/MathTest.php')]));
+    const shown = latestRun(api);
+    assert.notDeepEqual(selection(shown.command), [], shown.command.join(' '));
+
+    await vscode.commands.executeCommand('testo.rerun.coverage');
+    const coverage = latestRun(api);
+    assert.equal(coverage.profile, 'coverage');
+    assert.deepEqual(selection(coverage.command), selection(shown.command));
+
+    // The main part of Rerun repeats the shown run in its recorded kind; the menu entry «Rerun» runs it as a Run.
+    await vscode.commands.executeCommand('testo.history.repeat');
+    const again = latestRun(api);
+    assert.equal(again.profile, 'coverage');
+    assert.deepEqual(selection(again.command), selection(shown.command));
+
+    await vscode.commands.executeCommand('testo.rerun.run');
+    assert.deepEqual(latestRun(api), shown);
   });
 });

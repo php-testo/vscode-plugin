@@ -44,10 +44,27 @@ describe('parseWebviewMessage', () => {
     expect(parseWebviewMessage(message)).toBeUndefined();
   });
 
-  it('takes a toolbar button by its command (S12 criterion 2), and no other command', () => {
-    for (const command of ['testing.runAll', 'testing.reRunFailTests', 'testing.cancelRun', 'testo.refresh', 'workbench.view.testing.focus']) {
+  it('takes a toolbar button or a split button menu entry by its command (S12 criterion 2, S13 criteria 4, 7), and no other command', () => {
+    const commands = [
+      'testo.runAll.run',
+      'testo.runAll.debug',
+      'testo.runAll.coverage',
+      'testo.runAll.mutation',
+      'testo.runAll.withConfiguration',
+      'testo.history.repeat',
+      'testo.rerun.run',
+      'testo.rerun.debug',
+      'testo.rerun.coverage',
+      'testo.rerun.mutation',
+      'testing.reRunFailTests',
+      'testing.cancelRun',
+      'testo.refresh',
+      'workbench.view.testing.focus',
+    ];
+    for (const command of commands) {
       expect(parseWebviewMessage({ type: 'command', command })).toEqual({ type: 'command', command });
     }
+    expect(parseWebviewMessage({ type: 'command', command: 'testing.runAll' })).toBeUndefined();
     expect(parseWebviewMessage({ type: 'command', command: 'workbench.action.quit' })).toBeUndefined();
     expect(parseWebviewMessage({ type: 'command' })).toBeUndefined();
   });

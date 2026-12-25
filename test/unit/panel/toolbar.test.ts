@@ -21,22 +21,22 @@ function stateOf(cut: number | undefined, ended: boolean): PanelState {
   return model.state();
 }
 
-describe('toolbarOf (S12 criterion 3)', () => {
-  it('disables Stop and Rerun Failed before any run', () => {
-    expect(toolbarOf(0, new RunModel(() => 0).state(), false)).toEqual({ stop: false, rerunFailed: false });
+describe('toolbarOf (S12 criterion 3, S13 criterion 7)', () => {
+  it('disables Stop, Rerun Failed and Rerun before any run', () => {
+    expect(toolbarOf(0, new RunModel(() => 0).state(), false)).toEqual({ stop: false, rerunFailed: false, rerun: false });
   });
 
-  it('enables Stop while a run goes on, and Rerun Failed once it has a failed test', () => {
-    expect(toolbarOf(1, stateOf(1, false), false)).toEqual({ stop: true, rerunFailed: false });
-    expect(toolbarOf(1, stateOf(undefined, true), false)).toEqual({ stop: false, rerunFailed: true });
+  it('enables Stop while a run goes on, then Rerun Failed once it has a failed test and Rerun once it ended', () => {
+    expect(toolbarOf(1, stateOf(1, false), false)).toEqual({ stop: true, rerunFailed: false, rerun: false });
+    expect(toolbarOf(1, stateOf(undefined, true), false)).toEqual({ stop: false, rerunFailed: true, rerun: true });
   });
 
   it('disables Rerun Failed when every test passed: the run cut after the first, passed test', () => {
-    expect(toolbarOf(1, stateOf(12, true), false)).toEqual({ stop: false, rerunFailed: false });
+    expect(toolbarOf(1, stateOf(12, true), false)).toEqual({ stop: false, rerunFailed: false, rerun: true });
   });
 
-  it('disables both for a replay, whose run the native commands do not know', () => {
-    expect(toolbarOf(1, stateOf(undefined, true), true)).toEqual({ stop: false, rerunFailed: false });
-    expect(toolbarOf(1, stateOf(1, false), true)).toEqual({ stop: false, rerunFailed: false });
+  it('disables Stop and Rerun Failed for a replay, whose run the native commands do not know, and enables Rerun once it is complete', () => {
+    expect(toolbarOf(1, stateOf(undefined, true), true)).toEqual({ stop: false, rerunFailed: false, rerun: true });
+    expect(toolbarOf(1, stateOf(1, false), true)).toEqual({ stop: false, rerunFailed: false, rerun: false });
   });
 });

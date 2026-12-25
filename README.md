@@ -87,14 +87,18 @@ The extension is a preview: settings and views may still change between versions
     parent.
   - Test output goes to the test's output.
 - **Cancel.** Stopping a run stops Testo.
-- **Testo sidebar and panel.** The Tests view of the Testo sidebar shows the latest run as IDEA does: a toolbar row
-  (Run All Tests, Rerun Failed Tests, Stop, Refresh Tests, Show Test Explorer), the summary row with a counter per
-  status that filters the tree, and the run's tree with Testo's status icons and durations. Its title has Expand All,
-  Collapse All and the run actions below. A right-click on a test, a data set, a class or a file reruns it with
-  **Run**, **Debug**, **Run with Coverage**, **Run with Mutation** or **Run with Configuration…** (a named profile), or
-  offers **Jump to Source** and **Show Output**; the root, folder groups and suites without a location offer **Show
-  Output** only. The Testo panel at the bottom shows the output of the node selected in the
-  tree, or of the whole run, and opens when the first test of a run starts.
+- **Testo sidebar and panel.** The Tests view of the Testo sidebar shows the latest run as IDEA does: a toolbar row (Run
+  All Tests, Rerun, Rerun Failed Tests, Stop, Refresh Tests, Show Test Explorer), the summary row with a counter per
+  status that filters the tree, and the run's tree with Testo's status icons and durations. Run All Tests is a split
+  button: its arrow, or a right-click, offers **Debug All Tests**, **Run All Tests with Coverage**, **Run All Tests with
+  Mutation** and **Run All Tests with Configuration…**. **Rerun** repeats the run shown once it is complete, in its own
+  mode, and its arrow reruns it as a plain run, **with Debugger**, **with Coverage** or **with Mutation**; a run started
+  from a CodeLens or with Run with Arguments reruns as a plain run only. Its title has Expand All, Collapse All,
+  **Repeat Run** for a complete run and the run actions below. A right-click on a test, a data set, a class or a file
+  reruns it with **Run**, **Debug**, **Run with Coverage**, **Run with Mutation** or **Run with Configuration…** (a
+  named profile), or offers **Jump to Source** and **Show Output**; the root, folder groups and suites without a
+  location offer **Show Output** only. The Testo panel at the bottom shows the output of the node selected in the tree,
+  or of the whole run, and opens when the first test of a run starts.
 - **History.** The History view in the Testo sidebar lists the archived runs, newest first. **Replay** shows a run in
   the Tests view again, **Repeat Run** starts it anew, **Keep**, **Do Not Keep** and **Lock** set how long it stays
   (`testo.history.keep` runs are kept, besides locked ones), and **Export Run…**, **Import Run…** and **Clear

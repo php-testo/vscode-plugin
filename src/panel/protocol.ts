@@ -9,9 +9,21 @@ export type ReportAction = 'press' | ReportMenuAction;
 
 const REPORT_ACTIONS: readonly ReportAction[] = ['press', 'tab', 'browser', 'reveal', 'copy'];
 
-/** The commands of the Tests view's toolbar, in its order (S12 criterion 2): the only ones a webview may ask to run. */
+/**
+ * The commands of the Tests view's toolbar and of its split button menus, in order (S12 criterion 2, S13 criteria 4,
+ * 7): the only ones a webview may ask to run.
+ */
 export const TOOLBAR_COMMANDS = [
-  'testing.runAll',
+  'testo.runAll.run',
+  'testo.runAll.debug',
+  'testo.runAll.coverage',
+  'testo.runAll.mutation',
+  'testo.runAll.withConfiguration',
+  'testo.history.repeat',
+  'testo.rerun.run',
+  'testo.rerun.debug',
+  'testo.rerun.coverage',
+  'testo.rerun.mutation',
   'testing.reRunFailTests',
   'testing.cancelRun',
   'testo.refresh',

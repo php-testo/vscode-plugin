@@ -314,11 +314,11 @@ describe('PanelSession: the Tests view and the output view (S12 criteria 5–8, 
 
   it('posts the toolbar state to the Tests view after each state, a replay disabling it (criteria 2, 3)', () => {
     started();
-    expect(tests.posted.at(-1)).toEqual({ type: 'toolbar', toolbar: { stop: true, rerunFailed: false } });
+    expect(tests.posted.at(-1)).toEqual({ type: 'toolbar', toolbar: { stop: true, rerunFailed: false, rerun: false } });
     expect(output.posted.some((message) => message.type === 'toolbar')).toBe(false);
 
     session.setReplay(true);
-    expect(tests.posted.at(-1)).toEqual({ type: 'toolbar', toolbar: { stop: false, rerunFailed: false } });
+    expect(tests.posted.at(-1)).toEqual({ type: 'toolbar', toolbar: { stop: false, rerunFailed: false, rerun: false } });
   });
 
   it('hands a toolbar button to the host as its command', () => {

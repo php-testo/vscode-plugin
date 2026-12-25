@@ -370,6 +370,60 @@
         "icon": "$(debug-rerun)"
       },
       {
+        "command": "testo.runAll.run",
+        "title": "Run All Tests",
+        "category": "Testo",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "testo.runAll.debug",
+        "title": "Debug All Tests",
+        "category": "Testo",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "testo.runAll.coverage",
+        "title": "Run All Tests with Coverage",
+        "category": "Testo",
+        "icon": "$(run-coverage)"
+      },
+      {
+        "command": "testo.runAll.mutation",
+        "title": "Run All Tests with Mutation",
+        "category": "Testo",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "testo.runAll.withConfiguration",
+        "title": "Run All Tests with Configuration…",
+        "category": "Testo",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "testo.rerun.run",
+        "title": "Rerun",
+        "category": "Testo",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "testo.rerun.debug",
+        "title": "Rerun with Debugger",
+        "category": "Testo",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "testo.rerun.coverage",
+        "title": "Rerun with Coverage",
+        "category": "Testo",
+        "icon": "$(run-coverage)"
+      },
+      {
+        "command": "testo.rerun.mutation",
+        "title": "Rerun with Mutation",
+        "category": "Testo",
+        "icon": "$(beaker)"
+      },
+      {
         "command": "testo.history.keep",
         "title": "Keep",
         "category": "Testo",
@@ -648,6 +702,31 @@
           "command": "testo.results.showOutput",
           "when": "testo.enabled && webviewId == testo.results && webviewSection == node",
           "group": "3_navigate@2"
+        },
+        {
+          "command": "testo.runAll.run",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == runAll",
+          "group": "1_run@1"
+        },
+        {
+          "command": "testo.runAll.debug",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == runAll",
+          "group": "1_run@2"
+        },
+        {
+          "command": "testo.runAll.coverage",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == runAll",
+          "group": "1_run@3"
+        },
+        {
+          "command": "testo.runAll.mutation",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == runAll",
+          "group": "1_run@4"
+        },
+        {
+          "command": "testo.runAll.withConfiguration",
+          "when": "testo.enabled && webviewId == testo.results && webviewSection == runAll",
+          "group": "2_configuration@1"
         }
       ],
       "view/title": [
@@ -663,7 +742,7 @@
         },
         {
           "command": "testo.history.repeat",
-          "when": "testo.enabled && view == testo.results && testo.panel.replay",
+          "when": "testo.enabled && view == testo.results && (testo.panel.replay || testo.panel.complete)",
           "group": "navigation@3"
         },
         {
@@ -1111,6 +1190,42 @@
         },
         {
           "command": "testo.mutations.options",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.runAll.run",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.runAll.debug",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.runAll.coverage",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.runAll.mutation",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.runAll.withConfiguration",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.rerun.run",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.rerun.debug",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.rerun.coverage",
+          "when": "testo.enabled"
+        },
+        {
+          "command": "testo.rerun.mutation",
           "when": "testo.enabled"
         }
       ],

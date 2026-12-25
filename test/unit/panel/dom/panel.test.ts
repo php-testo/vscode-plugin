@@ -207,9 +207,12 @@ describe('panel page in the sidebar Tests view (S12 criteria 2–4, 10)', () => 
     panel = createPanel(container, (message) => posted.push(message), 'tests');
   });
 
-  it('opens with one toolbar row of five icon buttons with tooltips, in order', () => {
+  it('opens with one toolbar row of icon buttons with tooltips, in order: two of them split buttons (S13 criteria 4, 7)', () => {
     expect(buttons().map((button) => button.title)).toEqual([
       'Run All Tests',
+      'More ways to run all tests',
+      'Rerun',
+      'More ways to rerun',
       'Rerun Failed Tests',
       'Stop',
       'Refresh Tests',
@@ -221,27 +224,28 @@ describe('panel page in the sidebar Tests view (S12 criteria 2–4, 10)', () => 
 
   it('posts the command of a pressed button', () => {
     buttons()[0]?.click();
-    buttons()[3]?.click();
+    buttons()[6]?.click();
 
-    expect(posted).toContainEqual({ type: 'command', command: 'testing.runAll' });
+    expect(posted).toContainEqual({ type: 'command', command: 'testo.runAll.run' });
     expect(posted).toContainEqual({ type: 'command', command: 'testo.refresh' });
   });
 
-  it('disables Rerun Failed and Stop until the host enables them', () => {
-    const [, rerun, stop] = buttons();
-    expect([rerun?.disabled, stop?.disabled]).toEqual([true, true]);
+  it('disables Rerun, Rerun Failed and Stop until the host enables them', () => {
+    const [, , rerun, rerunMore, rerunFailed, stop] = buttons();
+    const disabled = (): (boolean | undefined)[] => [rerun?.disabled, rerunMore?.disabled, rerunFailed?.disabled, stop?.disabled];
+    expect(disabled()).toEqual([true, true, true, true]);
 
-    panel.receive({ type: 'toolbar', toolbar: { stop: true, rerunFailed: false } });
-    expect([rerun?.disabled, stop?.disabled]).toEqual([true, false]);
+    panel.receive({ type: 'toolbar', toolbar: { stop: true, rerunFailed: false, rerun: false } });
+    expect(disabled()).toEqual([true, true, true, false]);
 
-    panel.receive({ type: 'toolbar', toolbar: { stop: false, rerunFailed: true } });
-    expect([rerun?.disabled, stop?.disabled]).toEqual([false, true]);
+    panel.receive({ type: 'toolbar', toolbar: { stop: false, rerunFailed: true, rerun: true } });
+    expect(disabled()).toEqual([false, false, false, true]);
   });
 
   it('says «No Testo run yet.» under the toolbar while there is no run, and shows the run once there is one', () => {
     show(new RunModel(() => 0).state(), 0);
     expect(container.querySelector('.empty')?.textContent).toBe('No Testo run yet.');
-    expect(buttons()).toHaveLength(5);
+    expect(buttons()).toHaveLength(8);
 
     show(stateOf());
     expect(container.querySelector('.empty')).toBeNull();

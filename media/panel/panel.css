@@ -51,6 +51,26 @@ body {
   cursor: default;
 }
 
+/* A split button (S13 criteria 4, 7): the main part and a narrow arrow that opens its menu, as IDEA's rerun split. */
+.split {
+  display: inline-flex;
+}
+
+.split .split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split .split-arrow {
+  width: 12px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.split-arrow .codicon {
+  font-size: 10px;
+}
+
 .empty {
   padding: 4px 8px;
   color: var(--vscode-descriptionForeground);
@@ -484,11 +504,13 @@ body {
   color: var(--vscode-charts-blue);
 }
 
-.report-arrow[aria-expanded='true'] {
+.report-arrow[aria-expanded='true'],
+.split-arrow[aria-expanded='true'] {
   background: var(--vscode-toolbar-activeBackground);
 }
 
-.report-menu {
+.report-menu,
+.toolbar-menu {
   position: fixed;
   z-index: 20;
   display: flex;
@@ -502,11 +524,13 @@ body {
   box-shadow: 0 2px 8px var(--vscode-widget-shadow);
 }
 
-.report-menu[hidden] {
+.report-menu[hidden],
+.toolbar-menu[hidden] {
   display: none;
 }
 
-.report-menu-item {
+.report-menu-item,
+.toolbar-menu-item {
   padding: 4px 12px;
   border: none;
   background: none;
@@ -517,7 +541,9 @@ body {
 }
 
 .report-menu-item:hover:not(:disabled),
-.report-menu-item:focus-visible {
+.report-menu-item:focus-visible,
+.toolbar-menu-item:hover,
+.toolbar-menu-item:focus-visible {
   background: var(--vscode-menu-selectionBackground);
   color: var(--vscode-menu-selectionForeground);
   outline: none;

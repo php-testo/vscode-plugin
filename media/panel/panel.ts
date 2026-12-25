@@ -81,6 +81,7 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
     ...(showsOutput ? [output.element] : []),
     menu.element,
     timeTooltip.element,
+    ...(mode === 'tests' ? [toolbar.menu.element] : []),
   );
 
   const render = (): void => {
@@ -117,6 +118,8 @@ export function createPanel(container: HTMLElement, post: (message: WebviewMessa
           post({ type: 'report', path, action });
         },
         toggleMenu: (path, anchor) => {
+          // The report arrow keeps its click from the document, so the toolbar's menu is closed here.
+          toolbar.menu.close();
           menu.toggle(path, anchor, reports);
         },
       }),

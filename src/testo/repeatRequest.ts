@@ -68,20 +68,36 @@ export function repeatNotice(rebuilt: RepeatRequest<unknown>): { readonly severi
   return rebuilt.missing.length === 0 ? undefined : { severity: 'warning', text: `These tests of the run no longer exist: ${rebuilt.missing.join(', ')}` };
 }
 
+/** What a rerun of a CodeLens scope in another kind shows: its runner runs a scope only as a Run (S13 criterion 8). */
+export const SCOPE_RUN_ONLY = 'This run came from a CodeLens or Run with Arguments and repeats only as a Run.';
+
+/** What a rerun from the Command Palette shows while the Tests view shows no run. */
+export const NO_RUN_SHOWN = 'The Tests view shows no Testo run to rerun.';
+
+/**
+ * Whether [rebuilt] reruns in [kind], undefined for its recorded kind (S13 criterion 8): a CodeLens scope only in Run,
+ * the only kind its runner has; tests in any kind.
+ */
+export function repeatsIn(rebuilt: RepeatRequest<unknown>, kind: HistoryProfile | undefined): boolean {
+  return rebuilt.kind !== 'scope' || kind === undefined || kind === 'run';
+}
+
 /** The profile Repeat Run starts: a named profile of the run's kind, or a built-in one. */
 export type RepeatTarget = { readonly named: string; readonly kind: HistoryProfile } | { readonly builtIn: HistoryProfile };
 
 /**
  * The profile a repeated run takes (spec S11, criterion 24): the named profile [recorded] used when one of that name
- * still has its kind, else the built-in profile {@link repeatProfile} picks.
+ * still has its kind, else the built-in profile {@link repeatProfile} picks. [kind] repeats it in another kind (spec
+ * S13, criterion 8): the recorded name's profile of that kind, else the built-in one.
  */
 export function repeatTarget(
   recorded: { readonly profile: HistoryProfile; readonly profileName?: string },
   registered: ReadonlySet<HistoryProfile>,
   hasNamed: (name: string, kind: HistoryProfile) => boolean,
+  kind: HistoryProfile = recorded.profile,
 ): RepeatTarget {
-  const { profile, profileName } = recorded;
-  return profileName !== undefined && hasNamed(profileName, profile) ? { named: profileName, kind: profile } : { builtIn: repeatProfile(profile, registered) };
+  const { profileName } = recorded;
+  return profileName !== undefined && hasNamed(profileName, kind) ? { named: profileName, kind } : { builtIn: repeatProfile(kind, registered) };
 }
 
 /** The profile a repeated run takes: the recorded one when it is registered, else Run (criterion 17). */

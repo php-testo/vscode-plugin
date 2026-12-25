@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 import { historyRow, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
-import { repeatNotice, repeatRequest, repeatTarget } from '../testo/repeatRequest';
+import { NO_RUN_SHOWN, repeatNotice, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
@@ -28,6 +28,8 @@ interface Shown {
   readonly replay: boolean;
 }
 
+/** The kinds of the commands `testo.rerun.<kind>`: the Rerun split button and the «Rerun ▸» submenu (S13 criteria 7, 8). */
+const RERUN_KINDS: readonly HistoryProfile[] = ['run', 'debug', 'coverage', 'mutation'];
 const ICONS: Readonly<Record<HistoryProfile, string>> = { run: 'play', debug: 'debug-alt', coverage: 'coverage', mutation: 'beaker' };
 const COLOURS: Readonly<Record<RunColour, string>> = { passed: 'testing.iconPassed', failed: 'testing.iconFailed', cancelled: 'disabledForeground' };
 
@@ -72,6 +74,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       vscode.window.registerTreeDataProvider(HISTORY_VIEW_ID, this),
       command('testo.history.replay', (row) => this.replay(row)),
       command('testo.history.repeat', (row) => this.repeat(row)),
+      ...RERUN_KINDS.map((kind) => command(`testo.rerun.${kind}`, (row) => this.repeat(row, kind))),
       command('testo.history.keep', (row) => { this.setRetention(row, 'auto'); }),
       command('testo.history.discard', (row) => { this.setRetention(row, 'discard'); }),
       command('testo.history.lock', (row) => { this.setRetention(row, 'locked'); }),
@@ -176,15 +179,26 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     return true;
   }
 
-  /** Criteria 17, 18: the request is rebuilt over the tests that exist now. */
-  private async repeat(row: ListedRun | undefined): Promise<void> {
+  /**
+   * Criteria 17, 18: the request is rebuilt over the tests that exist now; [kind] runs it in another kind (S13
+   * criterion 8). A CodeLens scope runs as its lens does, in Run only.
+   */
+  private async repeat(row: ListedRun | undefined, kind?: HistoryProfile): Promise<void> {
     const run = this.target(row);
-    const manifest = run === undefined ? undefined : loadReplay(run.path);
-    if (manifest?.kind !== 'replay') {
+    if (run === undefined) {
+      void vscode.window.showInformationMessage(NO_RUN_SHOWN);
+      return;
+    }
+    const manifest = loadReplay(run.path);
+    if (manifest.kind !== 'replay') {
       return;
     }
     const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({ name: folder.name, path: folder.uri.fsPath }));
     const rebuilt = repeatRequest(manifest.manifest.request, folders, (id) => this.tree.itemById(id));
+    if (!repeatsIn(rebuilt, kind)) {
+      void vscode.window.showInformationMessage(SCOPE_RUN_ONLY);
+      return;
+    }
     const notice = repeatNotice(rebuilt);
     if (notice !== undefined) {
       void (notice.severity === 'warning' ? vscode.window.showWarningMessage(notice.text) : vscode.window.showInformationMessage(notice.text));
@@ -199,7 +213,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       }
       return;
     }
-    const target = repeatTarget(manifest.manifest, new Set(this.profiles.keys()), (name, kind) => this.namedRunner(name, kind) !== undefined);
+    const target = repeatTarget(manifest.manifest, new Set(this.profiles.keys()), (name, named) => this.namedRunner(name, named) !== undefined, kind);
     const start = 'named' in target ? this.namedRunner(target.named, target.kind) : this.profiles.get(target.builtIn);
     if (start === undefined) {
       return;

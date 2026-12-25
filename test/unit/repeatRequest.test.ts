@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatNotice, repeatProfile, repeatRequest, repeatTarget, scopeRequest } from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatNotice, repeatProfile, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -113,6 +113,17 @@ describe('repeatTarget (S11 criterion 24)', () => {
   it('takes the recorded built-in profile when the run used none', () => {
     expect(repeatTarget({ profile: 'debug' }, builtIns, named('Db/debug'))).toEqual({ builtIn: 'debug' });
   });
+
+  describe('in another kind (S13 criterion 8)', () => {
+    it('takes the named profile of the recorded name in that kind', () => {
+      expect(repeatTarget({ profile: 'run', profileName: 'Db' }, builtIns, named('Db/run', 'Db/debug'), 'debug')).toEqual({ named: 'Db', kind: 'debug' });
+    });
+
+    it('takes the built-in profile of that kind when the name has no profile of it, or the run used none', () => {
+      expect(repeatTarget({ profile: 'run', profileName: 'Db' }, builtIns, named('Db/run'), 'coverage')).toEqual({ builtIn: 'coverage' });
+      expect(repeatTarget({ profile: 'coverage' }, builtIns, named('Db/mutation'), 'mutation')).toEqual({ builtIn: 'mutation' });
+    });
+  });
 });
 
 describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
@@ -142,5 +153,30 @@ describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
     });
     expect(repeatRequest(recorded, [WEB], items())).toMatchObject({ kind: 'scope', folder: WEB, scope: { config: '/srv/web/conf/testo.php' } });
     expect(repeatRequest(recorded, [WEB, { name: 'x', path: '/x' }], items())).toEqual({ kind: 'none', missing: [], closedFolder: 'api' });
+  });
+});
+
+describe('repeatsIn: a rerun in a kind (S13 criterion 8)', () => {
+  const scope = repeatRequest({ scope: { kind: 'group', groups: ['db'] }, folder: 'api' }, [API], items());
+  const some = repeatRequest({ include: ['web/B.php'], exclude: [] }, [WEB], items('/srv/web/B.php'));
+
+  it('repeats a CodeLens scope only as a Run: in its recorded kind or in Run', () => {
+    expect(scope.kind).toBe('scope');
+    expect(repeatsIn(scope, undefined)).toBe(true);
+    expect(repeatsIn(scope, 'run')).toBe(true);
+    for (const kind of ['debug', 'coverage', 'mutation'] as const) {
+      expect(repeatsIn(scope, kind)).toBe(false);
+    }
+  });
+
+  it('repeats a run of tests in any kind', () => {
+    expect(some.kind).toBe('some');
+    for (const kind of ['run', 'debug', 'coverage', 'mutation'] as const) {
+      expect(repeatsIn(some, kind)).toBe(true);
+    }
+  });
+
+  it('says why a scope does not repeat in another kind', () => {
+    expect(SCOPE_RUN_ONLY).toBe('This run came from a CodeLens or Run with Arguments and repeats only as a Run.');
   });
 });

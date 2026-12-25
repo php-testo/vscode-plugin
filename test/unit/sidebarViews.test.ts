@@ -77,7 +77,8 @@ describe('the title actions (S12 criteria 9, 17)', () => {
       'testo.openMutationReport',
     ]);
     const repeat = titleMenu.find((entry) => entry.command === 'testo.history.repeat');
-    expect(repeat?.when).toBe('testo.enabled && view == testo.results && testo.panel.replay');
+    // S13 criterion 9: a complete live run offers it too.
+    expect(repeat?.when).toBe('testo.enabled && view == testo.results && (testo.panel.replay || testo.panel.complete)');
     const report = titleMenu.find((entry) => entry.command === 'testo.openMutationReport');
     expect(report?.when).toBe(
       'testo.enabled && view == testo.results && testo.panel.run && testo.panel.complete && testo.panel.mutationReport',
@@ -100,7 +101,7 @@ describe('the title actions (S12 criteria 9, 17)', () => {
 describe('the context menu of a Tests view node (S12 criteria 11, 14)', () => {
   const NODE = 'testo.enabled && webviewId == testo.results && webviewSection == node';
   const RUNNABLE = `${NODE} && testoNodeRunnable`;
-  const entries = menus['webview/context'] ?? [];
+  const entries = (menus['webview/context'] ?? []).filter((entry) => entry.when?.includes('webviewSection == node') === true);
 
   it('offers the four runs, then Run with Configuration…, then Jump to Source and Show Output, on a node with an item', () => {
     expect(entries.map((entry) => [entry.command, entry.when, entry.group])).toEqual([

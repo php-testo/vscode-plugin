@@ -38,23 +38,8 @@ export function registerResultsMenu(
     vscode.commands.registerCommand('testo.results.mutation', runIn('mutation')),
     vscode.commands.registerCommand('testo.results.runWithConfiguration', async (context: unknown) => {
       const item = itemOf(context);
-      if (item === undefined) {
-        return;
-      }
-      const choices = configurationChoices(named.list);
-      if (choices.length === 0) {
-        const picked = await vscode.window.showQuickPick([{ label: EDIT_CONFIGURATIONS }], { title: 'Run with Configuration' });
-        if (picked !== undefined) {
-          editConfigurations();
-        }
-        return;
-      }
-      // A quick pick item's own `kind` is a separator flag, so the choice rides beside the label.
-      const items = choices.map((choice) => ({ label: choice.label, choice }));
-      const picked = await vscode.window.showQuickPick(items, { title: 'Run with Configuration' });
-      const profile = picked === undefined ? undefined : named.find(picked.choice.name, picked.choice.kind);
-      if (profile !== undefined) {
-        await runWithProfile(profile, [item]);
+      if (item !== undefined) {
+        await runWithConfiguration(named, editConfigurations, [item]);
       }
     }),
     vscode.commands.registerCommand('testo.results.jumpToSource', (context: unknown) => {
@@ -70,4 +55,26 @@ export function registerResultsMenu(
       }
     }),
   ];
+}
+
+/**
+ * Asks for a named profile and runs [include] (every test when undefined) with it (S12 criterion 13); with no named
+ * profile, offers to edit the run configurations.
+ */
+export async function runWithConfiguration(named: NamedProfiles, editConfigurations: () => void, include: readonly vscode.TestItem[] | undefined): Promise<void> {
+  const choices = configurationChoices(named.list);
+  if (choices.length === 0) {
+    const picked = await vscode.window.showQuickPick([{ label: EDIT_CONFIGURATIONS }], { title: 'Run with Configuration' });
+    if (picked !== undefined) {
+      editConfigurations();
+    }
+    return;
+  }
+  // A quick pick item's own `kind` is a separator flag, so the choice rides beside the label.
+  const items = choices.map((choice) => ({ label: choice.label, choice }));
+  const picked = await vscode.window.showQuickPick(items, { title: 'Run with Configuration' });
+  const profile = picked === undefined ? undefined : named.find(picked.choice.name, picked.choice.kind);
+  if (profile !== undefined) {
+    await runWithProfile(profile, include);
+  }
 }
