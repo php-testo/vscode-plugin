@@ -165,9 +165,9 @@ The extension is a preview: settings and views may still change between versions
 - **Settings.** The Settings section of the Testo sidebar, collapsed at first, edits the main options of a workspace
   folder in one row each: the PHP interpreter (the detected one, the paths already typed, or **Browse…**), interpreter
   options, the Testo executable, the configuration file, the working directory, test runner options, the coverage
-  engine and the HTML and JUnit reports; under «Editor», the three lens switches and the test file badge. A change is written when the field is left or Enter is pressed; an empty field
-  falls back to the default. With several folders, a picker chooses the folder. **All options…** opens the run
-  configuration form at that folder's defaults.
+  engine and the HTML and JUnit reports; under «Editor», the three lens switches and the test file badge. A change is
+  written when the field is left or Enter is pressed; an empty field falls back to the default. With several folders,
+  a picker chooses the folder. **All options…** opens the run configuration form at that folder's defaults.
 
 | Testo status | Test Explorer |
 |---|---|
