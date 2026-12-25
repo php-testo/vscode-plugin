@@ -252,13 +252,18 @@ describe('the Mutations view (S9.2)', () => {
       heard++;
       original();
     };
+    // Each command fires the event before it returns; a late event of the run above may add to the count (#578).
+    const heardDuring = async (command: string): Promise<number> => {
+      const before = heard;
+      await vscode.commands.executeCommand(command);
+      return heard - before;
+    };
     try {
-      await vscode.commands.executeCommand('testo.history.lock');
-      await vscode.commands.executeCommand('testo.history.keep');
+      assert.ok(await heardDuring('testo.history.lock') >= 1, 'lock');
+      assert.ok(await heardDuring('testo.history.keep') >= 1, 'keep');
     } finally {
       Reflect.deleteProperty(marks, 'historyChanged');
     }
-    assert.equal(heard, 2);
   });
 
   // Criterion 25 (S9.6): the report opens in a webview tab, its Back link blanked; Copy Path copies its path.

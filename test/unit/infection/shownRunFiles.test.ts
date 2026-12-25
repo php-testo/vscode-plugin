@@ -52,15 +52,16 @@ function shownRun(mutants: Mutant[], dir = '/runs/1'): ShownMutationRun {
 /** Files on a fake disk and in fake editors, counting what is asked of them. */
 function fakeFiles(disk: Record<string, string>, open: Record<string, string> = {}) {
   const counts = { resolve: 0, read: 0, open: 0 };
+  const roots = ['/host'];
   const files = new ShownRunFiles({
-    roots: () => ['/host'],
+    roots: () => roots,
     openText: (local) => {
       counts.open++;
       return open[local];
     },
-    resolve: (local) => {
+    resolve: (local, inside) => {
       counts.resolve++;
-      return local.startsWith('/host/') ? local : undefined;
+      return inside.some((root) => local.startsWith(`${root}/`)) ? local : undefined;
     },
     read: (local) => {
       counts.read++;
@@ -68,7 +69,7 @@ function fakeFiles(disk: Record<string, string>, open: Record<string, string> = 
       return text === undefined ? undefined : Buffer.from(text, 'utf8');
     },
   });
-  return { files, counts, disk, open };
+  return { files, counts, disk, open, roots };
 }
 
 describe('ShownRunFiles.localPath (#575 point 1)', () => {
@@ -94,6 +95,20 @@ describe('ShownRunFiles.localPath (#575 point 1)', () => {
     files.show(shownRun([mutantAt('m1', '/app/A.php', 6, F_LINE)], '/runs/2'));
     files.localPath('/app/A.php');
     expect(counts.resolve).toBe(3);
+  });
+
+  // #578: a workspace folder added or removed changes which files lie inside one.
+  it('resolves again, and reads again, once the workspace folders change', () => {
+    const { files, counts, roots } = fakeFiles({ '/host/A.php': 'saved' });
+    files.show(shownRun([mutantAt('m1', '/app/A.php', 6, F_LINE), mutantAt('m2', '/other/B.php', 1, F_LINE)]));
+    expect(files.currentText('/app/A.php')).toBe('saved');
+    expect(files.isRunFile('/other/B.php')).toBe(false);
+    roots.splice(0, roots.length, '/other');
+    expect(files.localPath('/app/A.php')).toBeUndefined();
+    expect(files.currentText('/app/A.php')).toBeUndefined();
+    expect(files.localPath('/other/B.php')).toBe('/other/B.php');
+    expect(files.isRunFile('/other/B.php')).toBe(true);
+    expect(counts.resolve).toBe(4);
   });
 
   it('knows no file while no run is shown', () => {

@@ -74,6 +74,8 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       vscode.workspace.onDidChangeTextDocument((event) => { later(event.document); }),
       vscode.workspace.onDidSaveTextDocument(later),
       vscode.workspace.onDidCloseTextDocument(later),
+      // Another set of folders changes which of the run's files can be read and opened (#578).
+      vscode.workspace.onDidChangeWorkspaceFolders(() => { this.checkChanged(); }),
     );
     this.updateContext();
     return this.subscriptions;

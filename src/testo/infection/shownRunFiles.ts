@@ -32,6 +32,8 @@ export class ShownRunFiles {
   private contexts: ReadonlyMap<string, MutantContext> | undefined;
   private applied: ReadonlySet<string> | undefined;
   private verdicts: IgnoredVerdicts = new Map();
+  /** The workspace folders the kept paths were resolved in: another set reads them again (#578). */
+  private rootsKey: string | undefined;
 
   constructor(private readonly access: RunFileAccess) {}
 
@@ -44,6 +46,7 @@ export class ShownRunFiles {
 
   /** The files may have moved or changed on disk: their paths and bytes are read again. */
   reread(): void {
+    this.rootsKey = undefined;
     this.locals.clear();
     this.localSet = undefined;
     this.contents.clear();
@@ -58,17 +61,30 @@ export class ShownRunFiles {
 
   /** The host path of the run's [file] to read or open; undefined outside the workspace folders (an imported run). */
   localPath(file: string): string | undefined {
+    const roots = this.currentRoots();
     if (!this.locals.has(file)) {
       const resolve = this.access.resolve ?? runFilePath;
-      this.locals.set(file, this.shown === undefined ? undefined : resolve(this.shown.localPaths.get(file) ?? file, this.access.roots()));
+      this.locals.set(file, this.shown === undefined ? undefined : resolve(this.shown.localPaths.get(file) ?? file, roots));
     }
     return this.locals.get(file);
   }
 
   /** Whether the host path [fsPath] is a file of the shown run. */
   isRunFile(fsPath: string): boolean {
+    this.currentRoots();
     this.localSet ??= new Set((this.shown?.run.files ?? []).flatMap((file) => this.localPath(file.path) ?? []));
     return this.localSet.has(normalizePath(fsPath));
+  }
+
+  /** The workspace folders now; when they are not those the kept paths were resolved in, the files are read again. */
+  private currentRoots(): readonly string[] {
+    const roots = this.access.roots();
+    const key = roots.join('\0');
+    if (key !== this.rootsKey) {
+      this.reread();
+      this.rootsKey = key;
+    }
+    return roots;
   }
 
   /** The bytes of a mutated file as saved, read once until {@link reread}. */
