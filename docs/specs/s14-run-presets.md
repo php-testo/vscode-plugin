@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.2 (Q1 answered by the person: a chosen preset becomes active; criteria 7, 11 and 12 changed, criterion 12a and Q9 added; 0.1: the draft) |
+| Version | 0.3 (from the S14.1 review: a `<TestoRunnerSettings>` without `options` reads as no runner options, in the current state, the appendix and the test plan; criterion 14 keeps the file's interpreter name and, after Q10, text that reads the same; 0.2: Q1 answered by the person: a chosen preset becomes active; criteria 7, 11 and 12 changed, criterion 12a and Q9 added; 0.1: the draft) |
 | Date | 2026-12-26 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-26: Q2–Q8 (#627, note rev 7), then v0.2 with Q9 as recommended: «S14 v0.2 approved by the lead, 2026-12-26, with Q9 as recommended». Q1 decided by the person (ask #47): «Пресет становится активным» |
+| Approved by | the lead, under the person's delegation, 2026-12-26: Q2–Q8 (#627, note rev 7), then v0.2 with Q9 as recommended: «S14 v0.2 approved by the lead, 2026-12-26, with Q9 as recommended», then v0.3: «S14 v0.3 approved by the lead, 2026-12-26, Q10 as recommended (unchanged values keep their text as the file has it)». Q1 decided by the person (ask #47): «Пресет становится активным» |
 | Item | #627; map `docs/feature-map.md` rows F7, F16, F17, F18 |
 | Amends | `S12:` criterion 19 (the quick fields) and its Scope row «Named-profile fields, Filter …» (the filter group comes to the Settings view); `S12:` 12 and 13, `S13:` 6, 8 and 11: «the built-in profile of a kind» runs with the folder's active preset (criterion 12) |
 
@@ -54,9 +54,9 @@ A preset written by PhpStorm runs the same command in VS Code. A preset saved in
 ## Current state (from the code)
 
 - **One configuration** of type `TestoRunConfiguration` (`PS:tests/run/TestoRunConfigurationType.kt:23`), display name «Testo» (`P:src/main/resources/messages/TestoBundle.properties:7`). Its body is `<CommandLine>` (interpreter options, working directory, environment, interpreter name) and `<TestoRunnerSettings>` (attributes, options and four lists), shown whole in `BL:persistence.txt:4-34`. PhpStorm writes it with its XML serializer (`PS:tests/run/TestoRunnerSettings.kt:11`), checked against that baseline (`P:src/phpstormTest/kotlin/com/github/xepozz/testo/phpstorm/baseline/PersistenceBaselineTest.kt:91`).
-- **Defaults are left out**, and an element equal to its defaults is dropped (`BL:persistence.txt:1-2`). `options` is always written once set (`K:launch/TestoSavedConfiguration.kt:69`), and an absent one reads as `-q -n --teamcity` (`:160,165`). The defaults are in `K:launch/TestoRunSelection.kt:32-41`.
+- **Defaults are left out**, and an element equal to its defaults is dropped (`BL:persistence.txt:1-2`; `K:launch/TestoSavedConfiguration.kt:46-47,50-52`). `options` is written whenever it is set (`:69`). A `<TestoRunnerSettings>` without `options` reads as no runner options (`:233`). Only a configuration without the whole element runs `-q -n --teamcity` (`:160,165,209`). The defaults are in `K:launch/TestoRunSelection.kt:32-41`.
 - **Round trip:** the OpenIDE build's writer keeps unknown attributes, unknown children and an unknown scope or coverage engine (`K:launch/TestoSavedConfiguration.kt:40-45,66,91,93-108`). Legacy single-value attributes `group`, `exclude_group`, `suite` and `testo_type` read as lists (`:235-238`; `BL:persistence-legacy.txt`). Whether PhpStorm's serializer keeps unknown parts on its own save: not verified.
-- **The interpreter** is stored by name (`<option name="interpreterName">`), and nothing is written for the project default (`K:launch/TestoSavedConfiguration.kt:274`). VS Code has a path, `testo.php` (`V:package.json`).
+- **The interpreter** is stored by name (`<option name="interpreterName">`), and nothing is written for the project default (`K:launch/TestoSavedConfiguration.kt:274`). Without an interpreter chosen, a save keeps the name the file holds (`:122-129`). VS Code has a path, `testo.php` (`V:package.json`).
 - **Coverage engines** are `XDebug`, `PCov` and `PHPDBG` (`K:launch/TestoSavedConfiguration.kt:175-179`). The extension has `xdebug`, `pcov` and `none` (`V:src/coverage/settings.ts:22`).
 - **Named profiles** come only from `testo.profiles` (scope `window`; `V:src/testo/profiles.ts:81`). They become test run profiles in four kinds, none of them default (`V:src/vscode/profiles.ts:18,107`). A profile's values override the folder's (`V:src/vscode/settings.ts:15-18`).
 - **The Settings view** shows nine fields (`V:src/form/model/sidebarFields.ts:64-74`) and writes each on change to the folder (`V:src/vscode/settingsView.ts:118-132`). It has no Filter: S11 keeps filters to named profiles (`S11:` 12).
@@ -86,7 +86,7 @@ A preset written by PhpStorm runs the same command in VS Code. A preset saved in
 ### Save presets (check c3)
 
 13. While a preset is shown and a field differs from its file, the view shall mark the preset as edited and enable «Save». While «Default» is shown, an edit shall be written at once, as `S12:` 21 says (Q6).
-14. When the user clicks «Save», the extension shall write the preset back to its file in IDEA's format: defaults left out, the order of `BL:persistence.txt`, attributes and children it does not know kept as they were, and paths under the folder written as `$PROJECT_DIR$/…`.
+14. When the user clicks «Save», the extension shall write the preset back to its file in IDEA's format: defaults left out, the order of `BL:persistence.txt`, attributes and children it does not know kept as they were, and paths under the folder written as `$PROJECT_DIR$/…`. A value the user did not change keeps its text as the file has it, such as an explicit default, `FALSE` or an empty `<envs />` (Q10). The interpreter name stays as the file has it, since a picked path goes to `testo.phpInterpreters` (criterion 21).
 15. When the user clicks «Save As…», the extension shall ask for a name and write `.run/<name>.run.xml` in the shown folder (Q8). The new preset holds the shown values, including the folder's values when «Default» is shown, and becomes the shown entry. If the name is empty, is a built-in profile name (Run, Debug, Coverage, Mutation), or is already used by a preset of the folder, or if the file exists, then the input box shall show the reason and write nothing.
 16. When the user clicks «Delete» on a preset, the extension shall ask «Delete preset «<name>» (<relative path>)?» in a modal dialog. On Yes it shall move the file to the trash and show «Default». «Delete» is disabled while «Default» is shown.
 17. If the user chooses another entry, another folder or closes the view while the shown preset is edited, then the extension shall ask «Save changes to «<name>»?» with Save, Discard and Cancel. Cancel keeps the preset shown and edited.
@@ -127,9 +127,9 @@ A preset written by PhpStorm runs the same command in VS Code. A preset saved in
 - **An active preset is easy to forget.** Runs from the Test Explorer, the gutter and the Tests view then differ from the folder settings with no sign there. The dropdown shows the active preset, and the run record names it (criterion 12). Choosing «Default» undoes it.
 - **The S12 field list changes**: five fields leave the quick view for «All options…». Users of 1.1.0 find them there.
 
-## Open questions (decided)
+## Open questions
 
-Q1 was decided by the person (ask #47). The lead took the recommended answers to Q2–Q8 and Q9 on 2026-12-26 (#627).
+Q1 was decided by the person (ask #47). The lead took the recommended answers to Q2–Q8, Q9 and Q10 on 2026-12-26 (#627).
 
 1. **Does choosing a preset change what the built-in profiles and the toolbar run?** Decided by the person (ask #47, 2026-12-26): «Пресет становится активным». A chosen preset is active for its folder, and every built-in run of that folder uses it, as the selected configuration does in IDEA (criteria 11, 12). This was against the analyst's recommendation («no»). Why it matters: criteria 7, 11, 12 and the amended `S12:` and `S13:` criteria.
 2. **Is a preset complete, with IDEA's defaults for absent fields?** Recommended: yes. Then the same file gives the same command in PhpStorm and VS Code. The folder fills only what IDEA has no field for. Why it matters: criterion 3 and every run with a preset.
@@ -140,12 +140,13 @@ Q1 was decided by the person (ask #47). The lead took the recommended answers to
 7. **«All options…» on a preset opens the XML file, and the S11 form for presets is later (map F18)?** Recommended: yes. The S11 form writes `testo.profiles` and would need a second store. Why it matters: criterion 24 and the size of the build.
 8. **Save As writes `.run/<name>.run.xml` in the shown folder?** Recommended: yes, as IDEA's «Store as project file» does (assumption 3). Why it matters: criterion 15.
 9. **While a preset is active, does a run of chosen items (a test, a class, a file, a directory) apply the preset's filter?** Decided by the lead, 2026-12-26: as recommended. The person was warned that the group filter then hits a click on a single test. In IDEA, a gutter or tree run does not use the selected configuration. It makes a configuration of its own from the Testo template, which is IDEA platform behaviour and not in this repository. Testo's setup then sets only the scope and the types (`K:launch/TestoRunContexts.kt:59-125`). It sets groups only for a `#[Group]` context (`:77-84`) and suites only for a `SuiteConfig` context (`:73`). Recommended: no. Apply the preset's values to every run, and its filter only to a run of a whole workspace folder (criterion 12a). This keeps the person's choice for the toolbar and Run All, and a click on a test outside the preset's groups still runs that test rather than nothing. The other answer, the filter on every run, is one line in criterion 12a. Why it matters: criterion 12a and its test.
+10. **On Save, does a value the user did not change keep its text as the file has it (an explicit default such as `scope="Directory"`, `FALSE`, an empty `<envs />`), or is it written as IDEA writes it?** Decided by the lead, 2026-12-26: as recommended (raised in the S14.1 review). Recommended: it keeps its text. A save then changes only the lines the user edited, so the diff of a file shared with PhpStorm users shows the edit and nothing else. PhpStorm reads both forms the same, and its own next save writes them its way (`K:launch/TestoSavedConfiguration.kt:50-52`). Why it matters: criterion 14 and its test.
 
 ## Test plan
 
 | Criteria | Test |
 |---|---|
-| 3, 4, 14 | Unit on `runPresets` against `BL:persistence.txt` and `BL:persistence-legacy.txt`, copied with their source line into `test/fixtures/run-presets/`: defaults give `<configuration />`; every field reads as the appendix says and writes back byte for byte; legacy reads as lists; unknown attributes and children survive; macros both ways. |
+| 3, 4, 14 | Unit on `runPresets` against `BL:persistence.txt` and `BL:persistence-legacy.txt`, copied with their source line into `test/fixtures/run-presets/`: defaults give `<configuration />`; every field reads as the appendix says and writes back byte for byte; an element without `options` reads as no runner options, and no element as `-q -n --teamcity`; legacy reads as lists; unknown attributes and children survive; an explicit default, `FALSE`, an empty `<envs />` and the interpreter name survive a save that does not change them; macros both ways. |
 | 1, 2, 7, 8 | Extension test on `test/fixtures/workspace` with a `.run/` holding a Testo preset, a preset of another type and a broken file: the profile list, the warning, and the command line of a preset run. |
 | 5, 6 | Unit on the run check: mapped, unmapped and absent names; `PHPDBG`. |
 | 11, 12, 12a | Extension test: a preset made active; Run All of the workspace gets the preset's values and its `--group`; a run of one test gets its values without the filter; the run record holds the preset's name; after «Default», the command equals today's; a deleted preset file falls back to «Default». |
@@ -181,7 +182,7 @@ Envelope written for a new preset (assumption 2):
 | `CommandLine/envs/env` | `env` |
 | `PhpTestInterpreterSettings/option[interpreterName]` | `php` through `testo.phpInterpreters` (criterion 5) |
 | `configuration_file` with `use_alternative_configuration_file="true"` | `config`; without the flag, none |
-| `options` (`-q -n --teamcity`) | `runnerOptions` |
+| `options` (absent: none; the whole `<TestoRunnerSettings>` absent: `-q -n --teamcity`) | `runnerOptions` |
 | `binary` (none: `vendor/bin/testo`) | `executable` |
 | `option[coverageEngine]` (`XDebug`; `PCov`; `PHPDBG`) | `coverage.engine` `xdebug`, `pcov`; `PHPDBG` per criterion 6 |
 | `coverage_clover` (false), `coverage_cobertura` (true), `coverage_xml` (true) | `coverage.formats` `clover`, `cobertura`, `coverage-xml` |
