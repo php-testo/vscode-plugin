@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyRow, panelRunContext, runColour, runContextValue, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
+import { historyRow, isMutableRun, panelRunContext, runColour, runContextValue, runSummary, HISTORY_EMPTY } from '../../src/testo/historyRows';
 import type { RunManifest } from '../../src/testo/runManifest';
 
 /** A complete run of the Run profile; cases follow `KT:TestoRunHistoryPresentationTest.kt:13-58`. */
@@ -92,8 +92,26 @@ describe('panelRunContext (S7 criterion 19)', () => {
 
 describe('runContextValue (S9 criterion 2: the run actions on a complete run, the report once one exists)', () => {
   it('names the retention, then whether the run is complete, then whether it has a mutation report', () => {
-    expect(runContextValue({ retention: 'locked' }, false)).toBe('testoRun-locked');
+    expect(runContextValue({ retention: 'locked', profile: 'run' }, false)).toBe('testoRun-locked');
     expect(runContextValue(manifest({ retention: 'auto', endedAt: 5 }), false)).toBe('testoRun-auto-complete');
     expect(runContextValue(manifest({ retention: 'discard', endedAt: 5 }), true)).toBe('testoRun-discard-complete-report');
+  });
+
+  it('marks a complete Coverage or Mutation run as one Mutate is offered for (S13 criterion 19)', () => {
+    expect(runContextValue(manifest({ profile: 'coverage', endedAt: 5 }), false)).toBe('testoRun-auto-complete-mutable');
+    expect(runContextValue(manifest({ profile: 'mutation', retention: 'locked', endedAt: 5 }), true)).toBe('testoRun-locked-complete-mutable-report');
+    expect(runContextValue(manifest({ profile: 'debug', endedAt: 5 }), false)).toBe('testoRun-auto-complete');
+    expect(runContextValue({ retention: 'auto', profile: 'coverage' }, false)).toBe('testoRun-auto');
+  });
+});
+
+describe('isMutableRun (S13 criterion 19)', () => {
+  it('is true for a complete Coverage or Mutation run only', () => {
+    expect(isMutableRun(manifest({ profile: 'coverage', endedAt: 5 }))).toBe(true);
+    expect(isMutableRun(manifest({ profile: 'mutation', endedAt: 5 }))).toBe(true);
+    expect(isMutableRun(manifest({ profile: 'run', endedAt: 5 }))).toBe(false);
+    expect(isMutableRun(manifest({ profile: 'debug', endedAt: 5 }))).toBe(false);
+    expect(isMutableRun({ profile: 'coverage' })).toBe(false);
+    expect(isMutableRun(undefined)).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import {
   containerCwdWarning,
   DEBUG_UNDER_PREFIX,
   debugRefusal,
+  hostProbe,
   prefixStartError,
   probeCommand,
   processCommand,
@@ -201,5 +202,15 @@ describe('probeCommand (criterion 12)', () => {
 
   it('runs testo.php itself without a prefix', () => {
     expect(probeCommand([], 'php', '/app')).toEqual({ file: 'php', leading: [] });
+  });
+
+  it('gives the host PHP the settings\' env on top of the inherited one, and a container client no environment', () => {
+    const settings = { commandPrefix: [] as string[], phpOptions: ['-n'], env: { APP_ENV: 'test' } };
+    expect(hostProbe(settings, 'php', '/app', { PATH: '/bin' }, false)).toEqual({ file: 'php', leading: ['-n'], environment: { PATH: '/bin', APP_ENV: 'test' } });
+    expect(hostProbe({ ...settings, env: {} }, 'php', '/app', { PATH: '/bin' }, false)).toEqual({ file: 'php', leading: ['-n'] });
+    expect(hostProbe({ ...settings, commandPrefix: COMPOSE }, 'php8.4', '/app', { PATH: '/bin' }, false)).toEqual({
+      file: 'docker',
+      leading: ['compose', 'exec', '-T', '-w', '/app', 'app', 'env', 'APP_ENV=test', 'php8.4', '-n'],
+    });
   });
 });

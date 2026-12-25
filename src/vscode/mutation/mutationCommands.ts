@@ -13,6 +13,7 @@ import type { MutationViewRow } from '../../testo/infection/view';
 import { pickerOrder, pickerText } from '../../testo/infection/viewText';
 import type { ListedRun } from '../../testo/runFolders';
 import { MUTATIONS_VIEW_ID, type MutationsView } from './mutationsView';
+import { showSetupNotice } from './setupNotice';
 
 /** A mutation run as `startMutationRun` started it. */
 export type StartedMutationRun = Extract<MutationLaunch, { kind: 'started' }>;
@@ -140,6 +141,17 @@ export class MutationCommands {
     const ended = endedRun(launch.dir, result, notice, () => launch.stop(), Date.now);
     if (this.view.shown?.dir === launch.dir) {
       this.view.show(ended);
+    }
+    if (notice.actions !== undefined) {
+      // Failed before its first mutant: its output and the setup say why (spec S13, criterion 18).
+      await showSetupNotice(notice.severity, notice.text, notice.actions, {
+        showOutput: async () => {
+          this.view.show(ended);
+          await vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`);
+          await vscode.commands.executeCommand('testo.mutations.showOutput');
+        },
+      });
+      return;
     }
     const report = path.join(launch.dir, HTML_REPORT);
     const buttons = [SHOW, ...(existsSync(report) ? [OPEN_REPORT] : [])];

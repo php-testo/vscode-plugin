@@ -141,8 +141,8 @@ The extension is a preview: settings and views may still change between versions
   **Select Mutation Run…** lists the kept runs, pinned ones first; **Mutation Options…** opens the run configuration
   form at the Mutation section of the shown run's folder. The **Mutation** profile in the Test Explorer's
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
-  always written, then starts Infection over each process whose tests all passed. On a complete run, in the Tests
-  view or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
+  always written, then starts Infection over each process whose tests all passed. On a complete Coverage or Mutation
+  run, in the Tests view or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation
   runs, and **Open Mutation Report** opens the HTML report of the newest one, once one exists, in a tab or the
   browser as `testo.reports.openIn` says; **Copy Path** in the tab's title copies its path. In the editor and Explorer
   menus, **Mutate This File** and **Mutate This Folder** start Infection over the newest coverage or mutation run of the
@@ -150,6 +150,15 @@ The extension is a preview: settings and views may still change between versions
   several items selected in the Explorer, only the clicked one is mutated, as in PhpStorm. They show only where that
   run covered code, and are disabled while a mutation run of it goes. Infection is looked for next to Testo, in
   `vendor/bin`, `tools/infection` or as a `.phar`.
+  While no mutation run is shown, the Mutations view lists **Mutation testing setup** for the folder of the active
+  editor: the coverage driver, Infection, the `testo/bridge-infection` adapter, an Infection config and a run ready to
+  mutate, each passed or failed. A failed check offers its fix: **Open Settings** and **How to install** for the
+  driver, **Install Infection** (runs `composer require --dev infection/infection testo/bridge-infection` in a terminal
+  after a confirmation), **Create infection.json5** (sources from the `autoload` PSR-4 folders of `composer.json`) and
+  **Run All Tests with Mutation**. While the list is in sight, it checks again when a fix ends, those files change or a
+  run ends. **Check Setup** in the view title, or **Testo: Check Mutation Testing Setup**, leaves the shown run and
+  checks again. A mutation start that finds Infection missing or the run not ready to mutate, or Infection exiting
+  before its first mutant, says so with **Check Setup** (and **Show Output** for Infection's own output).
   On a mutant row, **Rerun Mutants** runs the chosen mutants again (a whole file in one process, except under the `git-lines` scope), **Tests** lists the
   tests that killed or covered it, each opening its declaration, and **Run Covering Tests (N)** runs them with
   coverage. **Apply Mutation** writes a mutant into its file and **Revert Mutation** takes it out again; **Ignore This

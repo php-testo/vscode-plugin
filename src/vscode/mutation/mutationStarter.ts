@@ -18,7 +18,9 @@ import type { RunManifest } from '../../testo/runManifest';
 import type { PhpLocator } from '../phpLocator';
 import { runPathsOf } from '../runPaths';
 import { readSettings, settingReader, type ProfileValues } from '../settings';
+import { NO_PROCESS_NOTICE } from '../../testo/infection/setupNotices';
 import type { MutationCommands } from './mutationCommands';
+import { showSetupNotice } from './setupNotice';
 
 const WINDOWS_HOST = process.platform === 'win32';
 
@@ -51,7 +53,8 @@ export class MutationStarter {
     }
     const processes = manifest?.processes?.length ?? 0;
     if (processes === 0 && afterProfileRun) {
-      // The profile run already said why it started no process.
+      // Test Results already says why no process started; this says that nothing was mutated (spec S13, criterion 17).
+      void showSetupNotice(NO_PROCESS_NOTICE.severity, NO_PROCESS_NOTICE.text, NO_PROCESS_NOTICE.actions);
       return undefined;
     }
     for (let index = 0; index < Math.max(processes, 1); index++) {
@@ -202,9 +205,11 @@ export class MutationStarter {
         }
         return undefined;
       }
-      case 'notice':
-        void (decision.severity === 'error' ? vscode.window.showErrorMessage(decision.text) : vscode.window.showInformationMessage(decision.text));
+      case 'notice': {
+        const row = manifest === undefined ? undefined : { id: path.basename(runFolder), path: runFolder, manifest };
+        void showSetupNotice(decision.severity, decision.text, decision.actions, {}, row);
         return decision.text;
+      }
     }
     if (folder === undefined || settings === undefined || manifest === undefined) {
       return undefined;

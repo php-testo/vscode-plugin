@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
-import { historyRow, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
+import { historyRow, isMutableRun, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
 import { NO_RUN_SHOWN, repeatNotice, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
@@ -318,6 +318,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     void vscode.commands.executeCommand('setContext', 'testo.panel.replay', context.replay);
     void vscode.commands.executeCommand('setContext', 'testo.panel.retention', context.retention);
     void vscode.commands.executeCommand('setContext', 'testo.panel.complete', manifest?.endedAt !== undefined);
+    void vscode.commands.executeCommand('setContext', 'testo.panel.mutable', isMutableRun(manifest));
     const report = shown !== undefined && manifest?.endedAt !== undefined && this.hasMutationReport({ id: shown.id, path: this.reports.history.pathOf(shown.id), manifest });
     void vscode.commands.executeCommand('setContext', 'testo.panel.mutationReport', report);
   }

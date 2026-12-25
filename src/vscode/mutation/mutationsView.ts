@@ -12,6 +12,7 @@ import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../..
 import { mutantParent, mutationChildren, mutationRoots, rowId, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
 import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText';
 import type { RerunState } from '../../testo/infection/activeReruns';
+import { isSetupRow, type MutationSetup, type SetupTreeRow } from './mutationSetup';
 
 export const MUTATIONS_VIEW_ID = 'testo.mutations';
 
@@ -19,8 +20,11 @@ const GROUPING_KEY = 'testo.mutations.grouping';
 const PINNED_KEY = 'testo.mutations.pinned';
 const CHANGED_DELAY_MS = 300;
 
+/** A row of the view: of the shown run, or of the setup list while no run is shown (spec S13, criterion 12). */
+export type MutationsTreeRow = MutationViewRow | SetupTreeRow;
+
 /** The «Mutations» view (spec S9, criteria 13–17): a thin adapter over `view.ts` and `viewText.ts`. */
-export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, vscode.Disposable {
+export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>, vscode.Disposable {
   private readonly changedTree = new vscode.EventEmitter<undefined>();
   readonly onDidChangeTreeData = this.changedTree.event;
   private shownRun: ShownMutationRun | undefined;
@@ -32,7 +36,9 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
   private changed = new Set<string>();
   /** The run's files: paths, bytes and row contexts, kept between refreshes (#575). */
   private readonly files: ShownRunFiles;
-  private view: vscode.TreeView<MutationViewRow> | undefined;
+  private view: vscode.TreeView<MutationsTreeRow> | undefined;
+  /** The setup list shown in place of a run (spec S13, criterion 12). */
+  setup: MutationSetup | undefined;
   private changedTimer: NodeJS.Timeout | undefined;
   private readonly subscriptions: { dispose(): void }[] = [this.changedTree];
 
@@ -67,6 +73,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     };
     this.subscriptions.push(
       this.view,
+      this.view.onDidChangeVisibility(() => { this.visibilityChanged(); }),
       watcher,
       watcher.onDidChange(onDisk),
       watcher.onDidCreate(onDisk),
@@ -105,6 +112,9 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
 
   /** The rerun of the kept run in a folder: Stop in place of Rerun, and the mutants it runs (criterion 18). */
   rerunState: (dir: string | undefined) => RerunState = () => ({ rerunning: false, marks: new Set() });
+
+  /** The view was opened or closed on screen. */
+  visibilityChanged: () => void = () => undefined;
 
   /** Shows [run] in place of the run shown (criterion 15). */
   show(run: ShownMutationRun): void {
@@ -154,11 +164,24 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
       void this.state.update(PINNED_KEY, kept).then(() => { this.updateContext(); });
     }
     if (this.shownRun !== undefined && isUnder(this.shownRun.dir, runFolder)) {
-      this.shownRun = undefined;
-      this.files.show(undefined);
-      this.changed = new Set();
-      this.refresh();
+      this.showSetup();
     }
+  }
+
+  /** Leaves the shown run for the setup list (spec S13, criterion 14). */
+  showSetup(): void {
+    if (this.shownRun === undefined) {
+      return;
+    }
+    this.shownRun = undefined;
+    this.files.show(undefined);
+    this.changed = new Set();
+    this.refresh();
+  }
+
+  /** Whether the view is open on screen. */
+  get visible(): boolean {
+    return this.view?.visible ?? false;
   }
 
   pinned(): Set<string> {
@@ -181,7 +204,10 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     void this.state.update(PINNED_KEY, [...pinned]).then(() => { this.updateContext(); });
   }
 
-  getTreeItem(row: MutationViewRow): vscode.TreeItem {
+  getTreeItem(row: MutationsTreeRow): vscode.TreeItem {
+    if (isSetupRow(row)) {
+      return this.setup?.treeItem(row) ?? new vscode.TreeItem('');
+    }
     const collapsible = row.kind === 'mutant' ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Expanded;
     const item = new vscode.TreeItem(row.label, collapsible);
     item.id = rowId(row);
@@ -203,7 +229,15 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     return item;
   }
 
-  getChildren(row?: MutationViewRow): MutationViewRow[] {
+  getChildren(row?: MutationsTreeRow): MutationsTreeRow[] {
+    if (this.shownRun === undefined) {
+      return row === undefined || isSetupRow(row) ? this.setup?.rows(row) ?? [] : [];
+    }
+    return row === undefined || !isSetupRow(row) ? this.runRows(row) : [];
+  }
+
+  /** The rows of the shown run under [row]; none while no run is shown. */
+  runRows(row?: MutationViewRow): MutationViewRow[] {
     const shown = this.shownRun;
     if (shown === undefined) {
       return [];
@@ -211,9 +245,9 @@ export class MutationsView implements vscode.TreeDataProvider<MutationViewRow>, 
     return row === undefined ? mutationRoots(shown.run, this.options) : mutationChildren(shown.run, row, this.options);
   }
 
-  getParent(row: MutationViewRow): MutationViewRow | undefined {
+  getParent(row: MutationsTreeRow): MutationsTreeRow | undefined {
     const shown = this.shownRun;
-    return shown === undefined || row.kind !== 'mutant' ? undefined : mutantParent(shown.run, row.mutant, this.options);
+    return shown === undefined || isSetupRow(row) || row.kind !== 'mutant' ? undefined : mutantParent(shown.run, row.mutant, this.options);
   }
 
   /** Selects [mutant]'s row and focuses the view (criterion 24); false while a filter hides it. */

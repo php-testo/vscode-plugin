@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { buildInvocations, processArguments } from '../testo/commandLine';
 import { mutationRunnerOptions } from '../testo/infection/mutationProfile';
 import { applyProfile, baseEnvironment, processLaunch } from '../testo/profileRun';
-import { containerCwdWarning, prefixStartError, probeCommand, processCommand } from '../testo/containerCommand';
+import { containerCwdWarning, hostProbe, prefixStartError, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import { debugPhpOptions } from '../testo/debugLaunch';
 import type { StopToken } from '../testo/debugRun';
@@ -61,10 +61,7 @@ export class FolderRunner {
       return;
     }
     const environment = baseEnvironment(process.env, settings.env, WINDOWS_HOST);
-    const probe = {
-      ...probeCommand(prefix, php, mapper.toContainer(cwd), settings.phpOptions, settings.env),
-      ...(prefix.length > 0 || Object.keys(settings.env).length === 0 ? {} : { environment }),
-    };
+    const probe = hostProbe(settings, php, mapper.toContainer(cwd), process.env, WINDOWS_HOST);
     if (job.coverage !== undefined && !(await job.coverage.admit(folder, php, probe, cwd, token))) {
       return;
     }

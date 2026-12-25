@@ -48,7 +48,17 @@ describe('the end of a mutation run (spec S9, criteria 9, 11, 12)', () => {
       severity: 'error',
       text: 'Infection exited with code 1 before mutating anything.',
       failure: { detail: 'Infection exited with code 1 before mutating anything.', discarded: true },
+      actions: ['showOutput', 'checkSetup'],
     });
+  });
+
+  it('names the missing Testo adapter when Infection does not know the test framework (spec S13, criterion 18)', () => {
+    const failed = run([]);
+    // Infection 0.35.12 without testo/bridge-infection (`src/TestFramework/Factory.php:195`).
+    failed.appendLog('  Invalid name of test framework "testo". Available names are: phpunit, phpspec, codeception  ');
+    const notice = endNotice({ run: failed, info: info({ exitCode: 1 }), outcome: { kind: 'exited', exitCode: 1 }, fate: 'discard' }, 'All tests');
+    const text = 'Infection exited with code 1 before mutating anything. The Testo adapter testo/bridge-infection is missing.';
+    expect(notice).toEqual({ severity: 'error', text, failure: { detail: text, discarded: true }, actions: ['showOutput', 'checkSetup'] });
   });
 
   it('gives a run that could not start its reason', () => {
@@ -57,6 +67,7 @@ describe('the end of a mutation run (spec S9, criteria 9, 11, 12)', () => {
       severity: 'error',
       text: reason,
       failure: { detail: reason, discarded: true },
+      actions: ['showOutput', 'checkSetup'],
     });
   });
 });

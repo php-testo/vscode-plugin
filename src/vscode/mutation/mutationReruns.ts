@@ -39,7 +39,7 @@ export class MutationReruns {
 
   /** The mutants of the chosen rows, and of the rows under them as the view shows them. */
   rerunRows(rows: readonly MutationViewRow[]): Promise<void> {
-    return this.rerun(mutantsUnder(rows, (row) => this.view.getChildren(row)));
+    return this.rerun(mutantsUnder(rows, (row) => this.view.runRows(row)));
   }
 
   /**

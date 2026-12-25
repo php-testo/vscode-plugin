@@ -286,6 +286,15 @@ describe('the Mutations view (S9.2)', () => {
     assert.equal(await vscode.env.clipboard.readText(), report);
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
   });
+
+  // Spec S13, criterion 14: «Check Setup» on a notice of a shown run, or from the palette, shows the list.
+  it('leaves the shown run for the setup list on Check Setup', async () => {
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    assert.notEqual(api.mutations.topRows()[0]?.kind, 'setupHeader');
+    await vscode.commands.executeCommand('testo.mutation.checkSetup');
+    assert.deepEqual(api.mutations.topRows().map((row) => row.kind), ['setupHeader']);
+    assert.equal(api.mutations.message(), undefined);
+  });
 });
 
 // Criteria 23, 24 on the fixture run: a file laid out so that the escaped mutant's code is the whole of line 2.

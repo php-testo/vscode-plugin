@@ -1,4 +1,5 @@
 import type { PathMapper } from './pathMapping';
+import { baseEnvironment, type Environment } from './profileRun';
 import type { ContainerLaunch } from './runObserver';
 
 /** The placeholder of `testo.commandPrefix` for the working directory as the container sees it. */
@@ -146,4 +147,28 @@ export function probeCommand(
   }
   const assignments = Object.entries(variables).map(([name, value]) => `${name}=${value}`);
   return { file: client, leading: [...rest, ...(assignments.length === 0 ? [] : ['env', ...assignments]), php, ...phpOptions] };
+}
+
+/** The settings a PHP probe is built from. */
+export interface ProbeSettings {
+  readonly commandPrefix: readonly string[];
+  readonly phpOptions: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/**
+ * The {@link probeCommand} of [php] in [containerCwd], with the environment the host PHP starts in: [inherited] with
+ * the settings' env on top. A container client gets none, since the env goes into the container on its command line.
+ */
+export function hostProbe(
+  settings: ProbeSettings,
+  php: string,
+  containerCwd: string,
+  inherited: Environment,
+  namesIgnoreCase: boolean,
+): { file: string; leading: string[]; environment?: Environment } {
+  const probe = probeCommand(settings.commandPrefix, php, containerCwd, settings.phpOptions, settings.env);
+  return settings.commandPrefix.length > 0 || Object.keys(settings.env).length === 0
+    ? probe
+    : { ...probe, environment: baseEnvironment(inherited, settings.env, namesIgnoreCase) };
 }

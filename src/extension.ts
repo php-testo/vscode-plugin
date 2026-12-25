@@ -196,6 +196,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     optionsFallback: defaultFolder,
     namedProfiles: () => namedProfiles.list,
     coverageProfile,
+    mutationProfile,
     testItemsByKey: () => testItemsByKey(tree, new Set((vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
   });
   runner.mutationRunEnded = (runFolder, values) => void mutations.start(runFolder, true, values);

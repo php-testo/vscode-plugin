@@ -70,10 +70,19 @@ export function panelRunContext(shown: { readonly replay: boolean } | undefined,
 }
 
 /**
- * The `contextValue` of a history row: `testoRun-<retention>`, then `-complete` once the run ended, then `-report`
- * when a mutation run of it wrote its HTML report (S9 criterion 2, `KI:TestoMutationActions.kt:162,166`).
+ * Whether «Mutate» is offered for a run (S13 criterion 19): a complete Coverage or Mutation run. A Run or Debug run
+ * wrote no coverage, so it can never be mutated.
  */
-export function runContextValue(manifest: Pick<RunManifest, 'retention' | 'endedAt'>, hasMutationReport: boolean): string {
+export function isMutableRun(manifest: Pick<RunManifest, 'profile' | 'endedAt'> | undefined): boolean {
+  return manifest?.endedAt !== undefined && (manifest.profile === 'coverage' || manifest.profile === 'mutation');
+}
+
+/**
+ * The `contextValue` of a history row: `testoRun-<retention>`, then `-complete` once the run ended, `-mutable` when
+ * {@link isMutableRun}, then `-report` when a mutation run of it wrote its HTML report (S9 criterion 2,
+ * `KI:TestoMutationActions.kt:162,166`).
+ */
+export function runContextValue(manifest: Pick<RunManifest, 'retention' | 'endedAt' | 'profile'>, hasMutationReport: boolean): string {
   const complete = manifest.endedAt !== undefined;
-  return `testoRun-${manifest.retention}${complete ? '-complete' : ''}${complete && hasMutationReport ? '-report' : ''}`;
+  return `testoRun-${manifest.retention}${complete ? '-complete' : ''}${isMutableRun(manifest) ? '-mutable' : ''}${complete && hasMutationReport ? '-report' : ''}`;
 }

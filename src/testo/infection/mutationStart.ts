@@ -3,6 +3,7 @@ import type { RunManifest } from '../runManifest';
 import type { ProcessReports } from './coverageCopy';
 import { mutationTitle } from './model';
 import { findInfection, infectionCandidates, missingHint, notFoundMessage, readiness } from './readiness';
+import { readinessNotice, type SetupNotice } from './setupNotices';
 
 /** A start of mutation testing on process [processIndex] of the Testo run in [runFolder]. */
 export interface StartRequest {
@@ -25,7 +26,8 @@ export type StartDecision =
   | { readonly kind: 'start'; readonly reports: ProcessReports; readonly infection: string; readonly cwd: string }
   /** A mutation run of the process is in progress: the Mutations view shows it instead (criterion 5). */
   | { readonly kind: 'showLive' }
-  | { readonly kind: 'notice'; readonly severity: 'info' | 'error'; readonly text: string }
+  /** A refusal or a readiness hint (criteria 3, 4), with the buttons of spec S13, criterion 16. */
+  | ({ readonly kind: 'notice' } & SetupNotice)
   | { readonly kind: 'silent' };
 
 export function mutationStart(request: StartRequest): StartDecision {
@@ -38,7 +40,7 @@ export function mutationStart(request: StartRequest): StartDecision {
     if (request.afterProfileRun && manifest?.cancelled === true) {
       return { kind: 'silent' };
     }
-    return { kind: 'notice', severity: 'info', text: `${mutationTitle(manifest?.label ?? '')}. ${missingHint(ready.missing)}.` };
+    return { kind: 'notice', ...readinessNotice(`${mutationTitle(manifest?.label ?? '')}. ${missingHint(ready.missing)}.`) };
   }
   // readiness() is ready only for a process the manifest holds. An imported run may name any directory: Infection
   // starts only where Testo runs here.
@@ -46,11 +48,11 @@ export function mutationStart(request: StartRequest): StartDecision {
   const cwd = request.cwd;
   if (cwd === undefined || !sameDirectory(recorded, cwd)) {
     const here = cwd === undefined ? 'its workspace folder is not open' : `Testo runs in ${cwd} here`;
-    return { kind: 'notice', severity: 'error', text: `${mutationTitle(manifest?.label ?? '')}. The run was made in ${recorded}, and ${here}. Run the tests here first.` };
+    return { kind: 'notice', severity: 'error', text: `${mutationTitle(manifest?.label ?? '')}. The run was made in ${recorded}, and ${here}. Run the tests here first.`, actions: [] };
   }
   const infection = findInfection(request.testoExecutable, cwd, request.isFile);
   if (infection === undefined) {
-    return { kind: 'notice', severity: 'error', text: notFoundMessage(infectionCandidates(request.testoExecutable, cwd)) };
+    return { kind: 'notice', severity: 'error', text: notFoundMessage(infectionCandidates(request.testoExecutable, cwd)), actions: ['checkSetup'] };
   }
   return { kind: 'start', reports: { coverageXml: ready.coverageXml, junit: ready.junit }, infection, cwd };
 }

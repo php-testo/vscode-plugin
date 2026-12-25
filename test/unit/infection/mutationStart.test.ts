@@ -57,6 +57,7 @@ describe('mutationStart (spec S9, criteria 3–5)', () => {
       kind: 'notice',
       severity: 'error',
       text: 'Mutation testing: MathTest. The run was made in /home/colleague/app, and Testo runs in /ws here. Run the tests here first.',
+      actions: [],
     });
   });
 
@@ -74,22 +75,23 @@ describe('mutationStart (spec S9, criteria 3–5)', () => {
     expect(mutationStart(request({ busy: true }))).toEqual({ kind: 'showLive' });
   });
 
-  it('tells why a failed run is not mutated, titled with its label (criterion 3, B:175-178)', () => {
+  it('warns why a failed run is not mutated, titled with its label, and offers a rerun and the setup (criterion 3, B:175-178; S13 criterion 16)', () => {
     const failed = manifest({ processes: [{ folder: 'ws', cwd: '/ws', command: [], exitCode: 1 }] });
     expect(mutationStart(request({ manifest: failed }))).toEqual({
       kind: 'notice',
-      severity: 'info',
+      severity: 'warning',
       text: 'Mutation testing: MathTest. Mutation testing needs a run whose tests all passed.',
+      actions: ['rerunWithMutation', 'checkSetup'],
     });
   });
 
   it('shows nothing after a cancelled run of the Mutation profile, and the hint after a cancelled run on «Mutate»', () => {
     const cancelled = manifest({ cancelled: true });
     expect(mutationStart(request({ manifest: cancelled, afterProfileRun: true }))).toEqual({ kind: 'silent' });
-    expect(mutationStart(request({ manifest: cancelled }))).toMatchObject({ kind: 'notice', severity: 'info' });
+    expect(mutationStart(request({ manifest: cancelled }))).toMatchObject({ kind: 'notice', severity: 'warning' });
   });
 
-  it('names the paths it tried when Infection is not installed (criterion 4, B:179)', () => {
+  it('names the paths it tried when Infection is not installed, and offers the setup (criterion 4, B:179; #622)', () => {
     const noInfection = (file: string): boolean => ALL_FILES.has(file) && !file.endsWith('infection');
     expect(mutationStart(request({ isFile: noInfection }))).toEqual({
       kind: 'notice',
@@ -97,6 +99,7 @@ describe('mutationStart (spec S9, criteria 3–5)', () => {
       text:
         'Infection is not installed where Testo looks for it:\n/ws/vendor/bin/infection\n/ws/tools/infection/vendor/bin/infection\n' +
         '/ws/infection.phar\n/ws/tools/infection.phar\nInstall it with: composer require --dev infection/infection testo/bridge-infection',
+      actions: ['checkSetup'],
     });
   });
 });

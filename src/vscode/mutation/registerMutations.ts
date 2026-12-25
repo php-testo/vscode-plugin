@@ -19,7 +19,9 @@ import { MutationOpeners } from './mutationOpeners';
 import { MutationReruns } from './mutationReruns';
 import { MutationStarter } from './mutationStarter';
 import { MutationTests } from './mutationTests';
-import { MutationsView } from './mutationsView';
+import { MUTATIONS_VIEW_ID, MutationsView, type MutationsTreeRow } from './mutationsView';
+import { MutationSetup } from './mutationSetup';
+import type { SetupCheck } from '../../testo/infection/setupChecks';
 
 /** What the extension tests read of mutation testing: the Mutations view and the editor marks. */
 export interface MutationsApi {
@@ -27,11 +29,15 @@ export interface MutationsApi {
   /** Shows a started mutation run while it goes; settles once its end notice is answered. */
   follow(launch: StartedMutationRun, title: string): Promise<void>;
   rows(row?: MutationViewRow): MutationViewRow[];
+  /** The top rows of the Mutations view: of the shown run, or the setup list while none is shown. */
+  topRows(): readonly MutationsTreeRow[];
   message(): string | undefined;
   /** Opens Infection's HTML report at a path as «Open Mutation Report» does (criterion 25). */
   openReport(report: string): Promise<void>;
   /** The editor marks of the marked run (criteria 23, 24). */
   readonly marks: MutationMarks;
+  /** Runs the mutation setup checks and gives them (spec S13, criteria 12, 14). */
+  checkSetup(): Promise<readonly SetupCheck[]>;
 }
 
 /** What mutation testing needs of the rest of the extension. */
@@ -53,6 +59,8 @@ export interface MutationHost {
   readonly optionsFallback: () => string;
   readonly namedProfiles: () => readonly TestoProfile[];
   readonly coverageProfile: vscode.TestRunProfile;
+  /** The built-in Mutation profile, which the setup list starts (spec S13, criterion 13). */
+  readonly mutationProfile: vscode.TestRunProfile;
   /** The method and function items of Test Explorer, by covering-test key. */
   readonly testItemsByKey: () => ReadonlyMap<string, vscode.TestItem>;
 }
@@ -75,6 +83,16 @@ export function registerMutations(host: MutationHost): Mutations {
   const documents = new MutationDocuments();
   const view = new MutationsView(context.workspaceState, statusIcons, workspaceRoots);
   view.parser = parser;
+  const setup = new MutationSetup({
+    phpLocator: host.phpLocator,
+    runs: host.runs,
+    mutationProfile: host.mutationProfile,
+    revealView: () => vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`),
+    showList: () => { view.showSetup(); },
+    inSight: () => view.visible && view.shown === undefined,
+  });
+  view.setup = setup;
+  view.visibilityChanged = () => { setup.seen(); };
   const commands = new MutationCommands(view, archive, host.runs, host.runFolderOf);
   commands.runEnded = () => {
     host.runEnded();
@@ -99,6 +117,10 @@ export function registerMutations(host: MutationHost): Mutations {
       documents.register(),
       view,
       ...view.register(),
+      ...setup.register(),
+      setup.onDidChange(() => { view.refresh(); }),
+      // A run that ended may be the one check (e) looks at (spec S13, criterion 14).
+      host.historyChanged(() => { setup.recheck(); }),
       ...commands.register(),
       ...reruns.register(),
       ...edits.register(),
@@ -119,10 +141,15 @@ export function registerMutations(host: MutationHost): Mutations {
     api: {
       showArchived: (dir) => commands.showArchived(dir),
       follow: (launch, title) => commands.follow(launch, title),
-      rows: (row) => view.getChildren(row),
+      rows: (row) => view.runRows(row),
+      topRows: () => view.getChildren(),
       message: () => view.message(),
       openReport: (report) => reportTabs.open(report),
       marks,
+      checkSetup: async () => {
+        await setup.refresh();
+        return setup.checks();
+      },
     },
     start: (runFolder, afterProfileRun, values) => starter.start(runFolder, afterProfileRun, values),
     runRemoved: (runFolder) => {

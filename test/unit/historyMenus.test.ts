@@ -33,9 +33,15 @@ function rowMenu(command: string): RegExp {
   return rowRegex(entry?.when);
 }
 
-const running = runContextValue({ retention: 'auto' }, false);
-const complete = runContextValue({ retention: 'auto', endedAt: 2 }, false);
-const reported = runContextValue({ retention: 'locked', endedAt: 2 }, true);
+const running = runContextValue({ retention: 'auto', profile: 'coverage' }, false);
+const complete = runContextValue({ retention: 'auto', profile: 'coverage', endedAt: 2 }, false);
+const reported = runContextValue({ retention: 'locked', profile: 'coverage', endedAt: 2 }, true);
+const plain = runContextValue({ retention: 'auto', profile: 'run', endedAt: 2 }, false);
+const debugged = runContextValue({ retention: 'locked', profile: 'debug', endedAt: 2 }, true);
+
+function entries(menu: string, command: string): readonly MenuEntry[] {
+  return (manifest.contributes.menus[menu] ?? []).filter((each) => each.command === command);
+}
 
 describe('history row menus (S9 criterion 2)', () => {
   it('offers Mutate and Mutation Runs… on a complete run only', () => {
@@ -43,6 +49,22 @@ describe('history row menus (S9 criterion 2)', () => {
       expect(rowMenu(command).test(running), command).toBe(false);
       expect(rowMenu(command).test(complete), command).toBe(true);
       expect(rowMenu(command).test(reported), command).toBe(true);
+    }
+  });
+
+  it('offers Mutate on a Coverage or Mutation run only, never on a Run or Debug run (S13 criterion 19)', () => {
+    expect(rowMenu('testo.mutate').test(plain)).toBe(false);
+    expect(rowMenu('testo.mutate').test(debugged)).toBe(false);
+    expect(rowMenu('testo.mutationRuns').test(plain)).toBe(true);
+  });
+
+  it('offers Mutate in the Tests view title and the Command Palette only for a shown Coverage or Mutation run (S13 criterion 19)', () => {
+    const title = entries('view/title', 'testo.mutate');
+    const palette = entries('commandPalette', 'testo.mutate');
+    expect(title).toHaveLength(1);
+    expect(palette).toHaveLength(1);
+    for (const entry of [...title, ...palette]) {
+      expect(entry.when).toMatch(/(^|&& )testo.panel.mutable( &&|$)/);
     }
   });
 
