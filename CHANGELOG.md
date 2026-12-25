@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.0](https://github.com/php-testo/vscode-plugin/compare/1.0.0...1.1.0) (2026-12-25)
+
+
+### Features
+
+* **history:** the run history is the History view of the Testo sidebar, no longer a view in the Testing sidebar ([5911247](https://github.com/php-testo/vscode-plugin/commit/5911247a70b014c62fd5b350c05aea1533ed096e))
+* **panel:** a right-click on a test, a data set, a class or a file in the Tests view reruns it with Run, Debug, Coverage, Mutation or a named profile, and offers Jump to Source and Show Output ([b350b4a](https://github.com/php-testo/vscode-plugin/commit/b350b4a78129acec1eeaa50495fa076f1e80eaf2))
+* **panel:** the latest run's tree, summary and a toolbar row are the Tests view of the Testo sidebar, and the bottom Testo panel shows only the output ([64426cb](https://github.com/php-testo/vscode-plugin/commit/64426cb1b41af638706c92df4e614e7978be5be7))
+* **settings:** a Settings section in the Testo sidebar edits the main options of a workspace folder in place ([e6e7698](https://github.com/php-testo/vscode-plugin/commit/e6e76989595209584cba6cf4f180c664aff86413))
+
+
+### Bug Fixes
+
+* **discovery:** a copy of testo.php that a tool writes no longer rediscovers every test, and files.exclude hides files when the suites cannot be read ([43ab130](https://github.com/php-testo/vscode-plugin/commit/43ab13013e50965901176a16326ab3f3411a21f5))
+* **discovery:** suites written as new FinderConfig(include: [...]) are read, so copies in tool folders such as .trunk no longer show up as tests ([3110af3](https://github.com/php-testo/vscode-plugin/commit/3110af37a665f5fe1af0c5be0387f1772d79cfa1))
+
 ## [1.0.0](https://github.com/php-testo/vscode-plugin/compare/v0.1.0...1.0.0) (2026-12-25)
 
 
