@@ -238,6 +238,29 @@ describe('the Mutations view (S9.2)', () => {
     assert.match(String(refused), /^Mutation testing: testo\.php\. The run .+ covered nothing there\.$/);
   });
 
+  // #575 points 3 and 5: a change of the history other than a run archived, here the retention of the shown run (an
+  // import and Clear History fire the same event), reaches the editor marks and the Mutate menus.
+  it('hears a change of the history that archives no run', async function () {
+    this.timeout(180000);
+    await useTestPhp();
+    // The panel's run, which the retention commands act on without a row.
+    await api.run(new vscode.TestRunRequest());
+    const marks = api.mutations.marks;
+    const original = marks.historyChanged.bind(marks);
+    let heard = 0;
+    marks.historyChanged = () => {
+      heard++;
+      original();
+    };
+    try {
+      await vscode.commands.executeCommand('testo.history.lock');
+      await vscode.commands.executeCommand('testo.history.keep');
+    } finally {
+      Reflect.deleteProperty(marks, 'historyChanged');
+    }
+    assert.equal(heard, 2);
+  });
+
   // Criterion 25 (S9.6): the report opens in a webview tab, its Back link blanked; Copy Path copies its path.
   it('opens the mutation report in a tab and copies its path', async () => {
     const dir = keptRun();

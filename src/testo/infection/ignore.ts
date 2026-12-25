@@ -45,11 +45,21 @@ export function ignoreInsertion(text: string, mutant: Mutant, parser: Parser): I
   }
 }
 
+/** Whether each mutant's statement holds the annotation, by node id, for the text of its file they were found in. */
+export type IgnoredVerdicts = Map<string, { readonly text: string; readonly ignored: Map<string, boolean> }>;
+
 /**
  * [contexts] with each Apply row whose statement already holds the annotation as `testoMutant.apply.ignored` (#564;
- * `KI:TestoMutationIgnore.kt:29-33`): each file is read and parsed once.
+ * `KI:TestoMutationIgnore.kt:29-33`): each file is read once and parsed once. With [verdicts], a file is parsed again
+ * only when its text changed or it has a mutant not judged yet (#575 point 2).
  */
-export function withIgnored(contexts: ReadonlyMap<string, MutantContext>, mutants: readonly Mutant[], textOf: (file: string) => string | undefined, parser: Parser): Map<string, MutantContext> {
+export function withIgnored(
+  contexts: ReadonlyMap<string, MutantContext>,
+  mutants: readonly Mutant[],
+  textOf: (file: string) => string | undefined,
+  parser: Parser,
+  verdicts: IgnoredVerdicts = new Map(),
+): Map<string, MutantContext> {
   const marked = new Map(contexts);
   const byFile = new Map<string, Mutant[]>();
   for (const mutant of mutants) {
@@ -59,18 +69,36 @@ export function withIgnored(contexts: ReadonlyMap<string, MutantContext>, mutant
   }
   for (const [file, onFile] of byFile) {
     const text = textOf(file);
-    const tree = text === undefined ? null : parser.parse(text);
-    try {
-      for (const mutant of onFile) {
-        if (text !== undefined && mutant.lines !== undefined && insertionIn(tree?.rootNode ?? null, text, mutant.lines.first) === 'ignored') {
-          marked.set(mutant.nodeId, 'testoMutant.apply.ignored');
-        }
+    if (text === undefined) {
+      continue;
+    }
+    const known = verdicts.get(file);
+    const judged = known?.text === text ? known.ignored : new Map<string, boolean>();
+    verdicts.set(file, { text, ignored: judged });
+    judge(text, onFile.filter((mutant) => !judged.has(mutant.nodeId)), parser, judged);
+    for (const mutant of onFile) {
+      if (judged.get(mutant.nodeId) === true) {
+        marked.set(mutant.nodeId, 'testoMutant.apply.ignored');
       }
-    } finally {
-      tree?.delete();
     }
   }
   return marked;
+}
+
+/** Records in [judged] whether the statement of each of [mutants] in [text] holds the annotation, with one parse. */
+function judge(text: string, mutants: readonly Mutant[], parser: Parser, judged: Map<string, boolean>): void {
+  if (mutants.length === 0) {
+    return;
+  }
+  const tree = parser.parse(text);
+  try {
+    for (const mutant of mutants) {
+      const line = mutant.lines?.first;
+      judged.set(mutant.nodeId, line !== undefined && insertionIn(tree?.rootNode ?? null, text, line) === 'ignored');
+    }
+  } finally {
+    tree?.delete();
+  }
 }
 
 /** The insertion above the statement that opens 1-based [line] of [text], parsed as [root]. */

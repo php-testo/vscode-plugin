@@ -44,7 +44,7 @@ export interface MutationHost {
   readonly runs: () => readonly ListedRun[];
   /** The folder of a history row, or of the run the panel shows when there is no row. */
   readonly runFolderOf: (row: ListedRun | undefined) => string | undefined;
-  /** Fires when a Testo run is archived. */
+  /** Fires when the history changes: a run archived, imported, cleared or deleted, or its retention changed. */
   readonly historyChanged: vscode.Event<unknown>;
   /** Hears that a followed mutation run ended. */
   readonly runEnded: () => void;
@@ -107,6 +107,8 @@ export function registerMutations(host: MutationHost): Mutations {
       ...marks.register(),
       ...lineActions.register(),
       ...mutateFiles.register(host.historyChanged),
+      // The newest kept mutation run may have changed, such as with an imported run (#575 point 3).
+      host.historyChanged(() => { marks.historyChanged(); }),
       ...reportTabs.register(),
       // «Mutate» on a history row or the panel's run (criterion 2).
       vscode.commands.registerCommand('testo.mutate', (row?: ListedRun) => {

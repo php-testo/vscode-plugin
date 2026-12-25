@@ -51,7 +51,7 @@ export class MutateFiles {
     ];
   }
 
-  /** The history changed outside an archive, such as a deleted run. */
+  /** A Testo run was deleted. */
   refresh(): void {
     this.sources.clear();
     this.requestSync();
