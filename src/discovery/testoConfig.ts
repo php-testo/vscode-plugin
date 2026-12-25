@@ -41,17 +41,33 @@ export function configFileOf(input: {
   readonly config?: string;
   readonly exists: (path: string) => boolean;
 }): string | undefined {
-  if (input.config !== undefined) {
-    return resolveAgainst(input.runDirectory, input.config);
-  }
-  const fallback = `${normalizePath(input.runDirectory).replace(/\/$/, '')}/testo.php`;
-  return input.exists(fallback) ? fallback : undefined;
+  const candidate = configCandidateOf(input);
+  return input.config !== undefined || input.exists(candidate) ? candidate : undefined;
 }
 
-/** The rules a file is read with, or undefined when it lies outside every suite location and Testo never scans it. */
-export function rulesForFile(file: string, config: TestoSuites): DiscoveryRules | undefined {
+/** The file {@link configFileOf} takes when it exists: the configured one, else `testo.php` of the run directory. */
+export function configCandidateOf(input: { readonly runDirectory: string; readonly config?: string | undefined }): string {
+  return input.config !== undefined
+    ? resolveAgainst(input.runDirectory, input.config)
+    : `${normalizePath(input.runDirectory).replace(/\/$/, '')}/testo.php`;
+}
+
+/**
+ * Whether a change of [file] may change what a config says: it is one of the [candidates] of {@link configCandidateOf},
+ * or one of the files a reading [read]. Any other `testo.php`, such as a copy a tool writes, is not (#591).
+ */
+export function isConfigPath(file: string, candidates: readonly string[], read: readonly string[]): boolean {
+  const path = normalizePath(file);
+  return candidates.includes(path) || read.includes(path);
+}
+
+/**
+ * The rules a file is read with, or undefined when it lies outside every suite location and Testo never scans it. When
+ * the whole workspace is taken, a file [hidden] says is hidden (by `files.exclude`) is left out as well (#591).
+ */
+export function rulesForFile(file: string, config: TestoSuites, hidden: (file: string) => boolean = () => false): DiscoveryRules | undefined {
   if (config.suites === undefined) {
-    return config.workspaceRules;
+    return hidden(file) ? undefined : config.workspaceRules;
   }
   const target = normalizePath(file);
   const matching = config.suites.filter(

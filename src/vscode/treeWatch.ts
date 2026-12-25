@@ -53,7 +53,7 @@ export function watchTree(tree: TestTree): vscode.Disposable[] {
   vscode.workspace.onDidChangeConfiguration(
     (event) => {
       const settings = ['include', 'exclude', 'config', 'cwd', 'executable'];
-      if (settings.some((name) => event.affectsConfiguration(`testo.${name}`))) {
+      if (settings.some((name) => event.affectsConfiguration(`testo.${name}`)) || event.affectsConfiguration('files.exclude')) {
         void tree.discoverAll();
       }
     },

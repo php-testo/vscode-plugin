@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
 import { loadPhpParser } from '../../src/discovery/phpParser';
-import { configFileOf, readTestoConfig, rulesForFile, type TestoSuites } from '../../src/discovery/testoConfig';
+import { configCandidateOf, configFileOf, isConfigPath, readTestoConfig, rulesForFile, type TestoSuites } from '../../src/discovery/testoConfig';
 import { normalizePath } from '../../src/testo/locationHint';
 
 const ROOT = normalizePath(resolve('test/fixtures/config'));
@@ -79,6 +79,8 @@ describe('readTestoConfig (spec S2, assumptions 5 and 6)', () => {
     expect(rules('src/Client.php')).toEqual({});
     expect(rules('tests/Unit/ClientTest.php')).toEqual({});
     expect(rules('tests/Acceptance/CallTest.php')).toEqual({});
+    expect(rules('tests/Tight/ATest.php')).toEqual({});
+    expect(rules('tests/Commented/ATest.php')).toEqual({});
     expect(rules('tests/Unit/Stub/FakeTest.php')).toBeUndefined();
     expect(rules('.trunk/tmp/trunk/2wnawlh/tests/Unit/ClientTest.php')).toBeUndefined();
     expect(rules('.trunk/tmp/trunk/2wnawlh/testo.php')).toBeUndefined();
@@ -94,6 +96,16 @@ describe('readTestoConfig (spec S2, assumptions 5 and 6)', () => {
     expect(rulesForFile('/p/x.php', read('/p', '/p/missing.php'))).toEqual({});
   });
 
+  // #591: with no suites known, a file that files.exclude hides is no test file.
+  it('leaves out a hidden file when the whole workspace is taken, and only then', () => {
+    const hidden = (path: string) => path.includes('/.trunk/');
+    const workspace = read(`${ROOT}/../baseline`, `${ROOT}/../baseline/testo.php`);
+    expect(rulesForFile(`${ROOT}/../baseline/.trunk/tmp/CalculatorTest.php`, workspace, hidden)).toBeUndefined();
+    expect(rulesForFile(`${ROOT}/../baseline/src/Calculator.php`, workspace, hidden)).toEqual({});
+    const suites = read(`${ROOT}/named`, `${ROOT}/named/testo.php`);
+    expect(rulesForFile(`${ROOT}/named/tests/Unit/ClientTest.php`, suites, () => true)).toEqual({});
+  });
+
   it('keeps the default convention values when the plugin is created with no arguments', () => {
     const suites = read(`${ROOT}/module`, `${ROOT}/module/modules/x/testo.php`);
     expect(rulesForFile(`${ROOT}/module/modules/x/tests/ATest.php`, suites)).toEqual({ convention: DEFAULT_CONVENTION });
@@ -106,5 +118,29 @@ describe('configFileOf', () => {
     expect(configFileOf({ runDirectory: '/p', config: 'c:/x/t.php', exists: () => false })).toBe('c:/x/t.php');
     expect(configFileOf({ runDirectory: '/p', exists: (path) => path === '/p/testo.php' })).toBe('/p/testo.php');
     expect(configFileOf({ runDirectory: '/p', exists: () => false })).toBeUndefined();
+  });
+});
+
+describe('configCandidateOf', () => {
+  it('takes the configured file, else testo.php of the run directory, whether it exists or not', () => {
+    expect(configCandidateOf({ runDirectory: '/p', config: 'conf/t.php' })).toBe('/p/conf/t.php');
+    expect(configCandidateOf({ runDirectory: 'D:\\p\\', config: undefined })).toBe('d:/p/testo.php');
+  });
+});
+
+describe('isConfigPath', () => {
+  const read = ['d:/p/testo.php', 'd:/p/suites.php'];
+
+  it('is the file Testo would read as its config, there or not, or a file the reading required', () => {
+    expect(isConfigPath('D:\\p\\testo.php', ['d:/p/testo.php'], [])).toBe(true);
+    expect(isConfigPath('d:/p/conf/t.php', ['d:/p/conf/t.php'], [])).toBe(true);
+    expect(isConfigPath('d:/p/suites.php', ['d:/p/testo.php'], read)).toBe(true);
+  });
+
+  // #591: Trunk writes copies of testo.php under .trunk/tmp while it lints.
+  it('is not another testo.php of the workspace', () => {
+    expect(isConfigPath('d:/p/.trunk/tmp/trunk/2wnawlh/testo.php', ['d:/p/testo.php'], read)).toBe(false);
+    expect(isConfigPath('d:/p/modules/x/testo.php', ['d:/p/testo.php'], read)).toBe(false);
+    expect(isConfigPath('d:/p/testo.php', ['d:/p/conf/t.php'], [])).toBe(false);
   });
 });

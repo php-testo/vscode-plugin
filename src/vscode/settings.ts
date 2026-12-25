@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { filesExcludeGlobs } from '../discovery/fileScope';
 import { toLogLevel, type LogLevel } from '../panel/model/logLevel';
 import { readCommandPrefix, type CommandPrefixSetting } from '../testo/containerCommand';
 import { debugPort } from '../testo/debugLaunch';
@@ -64,6 +65,11 @@ export function readSettings(scope: vscode.Uri | undefined, values?: ProfileValu
     ...(config === undefined ? {} : { config }),
     ...(cwd === undefined ? {} : { cwd }),
   };
+}
+
+/** The `files.exclude` globs of [scope] that always hide. */
+export function readFilesExclude(scope: vscode.Uri): string[] {
+  return filesExcludeGlobs(vscode.workspace.getConfiguration('files', scope).get<unknown>('exclude'));
 }
 
 function mappingsOf(raw: unknown, scope: vscode.Uri | undefined): PathMappingSettings & { readonly raw: unknown } {

@@ -29,5 +29,13 @@ return new ApplicationConfig(
             name: 'Acceptance',
             location: new FinderConfig(include: [__DIR__ . '/tests/Acceptance']),
         ),
+        new SuiteConfig(
+            name: 'Tight',
+            location: new FinderConfig(include:['tests/Tight']),
+        ),
+        new SuiteConfig(
+            name: 'Commented',
+            location: new FinderConfig(include /* the folders */ : ['tests/Commented']),
+        ),
     ],
 );

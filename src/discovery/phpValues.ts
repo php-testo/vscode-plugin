@@ -54,9 +54,10 @@ export function argumentsOf(node: Node): Argument[] {
 /**
  * `include: value` or `require: value`, a keyword naming an argument (as `FinderConfig(include: …)` does, #591): the
  * grammar reads it as an include or require expression whose operand opens with an error node holding the colon.
+ * Comments around the colon are children of that expression too, and are skipped.
  */
 function keywordNamed(value: Node): Argument | undefined {
-  const [colon, operand] = value.namedChildren;
+  const [colon, operand] = value.namedChildren.filter((child) => child.type !== 'comment');
   const keyword = value.child(0)?.text;
   const isKeywordExpression = /^(include|require)(_once)?_expression$/.test(value.type);
   return isKeywordExpression && keyword !== undefined && colon?.type === 'ERROR' && colon.text.trim() === ':' && operand !== undefined

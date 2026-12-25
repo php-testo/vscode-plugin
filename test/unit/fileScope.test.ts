@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inScope } from '../../src/discovery/fileScope';
+import { filesExcludeGlobs, hiddenBy, inScope } from '../../src/discovery/fileScope';
 
 // The defaults of `testo.include` and `testo.exclude` in package.json.
 const defaults = { include: '**/*.php', exclude: '{**/vendor/**,**/node_modules/**,**/.git/**}' };
@@ -27,5 +27,45 @@ describe('inScope', () => {
   it('reads Windows separators as folder separators', () => {
     expect(inScope('vendor\\testo\\Test.php', defaults)).toBe(false);
     expect(inScope('tests\\unit\\MathTest.php', { ...defaults, include: 'tests/**/*.php' })).toBe(true);
+  });
+});
+
+describe('filesExcludeGlobs', () => {
+  it('takes the globs set to true, and leaves out those set to false or to a sibling condition', () => {
+    // VS Code's default `files.exclude`, with one entry turned off and one conditional entry added.
+    const raw = {
+      '**/.git': true,
+      '**/.svn': true,
+      '**/.hg': true,
+      '**/.DS_Store': true,
+      '**/Thumbs.db': true,
+      '**/.trunk': false,
+      '**/*.js': { when: '$(basename).ts' },
+    };
+    expect(filesExcludeGlobs(raw)).toEqual(['**/.git', '**/.svn', '**/.hg', '**/.DS_Store', '**/Thumbs.db']);
+  });
+
+  it('reads a value that is not an object as no globs', () => {
+    expect(filesExcludeGlobs(undefined)).toEqual([]);
+    expect(filesExcludeGlobs(['**/.trunk'])).toEqual([]);
+    expect(filesExcludeGlobs('**/.trunk')).toEqual([]);
+  });
+});
+
+describe('hiddenBy', () => {
+  it('hides a file that a glob matches, or that lies in a folder a glob matches', () => {
+    expect(hiddenBy('.trunk/tmp/trunk/2wnawlh/testo.php', ['.trunk'])).toBe(true);
+    expect(hiddenBy('app/.trunk/tmp/ClientTest.php', ['**/.trunk'])).toBe(true);
+    expect(hiddenBy('tests/Old.generated.php', ['**/*.generated.php'])).toBe(true);
+  });
+
+  it('keeps a file that no glob reaches', () => {
+    expect(hiddenBy('tests/Unit/ClientTest.php', ['**/.git', '.trunk'])).toBe(false);
+    expect(hiddenBy('app/.trunk/ClientTest.php', ['.trunk'])).toBe(false);
+    expect(hiddenBy('tests/ClientTest.php', [])).toBe(false);
+  });
+
+  it('reads Windows separators as folder separators', () => {
+    expect(hiddenBy('.trunk\\tmp\\testo.php', ['**/.trunk'])).toBe(true);
   });
 });
