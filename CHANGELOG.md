@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/php-testo/vscode-plugin/compare/1.2.0...1.3.0) (2026-12-26)
+
+
+### Features
+
+* **coverage:** turbocov is offered as a third coverage engine, with a setting for the paths it collects and a check that it is loaded ([334f582](https://github.com/php-testo/vscode-plugin/commit/334f582f57d04e713ea07ed561a0068540967de9))
+* **mutations:** an Infection Options section in the Mutations sidebar edits what to mutate, the Git base, the threads and the three Infection flags of a workspace folder in place, and Mutation Runs is shown expanded ([f22d5ac](https://github.com/php-testo/vscode-plugin/commit/f22d5ace29eb150b305d97263153c4ec64e067ea))
+
+
+### Bug Fixes
+
+* **manifest:** users see the extension as stable on the Marketplace and Open VSX, without the Preview badge ([76441df](https://github.com/php-testo/vscode-plugin/commit/76441df603d16ecb904a609373cdf96daaac29c9))
+
 ## [1.2.0](https://github.com/php-testo/vscode-plugin/compare/1.1.0...1.2.0) (2026-12-26)
 
 
