@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.3 (from the S14.1 review: a `<TestoRunnerSettings>` without `options` reads as no runner options, in the current state, the appendix and the test plan; criterion 14 keeps the file's interpreter name and, after Q10, text that reads the same; 0.2: Q1 answered by the person: a chosen preset becomes active; criteria 7, 11 and 12 changed, criterion 12a and Q9 added; 0.1: the draft) |
+| Version | 0.4 (slice table: S14.3 shows a preset read-only, and criterion 22's add and remove are built there but disabled until S14.4; 0.3: from the S14.1 review: a `<TestoRunnerSettings>` without `options` reads as no runner options, in the current state, the appendix and the test plan; criterion 14 keeps the file's interpreter name and, after Q10, text that reads the same; 0.2: Q1 answered by the person: a chosen preset becomes active; criteria 7, 11 and 12 changed, criterion 12a and Q9 added; 0.1: the draft) |
 | Date | 2026-12-26 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-26: Q2–Q8 (#627, note rev 7), then v0.2 with Q9 as recommended: «S14 v0.2 approved by the lead, 2026-12-26, with Q9 as recommended», then v0.3: «S14 v0.3 approved by the lead, 2026-12-26, Q10 as recommended (unchanged values keep their text as the file has it)». Q1 decided by the person (ask #47): «Пресет становится активным» |
+| Approved by | the lead, under the person's delegation, 2026-12-26: Q2–Q8 (#627, note rev 7), then v0.2 with Q9 as recommended: «S14 v0.2 approved by the lead, 2026-12-26, with Q9 as recommended», then v0.3: «S14 v0.3 approved by the lead, 2026-12-26, Q10 as recommended (unchanged values keep their text as the file has it)», then v0.4: the slice table, the lead's decision of 2026-12-26 on #633 (rev 15). Q1 decided by the person (ask #47): «Пресет становится активным» |
 | Item | #627; map `docs/feature-map.md` rows F7, F16, F17, F18 |
 | Amends | `S12:` criterion 19 (the quick fields) and its Scope row «Named-profile fields, Filter …» (the filter group comes to the Settings view); `S12:` 12 and 13, `S13:` 6, 8 and 11: «the built-in profile of a kind» runs with the folder's active preset (criterion 12) |
 
@@ -159,8 +159,8 @@ Q1 was decided by the person (ask #47). The lead took the recommended answers to
 |---|---|---|---|
 | S14.1 | Reader and writer, pure, against the baselines; PhpStorm check of assumption 2 | 3, 4, 14 (format) | Q2 |
 | S14.2 | Discovery, watcher, test run profiles, runs with a preset, `testo.phpInterpreters`; the active preset of a folder and the built-in profiles over it (no entry point until S14.3: tests set the active preset in its store) | 1, 2, 5–8, 11, 12, 12a | S14.1; Q1, Q3, Q9 |
-| S14.3 | Settings view: dropdown and quick fields | 9, 10, 20–24 | S14.2; Q4, Q5, Q7; #619 (S13.1, the «Editor» block) landed first |
-| S14.4 | Save, Save As…, Delete, edited state, dialogs | 13, 15–19 | S14.3; Q6, Q8 |
+| S14.3 | Settings view: dropdown and quick fields; a shown preset is read-only, and the add and remove of criterion 22 are built and tested but disabled | 9, 10, 20–24 (22 without enabled add and remove) | S14.2; Q4, Q5, Q7; #619 (S13.1, the «Editor» block) landed first |
+| S14.4 | Save, Save As…, Delete, edited state, dialogs; preset edits turn on the add and remove of criterion 22 | 13, 15–19, 22 (add and remove enabled) | S14.3; Q6, Q8 |
 
 ## Appendix: `.run.xml` field → extension key
 
