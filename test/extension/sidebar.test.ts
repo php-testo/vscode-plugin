@@ -1,10 +1,11 @@
 import * as assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
 import { TOOLBAR_COMMANDS } from '../../src/panel/protocol';
-import { activateTesto, child } from './testItems';
+import { activateTesto, child, testPhp } from './testItems';
 
 /** The arguments of the latest run's first Testo process without its report options, whose paths name the run. */
 function latestCommand(api: TestoExtensionApi): string[] {
@@ -22,6 +23,16 @@ function latestRun(api: TestoExtensionApi): { profile: string; command: string[]
   assert.ok(html !== undefined, 'the run wrote its HTML report');
   const record = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(html.path)), 'run.json'), 'utf8')) as { profile: string };
   return { profile: record.profile, command: latestCommand(api) };
+}
+
+/** Whether the PHP of the tests has Xdebug: without it, a Coverage run refuses and starts no Testo process (CI). */
+function xdebugLoaded(): boolean {
+  return /^xdebug$/im.test(spawnSync(testPhp(), ['-m'], { encoding: 'utf8' }).stdout);
+}
+
+/** Whether the latest run wrote no HTML report: a Coverage run without Xdebug started no Testo process. */
+function wroteNoReport(api: TestoExtensionApi): boolean {
+  return !api.latestReports().some((report) => report.format === 'html');
 }
 
 /** The `--path` and `--filter` pairs of [command]: the tests a run selects, whatever its kind adds. */
@@ -120,6 +131,10 @@ describe('Run All and Rerun in every mode (S13.2)', () => {
     assert.deepEqual(latestRun(api), all);
 
     await vscode.commands.executeCommand('testo.runAll.coverage');
+    if (!xdebugLoaded()) {
+      assert.ok(wroteNoReport(api), 'the Coverage run refused without Xdebug');
+      return;
+    }
     const coverage = latestRun(api);
     assert.equal(coverage.profile, 'coverage');
     assert.deepEqual(selection(coverage.command), selection(all.command));
@@ -132,12 +147,20 @@ describe('Run All and Rerun in every mode (S13.2)', () => {
     const shown = latestRun(api);
     assert.notDeepEqual(selection(shown.command), [], shown.command.join(' '));
 
+    // The menu entry «Rerun» runs the shown run as a Run, with the same tests.
+    await vscode.commands.executeCommand('testo.rerun.run');
+    assert.deepEqual(latestRun(api), shown);
+
     await vscode.commands.executeCommand('testo.rerun.coverage');
+    if (!xdebugLoaded()) {
+      assert.ok(wroteNoReport(api), 'the Coverage run refused without Xdebug');
+      return;
+    }
     const coverage = latestRun(api);
     assert.equal(coverage.profile, 'coverage');
     assert.deepEqual(selection(coverage.command), selection(shown.command));
 
-    // The main part of Rerun repeats the shown run in its recorded kind; the menu entry «Rerun» runs it as a Run.
+    // The main part of Rerun repeats the shown run in its recorded kind; the entry «Rerun» runs it as a Run.
     await vscode.commands.executeCommand('testo.history.repeat');
     const again = latestRun(api);
     assert.equal(again.profile, 'coverage');
