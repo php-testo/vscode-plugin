@@ -113,6 +113,12 @@ describe('the Coverage and Mutation sections (criteria 12, 13, 15, 17)', () => {
     expect(field(model, 'infection.options').note).toBe('Appended to the Infection command line last, so they win over the fields above');
   });
 
+  it('names the coverage engines Xdebug, PCOV, Turbocov and None, writing the same values (S16 criterion 1)', () => {
+    const engine = field(new FormModel(snapshot([], [])), 'coverage.engine');
+    expect(engine.options).toEqual(['xdebug', 'pcov', 'turbocov', 'none']);
+    expect(engine.optionLabels).toEqual({ xdebug: 'Xdebug', pcov: 'PCOV', turbocov: 'Turbocov', none: 'None' });
+  });
+
   it("offers a choice key's values, and the folder's value as a profile's inherit", () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }]));
     expect(field(model, 'coverage.engine')).toMatchObject({ kind: 'choice', value: 'pcov', options: ['xdebug', 'pcov', 'turbocov', 'none'], inheritable: false });

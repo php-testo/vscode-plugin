@@ -77,6 +77,31 @@ describe('Testo coverage', () => {
     assert.ok(api.coverageProfile.loadDetailedCoverage, 'it gives detailed coverage');
   });
 
+  // S16 criterion 10: turbocov reads either paths or one @file, so a mix starts nothing; the refusal comes before any PHP probe.
+  it('refuses a turbocov run whose paths mix an @file entry with a path, and starts no Testo process', async function () {
+    this.timeout(60000);
+    const test = child(child(api.controller.items, 'tests/MathTest.php').children, 'MathTest');
+    await updateWorkspaceSetting('coverage.engine', 'turbocov');
+    await updateWorkspaceSetting('coverage.turbocovPaths', ['@paths.txt', 'src']);
+    const recorded = recordCoverage(api.controller);
+    const cancellation = new vscode.CancellationTokenSource();
+    try {
+      await api.coverageProfile.runHandler(new vscode.TestRunRequest([test], undefined, api.coverageProfile), cancellation.token);
+    } finally {
+      cancellation.dispose();
+      recorded.restore();
+      await updateWorkspaceSetting('coverage.engine', undefined);
+      await updateWorkspaceSetting('coverage.turbocovPaths', undefined);
+    }
+    const output = recorded.output.join('');
+    assert.ok(
+      output.includes('Cannot collect coverage: testo.coverage.turbocovPaths mixes an @file entry with other entries; turbocov reads either paths or one @file.'),
+      output,
+    );
+    assert.ok(!recorded.output.some((text) => text.startsWith('> ')), 'no Testo process starts');
+    assert.deepEqual(recorded.coverage, []);
+  });
+
   it('fills the coverage of src/math.php from a run of the test that calls sum, or refuses without Xdebug', async function () {
     this.timeout(180000);
     const xdebug = await hasXdebug(php);
