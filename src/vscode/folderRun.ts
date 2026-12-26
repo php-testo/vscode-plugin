@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { buildInvocations, processArguments } from '../testo/commandLine';
 import { mutationRunnerOptions } from '../testo/infection/mutationProfile';
 import { applyProfile, baseEnvironment, processLaunch } from '../testo/profileRun';
+import { runFilterProfile } from '../testo/runPresets/activePreset';
 import { containerCwdWarning, hostProbe, prefixStartError, processCommand } from '../testo/containerCommand';
 import { installedTestoVersion } from '../testo/installedVersion';
 import { debugPhpOptions } from '../testo/debugLaunch';
@@ -184,7 +185,7 @@ export class FolderRunner {
       job.scope === undefined
         ? buildInvocations(targets, cwd, options)
         : { processes: [{ leading: scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options), selectors: [] }], targetLists: [[]], outside: [] };
-    const profiled = applyProfile(invocations.processes, invocations.targetLists, profileFor(job, folder));
+    const profiled = applyProfile(invocations.processes, invocations.targetLists, runFilterProfile(profileFor(job, folder), job.folderFilters === true, settings.filter));
     return { settings, executable, cwd, mapper, invocations, profiled };
   }
 

@@ -6,6 +6,7 @@ import { debugPort } from '../testo/debugLaunch';
 import { PathMapper, readPathMappings, type PathMappingSettings } from '../testo/pathMapping';
 import { chosenPhp, profileSettings } from '../testo/profileRun';
 import { readProfiles, type ProfilesRead } from '../testo/profiles';
+import { readFolderFilter, type RunFilter } from '../testo/runPresets/activePreset';
 import { stringRecord } from '../testo/jsonShape';
 
 /** A named profile's run-time keys without `testo.` (spec S11, criterion 7); absent for a built-in profile. */
@@ -38,6 +39,8 @@ export interface TestoSettings {
   readonly env: Readonly<Record<string, string>>;
   /** `testo.phpOptions`: PHP's arguments before the extension's own (spec S11, criterion 3). */
   readonly phpOptions: readonly string[];
+  /** `testo.filter.*`: what a whole-folder run with no active preset sends (spec S20, criterion 2). */
+  readonly filter: RunFilter;
 }
 
 /** The settings of [scope]; a run under a named profile gives its [values] (spec S11, criterion 7). */
@@ -55,6 +58,7 @@ export function readSettings(scope: vscode.Uri | undefined, values?: ProfileValu
     pathMappings: mappingsOf(configuration.get('pathMappings'), scope),
     env: stringRecord(configuration.get('env')),
     phpOptions: stringArray(configuration.get('phpOptions')) ?? [],
+    filter: readFolderFilter(configuration.get),
   };
   const config = nonEmptyString(configuration.get('config'));
   const cwd = nonEmptyString(configuration.get('cwd'));

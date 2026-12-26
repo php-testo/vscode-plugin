@@ -63,7 +63,7 @@ export function formView(state: ViewState): FormView {
   const shown = state.drafts.find((draft) => draft.id === state.selected);
   const folder = state.drafts.find((draft): draft is FolderDraft => draft.kind === 'folder' && draft.uri === state.placeholderFolder);
   const widerOf = (uri: string): readonly WiderVariable[] => snapshot.folders.find((candidate) => candidate.uri === uri)?.widerEnv ?? [];
-  const sections = SECTIONS.filter((section) => section !== 'Filter' || shown?.kind === 'profile').map((title) => ({
+  const sections = SECTIONS.filter((section) => section !== 'Filter' || shown !== undefined).map((title) => ({
     title,
     fields: FIELDS.filter((field) => field.section === title).map((field) =>
       fieldView(field, shown, folder, widerOf(shown?.kind === 'folder' ? shown.uri : state.placeholderFolder), errors),

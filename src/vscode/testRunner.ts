@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { mutationCoverageSettings, planRefusal } from '../testo/infection/mutationProfile';
 import { baseEnvironment } from '../testo/profileRun';
 import type { ProfileKind, TestoProfile } from '../testo/profiles';
-import { presetProfiles, wholeFolderRun, type ActivePresetRun } from '../testo/runPresets/activePreset';
+import { folderFiltersApply, presetProfiles, wholeFolderRun, type ActivePresetRun } from '../testo/runPresets/activePreset';
 import { debugRefusal } from '../testo/containerCommand';
 import { debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, eitherStop, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
@@ -211,6 +211,7 @@ export class TestRunner {
       ...(presets === undefined || presets.profiles.size === 0 ? {} : { folderProfiles: presets.profiles }),
       ...(presets === undefined || presets.files.size === 0 ? {} : { presetFiles: presets.files }),
       ...(presets?.refusal === undefined ? {} : { refusal: presets.refusal }),
+      ...(folderFiltersApply(request, scopeFolder !== undefined, profile !== undefined) ? { folderFilters: true as const } : {}),
       started: new StartedTests(),
       copies: copyOutcomes(this.tree, items ?? this.tree.roots()),
       processes: { next: 0 },
