@@ -40,8 +40,6 @@ Install **Testo PHP** (`Testo.testo-vscode`) from the
 code --install-extension Testo.testo-vscode
 ```
 
-The extension is a preview: settings and views may still change between versions.
-
 ## Features
 
 - **Discovery.** The Testing view lists the Testo tests of the workspace by file: test classes with their methods, and
