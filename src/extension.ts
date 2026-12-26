@@ -179,7 +179,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   };
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
   const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); }, runPresets, () => groupNames(controller), tree.onDidChangeFiles);
-  const infectionOptions = new InfectionOptionsView(context.extensionUri, (folder) => { configForm.open({ folder }); });
+  const infectionOptions = new InfectionOptionsView(context.extensionUri, (folder) => { configForm.open({ folder }); }, runPresets);
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
   for (const builtIn of [runProfile, debugProfile, coverageProfile, mutationProfile]) {
     builtIn.configureHandler = () => { configForm.open(); };

@@ -135,3 +135,39 @@ describe('the «Infection Options» webview (S17 criteria 2–7)', () => {
     expect(container.textContent).toBe('Open a folder to edit its Infection options.');
   });
 });
+
+describe('while a preset is active (S17 criterion 8)', () => {
+  const note = 'Preset «Nightly» is active: its Infection options apply. Edit them in Settings.';
+  const preset: InfectionOptionsView = {
+    ...one,
+    note,
+    rows: infectionOptionRows({
+      ...input,
+      preset: {
+        name: 'Nightly',
+        infection: { scope: 'all', gitDiffBase: '', threads: 'max', onlyCoveringTestCases: false, withUncovered: false, timeoutsAsEscaped: true, mutators: '', staticAnalysisTool: '', options: [] },
+      },
+    }),
+  };
+
+  it('draws the note above the rows and every control disabled, with the preset\'s values', () => {
+    draw(preset);
+    const first = container.querySelector('.note');
+    expect(first?.textContent).toBe(note);
+    expect(first?.compareDocumentPosition(row('infection.scope')) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(control('infection.scope', 'select').value).toBe('all');
+    expect(control('infection.threads', 'select').value).toBe('max');
+    expect(control('infection.timeoutsAsEscaped', 'input').checked).toBe(true);
+    expect([...container.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.row input, .row select')].every((each) => each.disabled)).toBe(true);
+  });
+
+  it('keeps «Edit Infection Options…», which posts allOptions', () => {
+    draw(preset);
+    container.querySelector<HTMLButtonElement>('.all-options')?.click();
+    expect(posted).toEqual([{ type: 'allOptions' }]);
+  });
+
+  it('draws no note on «Default»', () => {
+    expect(container.querySelector('.note')).toBeNull();
+  });
+});
