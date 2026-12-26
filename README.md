@@ -155,10 +155,11 @@ The extension is a preview: settings and views may still change between versions
   run covered code, and are disabled while a mutation run of it goes. Infection is looked for next to Testo, in
   `vendor/bin`, `tools/infection` or as a `.phar`.
   While no mutation run is shown, the Mutations view lists **Mutation testing setup** for the folder of the active
-  editor: the coverage driver, Infection, the `testo/bridge-infection` adapter, an Infection config and a run ready to
-  mutate, each passed or failed. A failed check offers its fix: **Open Settings** and **How to install** for the
-  driver, **Install Infection** (runs `composer require --dev infection/infection testo/bridge-infection` in a terminal
-  after a confirmation), **Create infection.json5** (sources from the `autoload` PSR-4 folders of `composer.json`) and
+  editor: the coverage driver, Infection, the `testo/bridge-infection` adapter registered with Infection, an Infection
+  config and a run ready to mutate, each passed or failed. A failed check offers its fix: **Open Settings** and **How to
+  install** for the driver, **Install Infection** (after a confirmation, runs in a terminal `composer config --no-plugins
+  allow-plugins.infection/extension-installer true`, which lets that Composer plugin register the adapter, then
+  `composer require --dev infection/infection testo/bridge-infection`), **Create infection.json5** (sources from the `autoload` PSR-4 folders of `composer.json`) and
   **Run All Tests with Mutation**. While the list is in sight, it checks again when a fix ends, those files change or a
   run ends. **Check Setup** in the view title, or **Testo: Check Mutation Testing Setup**, leaves the shown run and
   checks again. A mutation start that finds Infection missing or the run not ready to mutate, or Infection exiting

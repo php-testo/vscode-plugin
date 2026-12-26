@@ -34,10 +34,19 @@ export interface SetupProbe {
   /** The newest complete Coverage or Mutation run of the folder; undefined when there is none. */
   readonly newestRun: { readonly label: string; readonly readiness: Readiness } | undefined;
   readonly isFile: (file: string) => boolean;
+  /** The text of a file; undefined when it cannot be read. */
+  readonly readText: (file: string) => string | undefined;
 }
 
-/** The command «Install Infection» runs (criterion 13; `docs/bridge/infection.md:19`). */
-export const INSTALL_COMMAND = 'composer require --dev infection/infection testo/bridge-infection';
+/**
+ * The commands «Install Infection» runs, in order (criterion 13; `docs/bridge/infection.md:19`). Composer runs the
+ * plugin that registers the adapter with Infection only once trusted, and a prompt answered during the install comes
+ * too late for that install, so the trust goes first.
+ */
+export const INSTALL_COMMANDS = [
+  'composer config --no-plugins allow-plugins.infection/extension-installer true',
+  'composer require --dev infection/infection testo/bridge-infection',
+] as const;
 
 /** The Testo docs pages the fixes link to. */
 export const DRIVER_DOCS = 'https://php-testo.github.io/docs/plugins/codecov#requirements';
@@ -62,7 +71,7 @@ export function setupStartable(checks: readonly SetupCheck[]): boolean {
 
 /** The modal question before «Install Infection» runs composer in [cwd] (criterion 13). */
 export function installQuestion(cwd: string): string {
-  return `Run \`${INSTALL_COMMAND}\` in ${cwd}?`;
+  return `Run ${INSTALL_COMMANDS.map((command) => `\`${command}\``).join(' and then ')} in ${cwd}?`;
 }
 
 /**
@@ -104,7 +113,8 @@ function infectionCheck(infection: string | undefined): SetupCheck {
 
 /**
  * The adapter is a Composer package beside Infection: in the vendor folder of a `vendor/bin/infection`, or of the
- * working directory. A Phar bundles it (`docs/bridge/infection.md:23-25`).
+ * working directory, registered in the config infection/extension-installer writes there. A Phar bundles it
+ * (`docs/bridge/infection.md:23-25`).
  */
 function adapterCheck(probe: SetupProbe, infection: string | undefined): SetupCheck {
   const found = infection?.replace(/\\/g, '/');
@@ -114,9 +124,13 @@ function adapterCheck(probe: SetupProbe, infection: string | undefined): SetupCh
   const besideInfection = found !== undefined && found.endsWith('/vendor/bin/infection') ? [found.slice(0, -'/bin/infection'.length)] : [];
   const vendors = [...new Set([...besideInfection, `${trimmed(probe.cwd)}/vendor`])];
   const vendor = vendors.find((each) => probe.isFile(`${each}/${ADAPTER}/composer.json`));
-  return vendor === undefined
-    ? failed('adapter', `Testo adapter ${ADAPTER}: not installed`, ['installInfection'])
-    : passed('adapter', `Testo adapter: ${vendor}/${ADAPTER}`);
+  if (vendor === undefined) {
+    return failed('adapter', `Testo adapter ${ADAPTER}: not installed`, ['installInfection']);
+  }
+  const registry = probe.readText(`${vendor}/infection/extension-installer/src/GeneratedExtensionsConfig.php`) ?? '';
+  return registry.includes(`'${ADAPTER}' =>`)
+    ? passed('adapter', `Testo adapter: ${vendor}/${ADAPTER}`)
+    : failed('adapter', `Testo adapter ${ADAPTER}: installed, not registered with Infection`, ['installInfection']);
 }
 
 function configCheck(probe: SetupProbe): SetupCheck {

@@ -4,7 +4,7 @@ import type { ListedRun } from '../../../src/testo/runFolders';
 import type { RunManifest } from '../../../src/testo/runManifest';
 import {
   FIX_LABELS,
-  INSTALL_COMMAND,
+  INSTALL_COMMANDS,
   adapterMissing,
   infectionConfigText,
   installQuestion,
@@ -20,6 +20,41 @@ import {
 // the one of the Testo docs (`docs/bridge/infection.md:29-36`).
 
 const CWD = 'D:/proj';
+
+// What infection/extension-installer writes on a composer install or update (src/Plugin.php:137-139 of
+// infection/extension-installer), copied from a vendor-bin install of testo/bridge-infection, and with no extension.
+const REGISTERED = `<?php
+declare(strict_types=1);
+
+namespace Infection\\ExtensionInstaller;
+
+final class GeneratedExtensionsConfig
+{
+    public const EXTENSIONS = array (
+  'testo/bridge-infection' => 
+  array (
+    'install_path' => 'D:\\\\proj\\\\vendor/testo/bridge-infection',
+    'extra' => 
+    array (
+      'class' => 'Testo\\\\Bridge\\\\Infection\\\\TestoAdapterFactory',
+    ),
+    'version' => '0.1.x-dev dfff723',
+  ),
+);
+}
+`;
+const UNREGISTERED = `<?php
+declare(strict_types=1);
+
+namespace Infection\\ExtensionInstaller;
+
+final class GeneratedExtensionsConfig
+{
+    public const EXTENSIONS = array (
+);
+}
+`;
+const generated = (vendor: string): string => `${vendor}/infection/extension-installer/src/GeneratedExtensionsConfig.php`;
 const READY: Readiness = { kind: 'ready', coverageXml: 'x', junit: 'j' };
 
 function probe(files: readonly string[], fields: Partial<SetupProbe> = {}): SetupProbe {
@@ -32,11 +67,12 @@ function probe(files: readonly string[], fields: Partial<SetupProbe> = {}): Setu
     modules: { kind: 'listed', output: '[PHP Modules]\nCore\nxdebug\n' },
     newestRun: { label: 'All tests', readiness: READY },
     isFile: (file) => present.has(file.replace(/\\/g, '/')),
+    readText: (file) => (present.has(file.replace(/\\/g, '/')) && file.endsWith('GeneratedExtensionsConfig.php') ? REGISTERED : undefined),
     ...fields,
   };
 }
 
-const EVERYTHING = [`${CWD}/vendor/bin/infection`, `${CWD}/vendor/testo/bridge-infection/composer.json`, `${CWD}/infection.json5`];
+const EVERYTHING = [`${CWD}/vendor/bin/infection`, `${CWD}/vendor/testo/bridge-infection/composer.json`, `${CWD}/infection.json5`, generated(`${CWD}/vendor`)];
 
 describe('setupChecks (S13 criterion 12)', () => {
   it('lists the five checks in order, each passing, with one line of text', () => {
@@ -93,15 +129,22 @@ describe('setupChecks (S13 criterion 12)', () => {
 
   it('finds Infection where a mutation run looks for it: next to Testo, then under the working directory', () => {
     const tools = `${CWD}/tools/infection/vendor/bin/infection`;
-    const checks = setupChecks(probe([tools, `${CWD}/tools/infection/vendor/testo/bridge-infection/composer.json`]));
+    const checks = setupChecks(probe([tools, `${CWD}/tools/infection/vendor/testo/bridge-infection/composer.json`, generated(`${CWD}/tools/infection/vendor`)]));
     expect(checks[1]).toMatchObject({ passed: true, text: `Infection: ${tools}` });
     expect(checks[2]).toMatchObject({ passed: true, text: `Testo adapter: ${CWD}/tools/infection/vendor/testo/bridge-infection` });
   });
 
   it('finds the adapter in the vendor folder of the working directory too', () => {
     const tools = `${CWD}/tools/infection/vendor/bin/infection`;
-    const checks = setupChecks(probe([tools, `${CWD}/vendor/testo/bridge-infection/composer.json`]));
+    const checks = setupChecks(probe([tools, `${CWD}/vendor/testo/bridge-infection/composer.json`, generated(`${CWD}/vendor`)]));
     expect(checks[2]).toMatchObject({ passed: true, text: `Testo adapter: ${CWD}/vendor/testo/bridge-infection` });
+  });
+
+  it('fails an adapter Infection does not know: installed while Composer did not trust infection/extension-installer', () => {
+    const unregistered = setupChecks(probe(EVERYTHING, { readText: () => UNREGISTERED }));
+    expect(unregistered[2]).toEqual({ id: 'adapter', passed: false, text: 'Testo adapter testo/bridge-infection: installed, not registered with Infection', fixes: ['installInfection'] });
+    const noInstaller = setupChecks(probe(EVERYTHING.slice(0, 3)));
+    expect(noInstaller[2]?.text).toBe('Testo adapter testo/bridge-infection: installed, not registered with Infection');
   });
 
   it('passes the adapter of an Infection Phar, which bundles it (docs/bridge/infection.md:23-25)', () => {
@@ -131,9 +174,11 @@ describe('setupStartable (S13 criterion 15)', () => {
 });
 
 describe('installQuestion (S13 criterion 13)', () => {
-  it('names the exact command and the directory it runs in', () => {
-    expect(INSTALL_COMMAND).toBe('composer require --dev infection/infection testo/bridge-infection');
-    expect(installQuestion('D:\\proj')).toBe('Run `composer require --dev infection/infection testo/bridge-infection` in D:\\proj?');
+  it('names the exact commands, the plugin trust first, and the directory they run in', () => {
+    expect(INSTALL_COMMANDS).toEqual(['composer config --no-plugins allow-plugins.infection/extension-installer true', 'composer require --dev infection/infection testo/bridge-infection']);
+    expect(installQuestion('D:\\proj')).toBe(
+      'Run `composer config --no-plugins allow-plugins.infection/extension-installer true` and then `composer require --dev infection/infection testo/bridge-infection` in D:\\proj?',
+    );
   });
 });
 

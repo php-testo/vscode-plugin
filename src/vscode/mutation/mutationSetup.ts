@@ -8,7 +8,7 @@ import {
   DRIVER_DOCS,
   FIX_LABELS,
   INFECTION_CONFIG_NAMES,
-  INSTALL_COMMAND,
+  INSTALL_COMMANDS,
   infectionConfigText,
   installQuestion,
   newestRunOf,
@@ -99,8 +99,8 @@ export class MutationSetup {
 
   register(): { dispose(): void }[] {
     const command = (fix: SetupFix, run: () => unknown): vscode.Disposable => vscode.commands.registerCommand(FIX_COMMANDS[fix], run);
-    // Check (c)'s package, check (b)'s binary, and check (d)'s files (criterion 14).
-    const watcher = vscode.workspace.createFileSystemWatcher(`**/{${[...INFECTION_CONFIG_NAMES, 'vendor/testo/bridge-infection/composer.json', 'vendor/bin/infection'].join(',')}}`);
+    // Check (c)'s package and its registration, check (b)'s binary, and check (d)'s files (criterion 14).
+    const watcher = vscode.workspace.createFileSystemWatcher(`**/{${[...INFECTION_CONFIG_NAMES, 'vendor/testo/bridge-infection/composer.json', 'vendor/infection/extension-installer/src/GeneratedExtensionsConfig.php', 'vendor/bin/infection'].join(',')}}`);
     const recheck = (): void => { this.recheck(); };
     let activeFolder = this.folder()?.uri.toString();
     return [
@@ -231,6 +231,7 @@ export class MutationSetup {
       modules,
       newestRun: newestRunOf(this.host.runs(), folder.name),
       isFile: existsSync,
+      readText,
     });
     return { folder, cwd, checks };
   }
@@ -247,7 +248,9 @@ export class MutationSetup {
     }
     const terminal = vscode.window.createTerminal({ name: INSTALL_TERMINAL, cwd });
     terminal.show();
-    terminal.sendText(INSTALL_COMMAND);
+    for (const command of INSTALL_COMMANDS) {
+      terminal.sendText(command);
+    }
   }
 
   /** «Create infection.json5» (criterion 13): the docs config, its sources from composer.json, then opened. */
