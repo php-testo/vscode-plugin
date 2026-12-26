@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Version | 0.1 |
-| Date | 2026-12-26 |
+| Version | 0.2 (the Amends row names `S14:` 22 too, and both amended specs now carry the change: S14 0.7, S11 0.4; no criterion changed) |
+| Date | 2026-12-27 |
 | Status | Approved |
 | Approved by | the lead, under the person's delegation, 2026-12-26 (#694, note rev 8): «S20 v0.1 approved by the lead, 2026-12-26 (covers #694 and #695). Q1: (a) folder keys testo.filter.types/suites/groups/excludeGroups, editable on «Default» in the Settings view, sent only when the whole folder runs. Q2: yes, the S11 form «Folder defaults» gets the same Filter section. Q3: group names from the test tree.» |
 | Item | #694, #695; map `docs/feature-map.md` row E4, slice S20 |
-| Amends | `S14:` criterion 23 (Filter fields on «Default»); `S11:` criterion 12 (Filter for «Folder defaults», Q2) |
+| Amends | `S14:` criteria 22 (choices for Suites and Types) and 23 (Filter fields on «Default»), and Q4; `S11:` criterion 12 (Filter for «Folder defaults», Q2) |
 
 Prefixes:
 
