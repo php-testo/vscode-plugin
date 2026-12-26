@@ -130,7 +130,7 @@ describe('Testo in the Test Explorer', () => {
   });
 
   it('shows the test files, classes, methods and functions of the workspace', () => {
-    assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/MathTest.php', 'tests/functions.php']);
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/GraderTest.php', 'tests/GreeterTest.php', 'tests/MathTest.php', 'tests/PricingTest.php', 'tests/functions.php']);
     const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
     assert.deepEqual(labels(calculator.children), ['adds', 'failsOnPurpose', 'skipped']);
     const adds = child(calculator.children, 'adds');
@@ -189,13 +189,17 @@ describe('Testo in the Test Explorer', () => {
       'AbstractBaseTest.php',
       'CalculatorTest.php',
       'DataProviderTest.php',
+      'GraderTest.php',
+      'GreeterTest.php',
       'MathTest.php',
       'OneTest.php',
+      'PricingTest.php',
       'TwoTest.php',
       'functions.php',
       'math.php',
     ]);
     assert.ok(!files.includes('testo.php'), 'a PHP file without tests gets no entry');
+    assert.ok(!files.includes('Grader.php'), 'a source class without inline tests gets no entry');
   });
 
   it('puts a Testo view container with the Testo icon on the activity bar', async () => {
@@ -386,15 +390,14 @@ describe('Testo in the Test Explorer', () => {
     await vscode.commands.executeCommand('testo.panel.focus');
     await api.run(new vscode.TestRunRequest());
     const state = api.panelState();
-    // A testo run --teamcity of the fixture workspace (with DataProviderTest.php, tests/Base and MathTest.php): 8 passed,
-    // 2 failed, 1 skipped.
+    // Testo 0.10.63's summary of a run of the fixture workspace: 19 tests, 16 passed, 2 failed, 1 skipped.
     assert.equal(state.verdict, 'failure');
     assert.deepEqual(state.counters, [
-      { status: 'passed', count: 8 },
+      { status: 'passed', count: 16 },
       { status: 'failed', count: 2 },
       { status: 'skipped', count: 1 },
     ]);
-    assert.deepEqual(state.progress, { finished: 11, total: 11 });
+    assert.deepEqual(state.progress, { finished: 19, total: 19 });
     const tops = state.root.children.map((id) => state.nodes[id]?.name).sort();
     assert.deepEqual(tops, ['Sources', 'Unit'], 'the Testo suites hang under the root');
   });
@@ -487,14 +490,14 @@ describe('Testo in the Test Explorer', () => {
     await testo.update('exclude', '{**/vendor/**,tests/functions.php}', vscode.ConfigurationTarget.Global);
     try {
       await vscode.commands.executeCommand('testo.refresh');
-      assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/MathTest.php'], 'Refresh drops it');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/GraderTest.php', 'tests/GreeterTest.php', 'tests/MathTest.php', 'tests/PricingTest.php'], 'Refresh drops it');
 
       await vscode.workspace.openTextDocument(functions);
       await editDocument((edit) => {
         edit.insert(functions, new vscode.Position(0, 0), '\n');
       });
       await new Promise((resolve) => setTimeout(resolve, 500));
-      assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/MathTest.php'], 'an edit does not add it');
+      assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/GraderTest.php', 'tests/GreeterTest.php', 'tests/MathTest.php', 'tests/PricingTest.php'], 'an edit does not add it');
       await editDocument((edit) => {
         edit.delete(functions, new vscode.Range(0, 0, 1, 0));
       });
@@ -502,7 +505,7 @@ describe('Testo in the Test Explorer', () => {
       await testo.update('exclude', undefined, vscode.ConfigurationTarget.Global);
     }
     await vscode.commands.executeCommand('testo.refresh');
-    assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/MathTest.php', 'tests/functions.php']);
+    assert.deepEqual(labels(api.controller.items), ['src/math.php', ...ABSTRACT_FILES, 'tests/CalculatorTest.php', 'tests/DataProviderTest.php', 'tests/GraderTest.php', 'tests/GreeterTest.php', 'tests/MathTest.php', 'tests/PricingTest.php', 'tests/functions.php']);
   });
 });
 
