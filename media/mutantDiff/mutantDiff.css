@@ -1,0 +1,82 @@
+body {
+  padding: 0;
+}
+
+.message {
+  padding: 0 20px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.title {
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+}
+
+th {
+  padding: 2px 6px;
+  text-align: left;
+  font-family: var(--vscode-font-family);
+  font-weight: normal;
+  color: var(--vscode-descriptionForeground);
+}
+
+td {
+  padding: 0 6px;
+  vertical-align: top;
+}
+
+.number,
+.sign {
+  width: 1px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--vscode-editorLineNumber-foreground);
+  user-select: none;
+}
+
+.code {
+  white-space: pre;
+  tab-size: 4;
+}
+
+tr.removed,
+td.removed {
+  background: var(--vscode-diffEditor-removedLineBackground);
+}
+
+tr.added,
+td.added {
+  background: var(--vscode-diffEditor-insertedLineBackground);
+}
+
+.removed mark {
+  color: inherit;
+  background: var(--vscode-diffEditor-removedTextBackground);
+}
+
+.added mark {
+  color: inherit;
+  background: var(--vscode-diffEditor-insertedTextBackground);
+}
+
+/* High-contrast themes leave the backgrounds above unset and draw borders instead, as the editor's diff does. */
+tr.removed .code,
+td.code.removed,
+.removed mark {
+  outline: 1px dashed var(--vscode-diffEditor-removedTextBorder, transparent);
+  outline-offset: -1px;
+}
+
+tr.added .code,
+td.code.added,
+.added mark {
+  outline: 1px dashed var(--vscode-diffEditor-insertedTextBorder, transparent);
+  outline-offset: -1px;
+}
