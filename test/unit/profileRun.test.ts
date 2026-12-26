@@ -66,6 +66,11 @@ describe('profileSettings (S11 criterion 7, «Run-time keys»)', () => {
     expect(profileSettings(get, {}, false)('env')).toEqual({ A: 'folder', B: 'folder' });
     expect(profileSettings(() => undefined, { env: { C: 'profile' } }, false)('env')).toEqual({ C: 'profile' });
   });
+
+  it('replaces the folder env with the profile env when the profile says so (spec S14, criterion 3)', () => {
+    expect(profileSettings(get, { env: { C: 'profile' }, envReplaces: true }, false)('env')).toEqual({ C: 'profile' });
+    expect(profileSettings(get, { env: {}, envReplaces: true }, false)('env')).toEqual({});
+  });
 });
 
 describe('applyProfile (S11 criteria 8-10)', () => {

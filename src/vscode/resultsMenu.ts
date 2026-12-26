@@ -17,7 +17,8 @@ export function registerResultsMenu(
   panel: PanelView,
   tree: TestTree,
   builtIn: Readonly<Record<ProfileKind, vscode.TestRunProfile>>,
-  named: NamedProfiles,
+  /** The named profiles and the presets (spec S14, criterion 7). */
+  named: Pick<NamedProfiles, 'list' | 'find'>,
   editConfigurations: () => void,
 ): vscode.Disposable[] {
   const itemOf = (context: unknown): vscode.TestItem | undefined => {
@@ -58,10 +59,10 @@ export function registerResultsMenu(
 }
 
 /**
- * Asks for a named profile and runs [include] (every test when undefined) with it (S12 criterion 13); with no named
- * profile, offers to edit the run configurations.
+ * Asks for a named profile or preset and runs [include] (every test when undefined) with it (S12 criterion 13; S14
+ * criterion 7); with none, offers to edit the run configurations.
  */
-export async function runWithConfiguration(named: NamedProfiles, editConfigurations: () => void, include: readonly vscode.TestItem[] | undefined): Promise<void> {
+export async function runWithConfiguration(named: Pick<NamedProfiles, 'list' | 'find'>, editConfigurations: () => void, include: readonly vscode.TestItem[] | undefined): Promise<void> {
   const choices = configurationChoices(named.list);
   if (choices.length === 0) {
     const picked = await vscode.window.showQuickPick([{ label: EDIT_CONFIGURATIONS }], { title: 'Run with Configuration' });

@@ -100,6 +100,18 @@ export function repeatTarget(
   return profileName !== undefined && hasNamed(profileName, kind) ? { named: profileName, kind } : { builtIn: repeatProfile(kind, registered) };
 }
 
+/**
+ * The presets a repeated built-in run takes (spec S14, criteria 12, 12a): those [recorded] used, by folder, in the run's
+ * kind or in [kind] (spec S13, criterion 8); undefined leaves the choice to {@link repeatTarget}.
+ */
+export function repeatPreset(
+  recorded: { readonly profile: HistoryProfile; readonly presets?: Readonly<Record<string, string>> },
+  kind: HistoryProfile = recorded.profile,
+): { readonly presets: Readonly<Record<string, string>>; readonly kind: HistoryProfile } | undefined {
+  const { presets } = recorded;
+  return presets === undefined || Object.keys(presets).length === 0 ? undefined : { presets, kind };
+}
+
 /** The profile a repeated run takes: the recorded one when it is registered, else Run (criterion 17). */
 export function repeatProfile(recorded: HistoryProfile, registered: ReadonlySet<HistoryProfile>): HistoryProfile {
   return registered.has(recorded) ? recorded : 'run';

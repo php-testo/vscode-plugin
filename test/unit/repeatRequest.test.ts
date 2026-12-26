@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatNotice, repeatProfile, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY, scopeRequest } from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatNotice, repeatPreset, repeatProfile, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -123,6 +123,20 @@ describe('repeatTarget (S11 criterion 24)', () => {
       expect(repeatTarget({ profile: 'run', profileName: 'Db' }, builtIns, named('Db/run'), 'coverage')).toEqual({ builtIn: 'coverage' });
       expect(repeatTarget({ profile: 'coverage' }, builtIns, named('Db/mutation'), 'mutation')).toEqual({ builtIn: 'mutation' });
     });
+  });
+});
+
+describe('repeatPreset (S14 criteria 12, 12a)', () => {
+  const presets = { '/app': '.run/Unit.run.xml' };
+
+  it('repeats a built-in run with the presets it recorded, in its kind or another one (S13 criterion 8)', () => {
+    expect(repeatPreset({ profile: 'coverage', presets })).toEqual({ presets, kind: 'coverage' });
+    expect(repeatPreset({ profile: 'run', presets }, 'mutation')).toEqual({ presets, kind: 'mutation' });
+  });
+
+  it('leaves a run that recorded no preset to repeatTarget', () => {
+    expect(repeatPreset({ profile: 'run' })).toBeUndefined();
+    expect(repeatPreset({ profile: 'run', presets: {} })).toBeUndefined();
   });
 });
 

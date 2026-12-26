@@ -149,8 +149,8 @@ export class CoverageJob {
     private readonly observer: RunObserver,
     private readonly startedAt: number,
     private readonly tree: TestTree,
-    /** A named profile's run-time keys (spec S11, criterion 7). */
-    private readonly values?: ProfileValues,
+    /** The run-time keys of the profile a folder runs under (spec S11, criterion 7; spec S14, criterion 12). */
+    private readonly valuesOf: (folder: vscode.WorkspaceFolder) => ProfileValues | undefined = () => undefined,
     /** Changes the settings of each process: the Mutation profile adds coverage-xml (spec S9, criterion 1). */
     private readonly adjust: (settings: CoverageSettings) => CoverageSettings = (settings) => settings,
   ) {}
@@ -167,7 +167,7 @@ export class CoverageJob {
     cwd: string,
     token: StopToken,
   ): Promise<boolean> {
-    const { engine } = readCoverageSettings(folder.uri, this.values);
+    const { engine } = readCoverageSettings(folder.uri, this.valuesOf(folder));
     if (engine === 'none') {
       return true;
     }
@@ -208,7 +208,7 @@ export class CoverageJob {
     const start = coverageProcess({
       folder: folder.uri.fsPath,
       cwd,
-      settings: this.adjust(readCoverageSettings(folder.uri, this.values)),
+      settings: this.adjust(readCoverageSettings(folder.uri, this.valuesOf(folder))),
       profileTypes: from.profileTypes,
       targets,
       kindsOf: (location) => this.tree.kindsOf(location),

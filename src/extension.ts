@@ -10,6 +10,7 @@ import type { WrittenReport } from './testo/runManifest';
 import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile, testItemsByKey } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
+import { RunPresets } from './vscode/runPresets';
 import { ConfigForm, defaultFolder } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { registerResultsMenu } from './vscode/resultsMenu';
@@ -35,6 +36,7 @@ import { ReportService } from './vscode/reports';
 import { RUN_SCOPE_COMMAND, RunLensProvider } from './vscode/runLenses';
 import { SuiteConfigs } from './vscode/suiteConfigs';
 import { fanOut } from './testo/runObserver';
+import type { ProfileKind } from './testo/profiles';
 import type { RunScope } from './testo/runScope';
 import { RunsInProgress } from './testo/runsInProgress';
 import { TestRunner } from './vscode/testRunner';
@@ -73,6 +75,10 @@ export interface TestoExtensionApi {
   readonly launch: LaunchHost;
   /** The test run profiles of `testo.profiles`. */
   readonly namedProfiles: NamedProfiles;
+  /** The `.run.xml` presets, their test run profiles and the active preset of each folder. */
+  readonly runPresets: RunPresets;
+  /** Settles once the presets of every folder were first read. */
+  readonly presetsFound: Promise<void>;
   /** Fires when a run starts, before its first process. */
   readonly onDidStartRun: vscode.Event<void>;
   /** The «Testo Run Configurations» form. */
@@ -158,6 +164,14 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   const mutationProfile = registerCoverageProfile(controller, runner, true);
   const namedProfiles = new NamedProfiles(controller, runner);
   namedProfiles.refresh();
+  const runPresets = new RunPresets(controller, runner, tree, context.workspaceState, () => namedProfiles.list.map((profile) => profile.name));
+  runner.activePreset = (folder) => runPresets.active(folder);
+  const profileCatalog = {
+    get list() {
+      return [...namedProfiles.list, ...runPresets.profiles()];
+    },
+    find: (name: string, kind: ProfileKind) => namedProfiles.find(name, kind) ?? runPresets.find(name, kind),
+  };
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
   const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); });
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
@@ -170,7 +184,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
     ['mutation', (request, token) => runner.mutation(request, token)],
-  ]), (folder, scope) => (scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments) : runner.runScope(folder, scope)), () => inProgress.any, (run) =>
+  ]), (folder, scope, presets) =>
+    scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments) : runner.runScope(folder, scope, presets === undefined ? undefined : runPresets.presetOf(presets)), () => inProgress.any, (run) =>
     latestReport(mutationCatalog([run], mutationArchive), run.id, existsSync) !== undefined);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;
@@ -180,9 +195,10 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     }
   });
   history.namedRunner = (name, kind) => {
-    const named = namedProfiles.find(name, kind);
+    const named = profileCatalog.find(name, kind);
     return named === undefined ? undefined : async (request, token) => { await named.runHandler(request, token); };
   };
+  history.presetRunner = (presets, kind) => runPresets.builtInRunner(presets, kind);
   const mutations = registerMutations({
     context,
     parser,
@@ -195,11 +211,13 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     openOptions: (target) => { configForm.open(target); },
     optionsFallback: defaultFolder,
     namedProfiles: () => namedProfiles.list,
+    recordedProfiles: () => profileCatalog.list,
+    presetRun: (folder, relativePath) => runPresets.presetRun(folder, relativePath),
     coverageProfile,
     mutationProfile,
     testItemsByKey: () => testItemsByKey(tree, new Set((vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath))),
   });
-  runner.mutationRunEnded = (runFolder, values) => void mutations.start(runFolder, true, values);
+  runner.mutationRunEnded = (runFolder, valuesOf) => void mutations.start(runFolder, true, (folder) => ({ settings: valuesOf(folder) }));
   controller.refreshHandler = () => tree.discoverAll();
   const editorRun = new EditorRun(tree, runner, coverageProfile);
   tree.watch();
@@ -230,6 +248,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.window.registerWebviewViewProvider(RESULTS_VIEW_ID, panel.tests),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel.output),
     namedProfiles,
+    runPresets,
     configForm,
     vscode.commands.registerCommand('testo.editRunConfigurations', () => { configForm.open(); }),
     settingsView,
@@ -240,6 +259,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       }
       if (event.affectsConfiguration('testo.profiles')) {
         namedProfiles.refresh();
+        runPresets.relabel();
       }
     }),
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
@@ -248,8 +268,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ...registerEditorHelpers(parser, (path) => configs.rulesFor(path)),
     ...registerNewTestCommands(parser, (path) => configs.rulesFor(path)),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
-    ...registerResultsMenu(panel, tree, { run: runProfile, debug: debugProfile, coverage: coverageProfile, mutation: mutationProfile }, namedProfiles, () => { configForm.open(); }),
-    ...registerRunAll({ run: runProfile, debug: debugProfile, coverage: coverageProfile, mutation: mutationProfile }, namedProfiles, () => { configForm.open(); }),
+    ...registerResultsMenu(panel, tree, { run: runProfile, debug: debugProfile, coverage: coverageProfile, mutation: mutationProfile }, profileCatalog, () => { configForm.open(); }),
+    ...registerRunAll({ run: runProfile, debug: debugProfile, coverage: coverageProfile, mutation: mutationProfile }, profileCatalog, () => { configForm.open(); }),
     history,
     ...history.register(),
     ...mutations.disposables,
@@ -260,6 +280,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     }),
   );
   const discovered = tree.discoverAll();
+  const presetsFound = runPresets.start();
   return {
     controller,
     tree,
@@ -277,10 +298,12 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     launch: {
       tree,
       profileFor: (kind, name) =>
-        name === undefined ? { run: runProfile, debug: debugProfile, coverage: coverageProfile }[kind] : namedProfiles.find(name, kind),
+        name === undefined ? { run: runProfile, debug: debugProfile, coverage: coverageProfile }[kind] : profileCatalog.find(name, kind),
       profiles: () => readProfilesSetting().profiles,
     },
     namedProfiles,
+    runPresets,
+    presetsFound,
     onDidStartRun: reports.onDidStartRun,
     configForm,
     testFiles,

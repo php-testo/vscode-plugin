@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { activePreset, builtInRunProfile, recordedPreset, withActivePreset, foreignTestsNotice, presetProfiles, readActivePresets, wholeFolderRun, type ActivePresetRun } from '../../../src/testo/runPresets/activePreset';
+import type { TestoProfile } from '../../../src/testo/profiles';
+
+const PROFILE: TestoProfile = {
+  name: 'Unit',
+  source: 'workspace',
+  kinds: ['run', 'debug', 'coverage', 'mutation'],
+  types: ['test'],
+  suites: ['Unit'],
+  groups: ['db'],
+  excludeGroups: ['slow'],
+  settings: { runnerOptions: ['-q'] },
+};
+
+describe('wholeFolderRun (S14 criterion 12a)', () => {
+  it('takes Run All as a whole-folder run, also with tests excluded', () => {
+    expect(wholeFolderRun({ include: undefined })).toBe(true);
+    expect(wholeFolderRun({ include: undefined, exclude: ['tests/ATest.php::adds'] })).toBe(true);
+  });
+
+  it('takes a run of chosen items as such, also a directory or a file that holds every test of the folder', () => {
+    expect(wholeFolderRun({ include: ['tests/ATest.php', 'tests/BTest.php'] })).toBe(false);
+    expect(wholeFolderRun({ include: ['tests/OnlyTest.php'] })).toBe(false);
+  });
+
+  it('takes a CodeLens run as a run of chosen items', () => {
+    expect(wholeFolderRun({ include: undefined }, true)).toBe(false);
+  });
+});
+
+describe('presetProfiles (S14 criteria 5, 6, 12, 12a)', () => {
+  const active = (refusal?: string): ActivePresetRun => ({ profile: PROFILE, relativePath: '.run/Unit.run.xml', refusal: (kind) => (kind === 'coverage' ? refusal : undefined) });
+  const presetOf = (folder: string): ActivePresetRun | undefined => ({ app: active('PHPDBG'), lib: active('unmapped') })[folder];
+
+  it('gives each folder with an active preset its profile, with the filter only on a whole-folder run', () => {
+    expect(presetProfiles(['app', 'web'], 'run', true, presetOf)).toMatchObject({ profiles: new Map([['app', PROFILE]]), files: new Map([['app', '.run/Unit.run.xml']]) });
+    expect(presetProfiles(['app'], 'run', false, presetOf).profiles.get('app')).toEqual({ ...PROFILE, types: [], suites: [], groups: [], excludeGroups: [] });
+  });
+
+  it('says why the first preset that cannot run the kind stops the run, and nothing when each can', () => {
+    expect(presetProfiles(['web', 'app', 'lib'], 'coverage', true, presetOf).refusal).toBe('PHPDBG');
+    expect(presetProfiles(['app', 'lib'], 'run', true, presetOf).refusal).toBeUndefined();
+  });
+});
+
+describe('recordedPreset (S14 criterion 12)', () => {
+  const presets = [
+    { folder: '/app', relativePath: '.run/Unit.run.xml' },
+    { folder: '/lib', relativePath: '.run/Unit.run.xml' },
+  ];
+
+  it('finds the preset a run recorded for a folder by the folder and the file, whatever its label now', () => {
+    expect(recordedPreset({ '/app': '.run/Unit.run.xml', '/lib': '.run/Unit.run.xml' }, '/lib', presets)).toBe(presets[1]);
+  });
+
+  it('finds none for a folder the run recorded none for, or a file that is gone', () => {
+    expect(recordedPreset({ '/app': '.run/Unit.run.xml' }, '/lib', presets)).toBeUndefined();
+    expect(recordedPreset({ '/app': '.run/Gone.run.xml' }, '/app', presets)).toBeUndefined();
+    expect(recordedPreset(undefined, '/app', presets)).toBeUndefined();
+  });
+});
+
+describe('builtInRunProfile (S14 criteria 12, 12a)', () => {
+  it('keeps the active preset whole for a whole-folder run', () => {
+    expect(builtInRunProfile(PROFILE, true)).toEqual(PROFILE);
+  });
+
+  it('drops types, suites, groups and excluded groups for a run of chosen items, and keeps the values', () => {
+    expect(builtInRunProfile(PROFILE, false)).toEqual({ ...PROFILE, types: [], suites: [], groups: [], excludeGroups: [] });
+  });
+});
+
+describe('foreignTestsNotice (S14 criterion 8)', () => {
+  it('names the preset, its folder and the count of tests left out', () => {
+    expect(foreignTestsNotice('Unit', 'app', 3)).toBe('Testo: preset «Unit» runs only tests of app; 3 tests were left out.');
+  });
+});
+
+describe('the active preset of a folder (S14 criterion 11)', () => {
+  it('reads the stored relative paths by folder, dropping what is not a string', () => {
+    expect(readActivePresets({ '/app': '.run/Unit.run.xml', '/lib': 3 })).toEqual({ '/app': '.run/Unit.run.xml' });
+    expect(readActivePresets(undefined)).toEqual({});
+  });
+
+  it('stores a new active preset for one folder and keeps the others; Default removes the folder', () => {
+    const stored = { '/app': '.run/A.run.xml', '/lib': '.run/B.run.xml' };
+
+    expect(withActivePreset(stored, '/app', '.run/C.run.xml')).toEqual({ '/app': '.run/C.run.xml', '/lib': '.run/B.run.xml' });
+    expect(withActivePreset(stored, '/app', undefined)).toEqual({ '/lib': '.run/B.run.xml' });
+  });
+
+  it('finds the active preset among the folder presets by its file', () => {
+    const presets = [{ relativePath: '.run/A.run.xml' }, { relativePath: '.run/Unit.run.xml' }];
+
+    expect(activePreset('.run/Unit.run.xml', presets)).toBe(presets[1]);
+  });
+
+  it('falls back to Default when nothing is stored or the file is gone', () => {
+    expect(activePreset(undefined, [{ relativePath: '.run/A.run.xml' }])).toBeUndefined();
+    expect(activePreset('.run/Gone.run.xml', [{ relativePath: '.run/A.run.xml' }])).toBeUndefined();
+  });
+});

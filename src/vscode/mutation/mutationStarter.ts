@@ -10,7 +10,8 @@ import { containerRefusal, manifestRefusal } from '../../testo/infection/mutatio
 import { LiveMutationRuns, mutationStart } from '../../testo/infection/mutationStart';
 import type { MutateTarget } from '../../testo/infection/mutateTarget';
 import { readInfectionSettings } from '../../testo/infection/settings';
-import { recordedProfile, type TestoProfile } from '../../testo/profiles';
+import { recordedRunValues, type TestoProfile } from '../../testo/profiles';
+import type { ActivePresetRun } from '../../testo/runPresets/activePreset';
 import { PathMapper } from '../../testo/pathMapping';
 import { baseEnvironment } from '../../testo/profileRun';
 import { readManifestFile, recordOf } from '../../testo/runFolderFiles';
@@ -24,12 +25,17 @@ import { showSetupNotice } from './setupNotice';
 
 const WINDOWS_HOST = process.platform === 'win32';
 
+/** The run-time keys a mutation run takes in a folder, or why it must not start there (spec S14, criteria 5, 6). */
+export type FolderValues = (folder: vscode.WorkspaceFolder) => { readonly settings?: ProfileValues | undefined; readonly refusal?: string | undefined };
+
 /** Starts mutation testing of the processes of a Testo run and keeps the runs in progress (spec S9, criteria 1, 3–5). */
 export class MutationStarter {
   /** The mutation runs and reruns in progress by process: one Infection per process (criterion 5; `KI:TestoMutationService.kt:233`). */
   private readonly live = new LiveMutationRuns<{ readonly dir: string }>();
-  /** The named profiles, whose run-time keys a run that recorded one mutates with (spec S11, criterion 23). */
-  namedProfiles: () => readonly TestoProfile[] = () => [];
+  /** The named profiles and preset profiles, whose run-time keys a run that recorded one mutates with (spec S11, criterion 23). */
+  recordedProfiles: () => readonly TestoProfile[] = () => [];
+  /** The preset of a folder's file, while it is found: a built-in run that recorded it mutates with it (spec S14, criterion 12). */
+  presetRun: (folder: string, relativePath: string) => ActivePresetRun | undefined = () => undefined;
 
   constructor(
     private readonly archive: MutationArchive,
@@ -42,7 +48,7 @@ export class MutationStarter {
    * Without [given], the run-time keys of the named profile the run recorded, while it exists (spec S11, criterion 23).
    * Resolves the refusal it showed for the whole run, if any.
    */
-  async start(runFolder: string, afterProfileRun: boolean, given?: ProfileValues): Promise<string | undefined> {
+  async start(runFolder: string, afterProfileRun: boolean, given?: FolderValues): Promise<string | undefined> {
     const read = readManifestFile(recordOf(runFolder));
     const manifest = read.kind === 'manifest' ? read.manifest : undefined;
     const values = given ?? this.recordedValues(manifest);
@@ -145,8 +151,8 @@ export class MutationStarter {
     };
   }
 
-  private recordedValues(manifest: RunManifest | undefined): ProfileValues | undefined {
-    return recordedProfile(manifest?.profileName, this.namedProfiles())?.settings;
+  private recordedValues(manifest: RunManifest | undefined): FolderValues {
+    return (folder) => recordedRunValues(manifest ?? {}, folder.uri.fsPath, this.recordedProfiles(), this.presetRun, 'mutation');
   }
 
   private async startProcess(
@@ -154,7 +160,7 @@ export class MutationStarter {
     manifest: RunManifest | undefined,
     index: number,
     afterProfileRun: boolean,
-    values: ProfileValues | undefined,
+    values: FolderValues,
     busy: boolean,
     narrowed?: Pick<MutateTarget, 'filter' | 'title'>,
   ): Promise<string | undefined> {
@@ -180,11 +186,16 @@ export class MutationStarter {
     manifest: RunManifest | undefined,
     index: number,
     afterProfileRun: boolean,
-    values: ProfileValues | undefined,
+    values: FolderValues,
     busy: boolean,
   ): Promise<PreparedProcess | string | undefined> {
     const folder = vscode.workspace.workspaceFolders?.find((each) => each.name === manifest?.processes?.[index]?.folder);
-    const settings = folder === undefined ? undefined : readSettings(folder.uri, values);
+    const chosen = folder === undefined ? {} : values(folder);
+    if (chosen.refusal !== undefined) {
+      void vscode.window.showErrorMessage(chosen.refusal);
+      return chosen.refusal;
+    }
+    const settings = folder === undefined ? undefined : readSettings(folder.uri, chosen.settings);
     const paths = folder === undefined || settings === undefined ? undefined : runPathsOf(folder, settings);
     const decision = mutationStart({
       manifest,
@@ -231,7 +242,7 @@ export class MutationStarter {
       processIndex: index,
       variables: settings.env,
     });
-    const setting = settingReader(folder.uri, values);
+    const setting = settingReader(folder.uri, chosen.settings);
     return {
       manifest,
       toHost: (interpreterPath) => container.toHost(interpreterPath),

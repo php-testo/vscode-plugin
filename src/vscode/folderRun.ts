@@ -15,7 +15,7 @@ import { outputFolder } from '../testo/staging';
 import { testoNotFound } from '../testo/testoTask';
 import { runProcess, stopInContainer, type ProcessSpec } from '../testo/testoProcess';
 import { PhpLocator } from './phpLocator';
-import type { RunJob } from './runJob';
+import { profileFor, type RunJob } from './runJob';
 import { runPathsOf } from './runPaths';
 import { RunSession } from './runSession';
 import { readSettings, type TestoSettings } from './settings';
@@ -89,7 +89,7 @@ export class FolderRunner {
         settings.runnerOptions,
         executable,
         (processFolder) => outputFolder(processFolder, staged, mapper),
-        job.profile?.settings,
+        profileFor(job, folder)?.settings,
         job.mutation,
       );
       if (report?.notice !== undefined) {
@@ -172,7 +172,7 @@ export class FolderRunner {
 
   /** The settings, paths and Testo processes of [folder] in [job]; a Mutation-profile run drops the user's report flags (Q8). */
   planOf(job: RunJob, folder: vscode.WorkspaceFolder, targets: TestLocation[] | undefined) {
-    const read = readSettings(folder.uri, job.profile?.settings);
+    const read = readSettings(folder.uri, profileFor(job, folder)?.settings);
     const settings = job.mutation ? { ...read, runnerOptions: mutationRunnerOptions(read.runnerOptions) } : read;
     const { executable, config, cwd } = runPathsOf(folder, settings);
     const mapper = new PathMapper(settings.pathMappings.mappings, WINDOWS_HOST);
@@ -181,7 +181,7 @@ export class FolderRunner {
       job.scope === undefined
         ? buildInvocations(targets, cwd, options)
         : { processes: [{ leading: scopeInvocation(scopeInContainer(job.scope, (path) => mapper.toContainer(path)), options), selectors: [] }], targetLists: [[]], outside: [] };
-    const profiled = applyProfile(invocations.processes, invocations.targetLists, job.profile);
+    const profiled = applyProfile(invocations.processes, invocations.targetLists, profileFor(job, folder));
     return { settings, executable, cwd, mapper, invocations, profiled };
   }
 

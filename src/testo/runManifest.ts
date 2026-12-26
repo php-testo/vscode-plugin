@@ -54,6 +54,8 @@ export interface RunManifest extends Partial<RunEnding> {
   readonly profile: HistoryProfile;
   /** The named profile the run used, besides its profile id (spec S11, criterion 24). */
   readonly profileName?: string;
+  /** A run of a built-in profile: the active preset file of each workspace folder path that had one (spec S14, criterion 12). */
+  readonly presets?: Readonly<Record<string, string>>;
   /** The workspace folder paths of the run (S5 criterion 5). */
   readonly folders: readonly string[];
   readonly label: string;
@@ -101,6 +103,7 @@ function isManifest(v: Record<string, unknown>): v is Record<string, unknown> & 
   return (
     isProfile(v['profile']) &&
     optional(v['profileName'], (each) => typeof each === 'string') &&
+    optional(v['presets'], (each) => isRecord(each) && Object.values(each).every((file) => typeof file === 'string')) &&
     isStringList(v['folders']) &&
     typeof v['label'] === 'string' &&
     typeof v['startedAt'] === 'number' &&

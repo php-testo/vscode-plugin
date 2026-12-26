@@ -81,6 +81,14 @@ describe('readManifest (S7 criteria 3, 16)', () => {
     expect(readManifest(JSON.stringify({ ...named, profileName: 3 }))).toEqual({ kind: 'invalid' });
   });
 
+  it('reads the active preset file of each folder a built-in run used (S14 criterion 12), refusing other shapes', () => {
+    const preset = startManifest({ ...STARTED, presets: { '/w': '.run/Unit.run.xml' } });
+
+    expect(readManifest(JSON.stringify(preset))).toEqual({ kind: 'manifest', manifest: preset, complete: false });
+    expect(readManifest(JSON.stringify({ ...preset, presets: { '/w': 3 } }))).toEqual({ kind: 'invalid' });
+    expect(readManifest(JSON.stringify({ ...preset, presets: 'Unit' }))).toEqual({ kind: 'invalid' });
+  });
+
   it('reads a run.json that S5 wrote, with no format, as not a manifest', () => {
     expect(readManifest(JSON.stringify({ profile: 'run', folders: ['/w'] }))).toEqual({ kind: 'invalid' });
   });

@@ -1535,6 +1535,15 @@
           "scope": "resource",
           "markdownDescription": "The PHP interpreter that runs Testo. Empty: the PHP of DEVSENSE PHP Tools, else `#php.executablePath#`, `#php.validate.executablePath#` or `#php.debug.executablePath#`, else `php` on the `PATH`; under `#testo.commandPrefix#`, `php`. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file."
         },
+        "testo.phpInterpreters": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "scope": "resource",
+          "markdownDescription": "The PHP interpreter of each name a `.run.xml` preset of PhpStorm uses, as a name and the path of its PHP binary on this machine, e.g. `{ \"PHP 8.4\": \"/usr/bin/php8.4\" }`. A preset whose interpreter has no path here does not run."
+        },
         "testo.executable": {
           "type": "string",
           "default": "vendor/bin/testo",

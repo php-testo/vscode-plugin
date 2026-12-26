@@ -23,8 +23,14 @@ export interface RunJob {
   /** The outcomes of the copies of the abstract items the request holds. */
   readonly copies: CopyOutcomes;
   readonly processes: { next: number };
-  /** The named profile the run uses (spec S11, criterion 7). */
+  /** The named profile, or the preset, every folder of the run uses (spec S11, criterion 7; spec S14, criterion 7). */
   readonly profile?: TestoProfile;
+  /** A built-in run: the profile of each folder that has an active preset (spec S14, criteria 12, 12a). */
+  readonly folderProfiles?: ReadonlyMap<vscode.WorkspaceFolder, TestoProfile>;
+  /** The preset file of each folder in {@link folderProfiles}, which the run records (spec S14, criterion 12). */
+  readonly presetFiles?: ReadonlyMap<vscode.WorkspaceFolder, string>;
+  /** Why the run must stop before any process: an active preset cannot run its kind (spec S14, criteria 5, 6). */
+  readonly refusal?: string;
   /** Set when the run begins. */
   reports: ReportRun | undefined;
   /** Hears the run's events: gives them to each of {@link listeners}. */
@@ -48,6 +54,20 @@ export interface RunJob {
 export function listening(observer: RunObserver): Pick<RunJob, 'observer' | 'listeners'> {
   const listeners = [observer];
   return { observer: fanOut(listeners), listeners };
+}
+
+/** The profile [folder] runs under in [job]; undefined: the folder settings. */
+export function profileFor(job: RunJob, folder: vscode.WorkspaceFolder): TestoProfile | undefined {
+  return job.profile ?? job.folderProfiles?.get(folder);
+}
+
+/**
+ * The one profile of [job] as a whole, for its record and what follows the run: the named profile or preset, else the
+ * active preset of its first folder.
+ */
+export function jobProfile(job: RunJob): TestoProfile | undefined {
+  const [first] = job.byFolder.keys();
+  return job.profile ?? (first === undefined ? undefined : job.folderProfiles?.get(first));
 }
 
 export function profileOf(job: RunJob): HistoryProfile {

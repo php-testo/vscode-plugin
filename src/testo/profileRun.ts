@@ -31,9 +31,13 @@ export function skippedTypeNotice(item: string, name: string, type: string): str
   return `Skipped ${item}: profile ${name} leaves out type ${type}.`;
 }
 
+/** A key of a profile's settings: true makes its `env` replace the folder's (spec S14, criterion 3: a preset's own variables). */
+export const ENV_REPLACES = 'envReplaces';
+
 /**
  * Reads a run-time key as a run under a profile with [settings] does (criterion 7): the profile's value over the
- * folder's from [folder]; `env` merged by variable name, the profile's winning, names compared as [namesIgnoreCase] says.
+ * folder's from [folder]; `env` merged by variable name, the profile's winning, names compared as [namesIgnoreCase] says,
+ * unless {@link ENV_REPLACES} is set.
  */
 export function profileSettings(
   folder: (key: string) => unknown,
@@ -47,6 +51,9 @@ export function profileSettings(
     const value = settings[key];
     if (key !== 'env') {
       return value;
+    }
+    if (settings[ENV_REPLACES] === true) {
+      return stringRecord(value);
     }
     return mergeEnvironment(stringRecord(folder(key)), stringRecord(value), namesIgnoreCase);
   };

@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 import { historyRow, isMutableRun, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
-import { NO_RUN_SHOWN, repeatNotice, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
+import { NO_RUN_SHOWN, repeatNotice, repeatPreset, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
@@ -41,6 +41,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   private readonly subscriptions: { dispose(): void }[];
   /** The runner of the named profile [name] of [kind], while one exists (spec S11, criterion 24). */
   namedRunner: (name: string, kind: HistoryProfile) => ProfileRunner | undefined = () => undefined;
+  /** The built-in runner of [kind] with the presets a run recorded, by folder (spec S14, criteria 12, 12a). */
+  presetRunner: ((presets: Readonly<Record<string, string>>, kind: HistoryProfile) => ProfileRunner) | undefined;
 
   constructor(
     private readonly reports: ReportService,
@@ -48,8 +50,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     private readonly clock: ReplayClock,
     private readonly tree: TestTree,
     private readonly profiles: ReadonlyMap<HistoryProfile, ProfileRunner>,
-    /** Runs a CodeLens scope again (S7 0.6, criterion 17). */
-    private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope) => Promise<void>,
+    /** Runs a CodeLens scope again (S7 0.6, criterion 17), with the presets the run recorded (spec S14, criterion 12). */
+    private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope, presets: Readonly<Record<string, string>> | undefined) => Promise<void>,
     /** Whether a run is in progress, one whose folder could not be made included (criterion 14). */
     private readonly running: () => boolean,
     /** Whether a mutation run of [run] wrote its HTML report (S9 criterion 2). */
@@ -209,12 +211,14 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     if (rebuilt.kind === 'scope') {
       const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(rebuilt.folder.path));
       if (folder !== undefined) {
-        await this.runScope(folder, rebuilt.scope);
+        await this.runScope(folder, rebuilt.scope, manifest.manifest.presets);
       }
       return;
     }
+    const preset = this.presetRunner === undefined ? undefined : repeatPreset(manifest.manifest, kind);
     const target = repeatTarget(manifest.manifest, new Set(this.profiles.keys()), (name, named) => this.namedRunner(name, named) !== undefined, kind);
-    const start = 'named' in target ? this.namedRunner(target.named, target.kind) : this.profiles.get(target.builtIn);
+    const start =
+      preset !== undefined ? this.presetRunner?.(preset.presets, preset.kind) : 'named' in target ? this.namedRunner(target.named, target.kind) : this.profiles.get(target.builtIn);
     if (start === undefined) {
       return;
     }

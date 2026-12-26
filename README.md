@@ -176,6 +176,12 @@ The extension is a preview: settings and views may still change between versions
   with the flag or variable each field produces. An unset field shows the folder's value greyed. Save writes each list
   back to the settings it came from; Run saves and runs the shown configuration. A run of a named configuration keeps
   its name: repeating it, mutating it and its **Mutation Options…** use that configuration while it exists.
+- **Run presets.** Each Testo run configuration PhpStorm stores as a project file (`*.run.xml` of a workspace folder,
+  outside `vendor` and `node_modules`) shows under its name in the Test Explorer run menus of Run, Debug, Coverage and
+  Mutation, and in **Run with Configuration…** of the Tests view. It runs the folder's tests with the preset's values:
+  a value the file leaves out takes PhpStorm's default, not the folder's. The PHP interpreter a preset names runs
+  through the path `testo.phpInterpreters` gives that name; without one the run does not start. A file that is not
+  well-formed XML is left out with a warning.
 - **Settings.** The Settings section of the Testo sidebar, collapsed at first, edits the main options of a workspace
   folder in one row each: the PHP interpreter (the detected one, the paths already typed, or **Browse…**), interpreter
   options, the Testo executable, the configuration file, the working directory, test runner options, the coverage
@@ -209,6 +215,7 @@ The extension is a preview: settings and views may still change between versions
 | Setting | Default | Meaning |
 |---|---|---|
 | `testo.php` | empty | The PHP interpreter. Empty: the PHP of DEVSENSE PHP Tools, else `php.executablePath`, `php.validate.executablePath` or `php.debug.executablePath`, else `php` on the `PATH` (under `testo.commandPrefix`, `php`); the Testo output channel names the one it runs. On Windows, give the path of `php.exe` when `php` on the `PATH` is a `.bat` file. |
+| `testo.phpInterpreters` | `{}` | The PHP binary of each interpreter name the `.run.xml` presets use, e.g. `{ "PHP 8.4": "/usr/bin/php8.4" }`. |
 | `testo.executable` | `vendor/bin/testo` | The Testo script, relative to the workspace folder or absolute. It always runs through PHP. |
 | `testo.config` | empty | The configuration file, passed as `--config`. Empty: Testo reads `testo.php` from the working directory. |
 | `testo.cwd` | empty | The directory Testo runs in. Empty: the directory of `testo.config` when it is named `testo.php`, else the nearest folder above the Testo script that holds `testo.php` or `composer.json`, else the workspace folder. |

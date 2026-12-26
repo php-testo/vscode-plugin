@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { mutationCoverageSettings, planRefusal } from '../testo/infection/mutationProfile';
 import { baseEnvironment } from '../testo/profileRun';
-import type { TestoProfile } from '../testo/profiles';
+import type { ProfileKind, TestoProfile } from '../testo/profiles';
+import { presetProfiles, wholeFolderRun, type ActivePresetRun } from '../testo/runPresets/activePreset';
 import { debugRefusal } from '../testo/containerCommand';
 import { debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, eitherStop, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
@@ -14,7 +15,7 @@ import type { ReportService } from './reports';
 import { CoverageJob, CoverageStore } from './coverage';
 import { FolderRunner } from './folderRun';
 import { PhpLocator } from './phpLocator';
-import { EXTENSION_VERSION, listening, profileOf, testoVersion, type RunJob } from './runJob';
+import { EXTENSION_VERSION, jobProfile, listening, profileFor, profileOf, testoVersion, type RunJob } from './runJob';
 import { RunRequests } from './runRequest';
 import { silentObserver, type RunObserver } from '../testo/runObserver';
 import { phpDebugInstalled, showDebugError, startDebugSession } from './debugSession';
@@ -22,6 +23,9 @@ import { readDebugPort, readSettings, type ProfileValues } from './settings';
 import type { TestTree } from './testTree';
 
 const WINDOWS_HOST = process.platform === 'win32';
+
+/** The active preset of a folder as a run takes it; a repeat of a preset run gives that preset in place of the active one. */
+export type PresetOf = (folder: vscode.WorkspaceFolder) => ActivePresetRun | undefined;
 
 /** Runs Testo for a Test Explorer request and reports what it says back onto the tree. */
 export class TestRunner {
@@ -34,7 +38,10 @@ export class TestRunner {
   shownProfile: ProfileValues | undefined;
 
   /** Hears of the run folder of each ended run of the Mutation profile, and of its named profile's run-time keys. */
-  mutationRunEnded: ((runFolder: string, values: ProfileValues | undefined) => void) | undefined;
+  mutationRunEnded: ((runFolder: string, valuesOf: (folder: vscode.WorkspaceFolder) => ProfileValues | undefined) => void) | undefined;
+
+  /** The active preset of a folder, which its runs with a built-in profile use (spec S14, criterion 12). */
+  activePreset: PresetOf | undefined;
 
   constructor(
     private readonly controller: vscode.TestController,
@@ -50,14 +57,20 @@ export class TestRunner {
   }
 
   /** Runs [request]; under a named [profile], with its filter and run-time keys (spec S11, criterion 7). */
-  async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
-    await this.runJob(this.startJob(request, undefined, undefined, profile), token);
+  async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
+    const job = this.startJob(request, 'run', undefined, undefined, profile, undefined, presetOf);
+    if (this.refused(job, job.refusal)) {
+      return;
+    }
+    await this.runJob(job, token);
   }
 
   /** Runs [scope] from a CodeLens in one Testo process of [folder], under a test run of its own (spec S2, 29–31). */
-  async runScope(folder: vscode.WorkspaceFolder, scope: RunScope): Promise<void> {
-    const started = this.startJob(new vscode.TestRunRequest(), undefined, scopeTitle(scope));
-    const job: RunJob = { ...started, byFolder: new Map([[folder, undefined]]), scope };
+  async runScope(folder: vscode.WorkspaceFolder, scope: RunScope, presetOf?: PresetOf): Promise<void> {
+    const job: RunJob = { ...this.startJob(new vscode.TestRunRequest(), 'run', undefined, scopeTitle(scope), undefined, folder, presetOf), scope };
+    if (this.refused(job, job.refusal)) {
+      return;
+    }
     await this.runJob(job, job.run.token);
   }
 
@@ -72,16 +85,23 @@ export class TestRunner {
   }
 
   /** Runs a request with coverage and adds the coverage of Testo's reports to the run (spec S6). */
-  async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
-    await this.coverageJob(this.startJob(request, undefined, undefined, profile), token);
+  async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
+    const job = this.startJob(request, 'coverage', undefined, undefined, profile, undefined, presetOf);
+    if (this.refused(job, job.refusal)) {
+      return;
+    }
+    await this.coverageJob(job, token);
   }
 
   /**
    * Runs [request] as a coverage run that writes the reports Infection reads, refused before any process when a folder
    * would get more than one; once it ended, [mutationRunEnded] hears of its run folder (spec S9, criterion 1).
    */
-  async mutation(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
-    const job: RunJob = { ...this.startJob(request, undefined, undefined, profile), mutation: true };
+  async mutation(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
+    const job: RunJob = { ...this.startJob(request, 'mutation', undefined, undefined, profile, undefined, presetOf), mutation: true };
+    if (this.refused(job, job.refusal)) {
+      return;
+    }
     const counts = [...job.byFolder].map(([folder, targets]) => this.folders.planOf(job, folder, targets).profiled.processes.length);
     if (this.refused(job, planRefusal(counts))) {
       return;
@@ -89,13 +109,13 @@ export class TestRunner {
     await this.coverageJob(job, token);
     const folder = job.reports?.path;
     if (folder !== undefined) {
-      this.mutationRunEnded?.(folder, job.profile?.settings);
+      this.mutationRunEnded?.(folder, (each) => profileFor(job, each)?.settings);
     }
   }
 
   private async coverageJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
     const adjust = job.mutation ? mutationCoverageSettings : undefined;
-    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, Date.now(), this.tree, job.profile?.settings, adjust);
+    job.coverage = new CoverageJob(job.run, this.coverageStore, job.observer, Date.now(), this.tree, (folder) => profileFor(job, folder)?.settings, adjust);
     const stop = eitherStop(token, job.run.token);
     this.begin(job);
     try {
@@ -108,7 +128,7 @@ export class TestRunner {
 
   /** The `testo.commandPrefix` of each folder of [job]. */
   private prefixesOf(job: RunJob): (readonly string[])[] {
-    return [...job.byFolder.keys()].map((folder) => readSettings(folder.uri, job.profile?.settings).commandPrefix);
+    return [...job.byFolder.keys()].map((folder) => readSettings(folder.uri, profileFor(job, folder)?.settings).commandPrefix);
   }
 
   /** Ends [job] before it starts any process when [refusal] says why it must not run (S10 criterion 22). */
@@ -123,10 +143,10 @@ export class TestRunner {
   }
 
   /** Runs a request under one PHP Debug session that Xdebug in every Testo process connects to. */
-  async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile): Promise<void> {
+  async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
     const port = readDebugPort();
-    const job = this.startJob(request, port, undefined, profile);
-    if (this.refused(job, debugRefusal(this.prefixesOf(job)))) {
+    const job = this.startJob(request, 'debug', port, undefined, profile, undefined, presetOf);
+    if (this.refused(job, job.refusal ?? debugRefusal(this.prefixesOf(job)))) {
       return;
     }
     let end: DebugRunEnd = 'cancelled';
@@ -141,7 +161,7 @@ export class TestRunner {
         port,
         interpreters: await Promise.all(
           [...job.byFolder.keys()].map(async (folder) => {
-            const settings = readSettings(folder.uri, job.profile?.settings);
+            const settings = readSettings(folder.uri, profileFor(job, folder)?.settings);
             return { php: await this.phpLocator.binaryOf(folder, settings), phpOptions: settings.phpOptions, env: settings.env };
           }),
         ),
@@ -166,12 +186,29 @@ export class TestRunner {
     }
   }
 
-  private startJob(request: vscode.TestRunRequest, debugPort: number | undefined, name?: string, profile?: TestoProfile): RunJob {
+  /**
+   * A new job of [kind] for [request], or for a CodeLens run of [scopeFolder]; without a named [profile], each folder
+   * with an active preset runs under it, refused when the preset cannot run [kind] (spec S14, criteria 5, 6, 12, 12a).
+   */
+  private startJob(
+    request: vscode.TestRunRequest,
+    kind: ProfileKind,
+    debugPort: number | undefined,
+    name?: string,
+    profile?: TestoProfile,
+    scopeFolder?: vscode.WorkspaceFolder,
+    presetOf?: PresetOf,
+  ): RunJob {
     const items = this.requests.itemsToRun(request);
+    const byFolder = scopeFolder === undefined ? this.requests.targetsByFolder(items) : new Map([[scopeFolder, undefined]]);
+    const presets = profile === undefined ? presetProfiles(byFolder.keys(), kind, wholeFolderRun(request, scopeFolder !== undefined), (folder) => (presetOf ?? this.activePreset)?.(folder)) : undefined;
     return {
       request,
       run: this.controller.createTestRun(request, name),
-      byFolder: this.requests.targetsByFolder(items),
+      byFolder,
+      ...(presets === undefined || presets.profiles.size === 0 ? {} : { folderProfiles: presets.profiles }),
+      ...(presets === undefined || presets.files.size === 0 ? {} : { presetFiles: presets.files }),
+      ...(presets?.refusal === undefined ? {} : { refusal: presets.refusal }),
       started: new StartedTests(),
       copies: copyOutcomes(this.tree, items ?? this.tree.roots()),
       processes: { next: 0 },
@@ -187,18 +224,20 @@ export class TestRunner {
   /** The run begins: its reports folder is made and the views hear of it. */
   private begin(job: RunJob): void {
     const folders = [...job.byFolder.keys()].map((folder) => folder.uri.fsPath);
+    const named = jobProfile(job);
     job.reports = this.reports?.startRun({
       profile: profileOf(job),
       ...(job.profile === undefined ? {} : { profileName: job.profile.name }),
+      ...(job.profile !== undefined || job.presetFiles === undefined ? {} : { presets: Object.fromEntries([...job.presetFiles].map(([folder, file]) => [folder.uri.fsPath, file])) }),
       folders,
       ...this.requests.recordedRequest(job),
-      versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()], job.profile?.settings) },
+      versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()], named?.settings) },
     });
     if (job.reports !== undefined) {
       job.staging = new RunStaging(job.reports.id, nodeStagingFs);
     }
     job.began = true;
-    this.shownProfile = job.profile?.settings;
+    this.shownProfile = named?.settings;
     if (job.reports !== undefined) {
       job.listeners.push(job.reports.recording);
     }

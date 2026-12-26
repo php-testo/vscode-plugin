@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configurationChoices, diffProfiles, profileLabel, recordedProfile, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
+import { configurationChoices, diffProfiles, profileLabel, recordedProfile, recordedRunValues, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -248,6 +248,32 @@ describe('recordedProfile (S11 criteria 23, 24)', () => {
     expect(recordedProfile('Db', [profile('Api'), db])).toBe(db);
     expect(recordedProfile('Gone', [db])).toBeUndefined();
     expect(recordedProfile(undefined, [db])).toBeUndefined();
+  });
+});
+
+describe('recordedRunValues (S11 criterion 23; S14 criteria 5, 6, 12)', () => {
+  const db = profile('Db', { settings: { 'infection.threads': 'max' } });
+  const unit = profile('Unit', { settings: { 'infection.threads': '4' } });
+  const presets: Readonly<Record<string, { profile: TestoProfile; refusal: (kind: string) => string | undefined }>> = {
+    '/app\n.run/Unit.run.xml': { profile: unit, refusal: () => undefined },
+    '/app\n.run/Docker.run.xml': { profile: unit, refusal: (kind) => (kind === 'mutation' ? 'no PHP for «PHP in Docker»' : undefined) },
+  };
+  const presetRun = (folder: string, relativePath: string) => presets[`${folder}\n${relativePath}`];
+
+  it('gives the values of the named profile a run recorded, while it exists', () => {
+    expect(recordedRunValues({ profileName: 'Db' }, '/app', [db], presetRun, 'mutation')).toEqual({ settings: db.settings });
+    expect(recordedRunValues({ profileName: 'Gone' }, '/app', [db], presetRun, 'mutation')).toEqual({});
+  });
+
+  it('gives the values of the preset a run recorded for the folder, while its file is found', () => {
+    expect(recordedRunValues({ presets: { '/app': '.run/Unit.run.xml' } }, '/app', [db], presetRun, 'mutation')).toEqual({ settings: unit.settings });
+    expect(recordedRunValues({ presets: { '/app': '.run/Gone.run.xml' } }, '/app', [db], presetRun, 'mutation')).toEqual({});
+    expect(recordedRunValues({ presets: { '/lib': '.run/Unit.run.xml' } }, '/app', [db], presetRun, 'mutation')).toEqual({});
+    expect(recordedRunValues({}, '/app', [db], presetRun, 'mutation')).toEqual({});
+  });
+
+  it('says why the recorded preset cannot run the kind (criteria 5, 6)', () => {
+    expect(recordedRunValues({ presets: { '/app': '.run/Docker.run.xml' } }, '/app', [], presetRun, 'mutation')).toEqual({ refusal: 'no PHP for «PHP in Docker»' });
   });
 });
 

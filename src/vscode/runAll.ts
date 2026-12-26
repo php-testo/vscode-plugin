@@ -11,7 +11,8 @@ import { runWithConfiguration } from './resultsMenu';
  */
 export function registerRunAll(
   builtIn: Readonly<Record<ProfileKind, vscode.TestRunProfile>>,
-  named: NamedProfiles,
+  /** The named profiles and the presets (spec S14, criterion 7). */
+  named: Pick<NamedProfiles, 'list' | 'find'>,
   editConfigurations: () => void,
 ): vscode.Disposable[] {
   const kinds: readonly ProfileKind[] = ['run', 'debug', 'coverage', 'mutation'];

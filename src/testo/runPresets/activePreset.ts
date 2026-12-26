@@ -1,0 +1,84 @@
+import { isRecord } from '../jsonShape';
+import type { ProfileKind, TestoProfile } from '../profiles';
+
+/**
+ * Whether a built-in run of [request] runs each folder whole (criterion 12a): Run All, with or without excluded tests;
+ * a run of chosen items or a CodeLens [scope] is not, whatever files it holds.
+ */
+export function wholeFolderRun(request: { readonly include?: readonly unknown[] | undefined; readonly exclude?: readonly unknown[] | undefined }, scope = false): boolean {
+  return !scope && request.include === undefined;
+}
+
+/** A folder's active preset as a run takes it: its profile, and why a run of a kind must stop before it starts. */
+export interface ActivePresetRun {
+  readonly profile: TestoProfile;
+  /** The preset file, relative to its folder: what a run records (criterion 12). */
+  readonly relativePath: string;
+  refusal(kind: ProfileKind): string | undefined;
+}
+
+/**
+ * The profile of each of [folders] that has an active preset by [presetOf] (criteria 12, 12a), with its filter only on a
+ * [whole] run, and its file; and why the first such preset cannot run [kind] (criteria 5, 6).
+ */
+export function presetProfiles<F>(
+  folders: Iterable<F>,
+  kind: ProfileKind,
+  whole: boolean,
+  presetOf: (folder: F) => ActivePresetRun | undefined,
+): { readonly profiles: Map<F, TestoProfile>; readonly files: Map<F, string>; readonly refusal: string | undefined } {
+  const profiles = new Map<F, TestoProfile>();
+  const files = new Map<F, string>();
+  let refusal: string | undefined;
+  for (const folder of folders) {
+    const active = presetOf(folder);
+    if (active !== undefined) {
+      profiles.set(folder, builtInRunProfile(active.profile, whole));
+      files.set(folder, active.relativePath);
+      refusal ??= active.refusal(kind);
+    }
+  }
+  return { profiles, files, refusal };
+}
+
+/**
+ * The preset that [recorded] names for [folder] among [presets], by folder and file, so a new label does not lose it
+ * (criterion 12); undefined when the run recorded none there or the file is gone.
+ */
+export function recordedPreset<P extends { readonly folder: string; readonly relativePath: string }>(
+  recorded: Readonly<Record<string, string>> | undefined,
+  folder: string,
+  presets: readonly P[],
+): P | undefined {
+  const file = recorded?.[folder];
+  return file === undefined ? undefined : presets.find((preset) => preset.folder === folder && preset.relativePath === file);
+}
+
+/** The profile a built-in run takes from a folder's active preset (criteria 12, 12a): its filter only on a whole-folder run. */
+export function builtInRunProfile(preset: TestoProfile, wholeFolder: boolean): TestoProfile {
+  return wholeFolder ? preset : { ...preset, types: [], suites: [], groups: [], excludeGroups: [] };
+}
+
+/** The notice of a preset run that left out [count] tests of other folders than [folder] (criterion 8). */
+export function foreignTestsNotice(name: string, folder: string, count: number): string {
+  return `Testo: preset «${name}» runs only tests of ${folder}; ${String(count)} tests were left out.`;
+}
+
+/** The active preset of each folder as `workspaceState` keeps it: the folder's path to the preset file's relative path. */
+export type ActivePresets = Readonly<Record<string, string>>;
+
+/** [raw] from `workspaceState`, checked. */
+export function readActivePresets(raw: unknown): ActivePresets {
+  return isRecord(raw) ? Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {};
+}
+
+/** The preset of [presets] stored as active by its file; undefined is «Default», also when the file is gone (criterion 11). */
+export function activePreset<T extends { readonly relativePath: string }>(stored: string | undefined, presets: readonly T[]): T | undefined {
+  return stored === undefined ? undefined : presets.find((preset) => preset.relativePath === stored);
+}
+
+/** [stored] with [relativePath] as the active preset of [folder]; undefined makes «Default» active there (criterion 11). */
+export function withActivePreset(stored: ActivePresets, folder: string, relativePath: string | undefined): ActivePresets {
+  const others = Object.entries(stored).filter(([each]) => each !== folder);
+  return Object.fromEntries(relativePath === undefined ? others : [...others, [folder, relativePath]]);
+}

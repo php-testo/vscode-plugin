@@ -7,7 +7,6 @@ import type { MutationViewRow } from '../../testo/infection/view';
 import type { ListedRun } from '../../testo/runFolders';
 import type { TestoProfile } from '../../testo/profiles';
 import type { PhpLocator } from '../phpLocator';
-import type { ProfileValues } from '../settings';
 import { MutateFiles } from './mutateFiles';
 import { MutationCommands, type StartedMutationRun } from './mutationCommands';
 import { MutationDocuments } from './mutationDocuments';
@@ -17,12 +16,13 @@ import { MutationReportTabs } from './mutationReport';
 import { MutationMarks } from './mutationMarks';
 import { MutationOpeners } from './mutationOpeners';
 import { MutationReruns } from './mutationReruns';
-import { MutationStarter } from './mutationStarter';
+import { MutationStarter, type FolderValues } from './mutationStarter';
 import { MutationTests } from './mutationTests';
 import { MUTATIONS_VIEW_ID, MutationsView, type MutationsTreeRow } from './mutationsView';
 import { MutationRunsView, type MutationRunRow } from './mutationRunsView';
 import { MutationSetup } from './mutationSetup';
 import type { SetupCheck } from '../../testo/infection/setupChecks';
+import type { ActivePresetRun } from '../../testo/runPresets/activePreset';
 
 /** What the extension tests read of mutation testing: the Mutations view and the editor marks. */
 export interface MutationsApi {
@@ -63,6 +63,10 @@ export interface MutationHost {
   readonly openOptions: (target: FormTarget) => void;
   readonly optionsFallback: () => string;
   readonly namedProfiles: () => readonly TestoProfile[];
+  /** The named profiles and preset profiles, which a recorded run names (spec S11, criterion 23). */
+  readonly recordedProfiles: () => readonly TestoProfile[];
+  /** The preset of a folder's file, while it is found (spec S14, criterion 12). */
+  readonly presetRun: (folder: string, relativePath: string) => ActivePresetRun | undefined;
   readonly coverageProfile: vscode.TestRunProfile;
   /** The built-in Mutation profile, which the setup list starts (spec S13, criterion 13). */
   readonly mutationProfile: vscode.TestRunProfile;
@@ -75,7 +79,7 @@ export interface Mutations {
   readonly disposables: readonly { dispose(): void }[];
   readonly api: MutationsApi;
   /** Starts mutation testing of the processes of a run: after a Mutation profile run, or from «Mutate». */
-  start(runFolder: string, afterProfileRun: boolean, values?: ProfileValues): Promise<string | undefined>;
+  start(runFolder: string, afterProfileRun: boolean, values?: FolderValues): Promise<string | undefined>;
   /** The Testo run in [runFolder] was deleted: its mutation runs leave the view and the marks. */
   runRemoved(runFolder: string): void;
 }
@@ -107,7 +111,8 @@ export function registerMutations(host: MutationHost): Mutations {
   commands.optionsFallback = host.optionsFallback;
   commands.optionsProfiles = () => host.namedProfiles().map((profile) => profile.name);
   const starter = new MutationStarter(archive, commands, host.phpLocator);
-  starter.namedProfiles = host.namedProfiles;
+  starter.recordedProfiles = host.recordedProfiles;
+  starter.presetRun = host.presetRun;
   const reruns = new MutationReruns(view, starter);
   commands.stopRerun = (dir) => reruns.stop(dir);
   const reportTabs = new MutationReportTabs();
