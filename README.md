@@ -127,7 +127,8 @@ code --install-extension Testo.testo-vscode
   `#[Test]` method, a data provider and a `#[Bench]` method, with tab stops. The `use` of the attribute is added
   after the other imports, or after the namespace or the `declare` statements; when its short name is taken by another
   class, the fully qualified name is written instead. **Source Action… › Generate Testo Test Method** adds an empty
-  `#[Test]` method after the member at the cursor, or after the last member.
+  `#[Test]` method after the member at the cursor, or after the last member. Inside a string of `#[Group(…)]`,
+  completion offers the group names the folder's tests use, less those the attribute already holds.
   **Testo: New Test…** in a folder's context menu creates `<Name>Test.php` with the namespace composer.json's PSR-4
   map gives that folder. **Testo: New Test for Class** (editor or Explorer) creates the test of a class that is not a
   Testo test, with an empty `#[Test]` method per chosen public method, in the first `autoload-dev` folder by default.

@@ -288,8 +288,11 @@ function folderSnapshot(folder: vscode.WorkspaceFolder, multiRoot: boolean): Fol
   };
 }
 
-/** The `#[Group]` names of the test tree: the tags of its items (spec S2, criteria 11, 25). */
-export function groupNames(controller: vscode.TestController): string[] {
+/**
+ * The `#[Group]` names of the test tree: the tags of its items (spec S2, criteria 11, 25); with [folder], only of the
+ * files in that workspace folder (spec S20, criterion 10).
+ */
+export function groupNames(controller: vscode.TestController, folder?: vscode.WorkspaceFolder): string[] {
   const names = new Set<string>();
   const visit = (items: vscode.TestItemCollection): void => {
     items.forEach((item) => {
@@ -299,6 +302,15 @@ export function groupNames(controller: vscode.TestController): string[] {
       visit(item.children);
     });
   };
-  visit(controller.items);
+  if (folder === undefined) {
+    visit(controller.items);
+  } else {
+    controller.items.forEach((item) => {
+      if (item.uri !== undefined && vscode.workspace.getWorkspaceFolder(item.uri)?.index === folder.index) {
+        item.tags.forEach((tag) => names.add(tag.id));
+        visit(item.children);
+      }
+    });
+  }
   return [...names];
 }

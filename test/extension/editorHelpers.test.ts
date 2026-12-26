@@ -262,4 +262,23 @@ describe('Testo editor helpers (spec S8)', () => {
       assert.equal(badge(uri), 'T');
     });
   });
+
+  describe('group names in #[Group] (spec S20, criteria 10-11)', () => {
+    afterEach(async () => {
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
+    it('offers in a fixture test file a group used in another file, replacing the string content', async () => {
+      const document = await vscode.workspace.openTextDocument(fixture('tests/GreeterTest.php'));
+      const editor = await vscode.window.showTextDocument(document);
+      const anchor = document.getText().indexOf('#[Test]');
+      await editor.edit((edit) => { edit.replace(new vscode.Range(document.positionAt(anchor), document.positionAt(anchor + '#[Test]'.length)), "#[Test, \\Testo\\Filter\\Group('x')]"); });
+      const caret = document.positionAt(document.getText().indexOf("Group('x") + "Group('".length);
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, caret, "'");
+      const group = list.items.find((item) => typeof item.label !== 'string' && item.label.label === 'arithmetic' && item.label.description === 'Testo group');
+      assert.ok(group, 'the group of CalculatorTest.php is offered');
+      assert.ok(group.range instanceof vscode.Range, 'the item replaces a range');
+      assert.equal(document.getText(group.range), 'x');
+    });
+  });
 });
