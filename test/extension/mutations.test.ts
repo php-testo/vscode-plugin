@@ -320,6 +320,21 @@ describe('the Mutation Runs view (S15.1)', () => {
 
   const rowOf = (dir: string) => api.mutations.runRows().find((row) => row.dir === dir);
 
+  /** Settles on the view's next change event; rejects when none comes, as `runRows()` re-reads and cannot show one. */
+  function nextChange(what: string): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        listener.dispose();
+        reject(new Error(`the view did not change on ${what}`));
+      }, 5000);
+      const listener = api.mutations.onDidChangeRunRows(() => {
+        clearTimeout(timer);
+        listener.dispose();
+        resolve();
+      });
+    });
+  }
+
   // Criteria 2-4: a kept mutation run of a Testo run is a row; a click shows it, and its row says so.
   it('lists a kept mutation run of the history and shows it on a click', async function () {
     this.timeout(180000);
@@ -346,7 +361,19 @@ describe('the Mutation Runs view (S15.1)', () => {
     const summary = fs.readFileSync(path.join(dir, 'mutation.json'));
     fs.rmSync(dir, { recursive: true, force: true });
 
-    await vscode.commands.executeCommand('testo.mutationRuns.show', dir);
+    const window = vscode.window as { showErrorMessage: unknown };
+    const original = window.showErrorMessage;
+    const errors: string[] = [];
+    window.showErrorMessage = (message: string) => {
+      errors.push(message);
+      return Promise.resolve(undefined);
+    };
+    try {
+      await vscode.commands.executeCommand('testo.mutationRuns.show', dir);
+    } finally {
+      window.showErrorMessage = original;
+    }
+    assert.deepEqual(errors, [`Cannot read the mutation run in ${dir}.`]);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'mutation.json'), summary);
     assert.equal(rowOf(dir), undefined);
@@ -368,6 +395,56 @@ describe('the Mutation Runs view (S15.1)', () => {
     await redrawn;
     await vscode.commands.executeCommand('testo.history.keep');
     fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    assert.equal(rowOf(dir), undefined);
+  });
+
+  // Criterion 7: a mutation run that starts is a running row at once, and the same row once it finished and was kept.
+  it('changes when a mutation run starts and when it finishes', async function () {
+    this.timeout(180000);
+    const { p0 } = await freshRun();
+    const dir = path.join(p0, 'infection', '1000');
+    const run = new MutationRun();
+    run.expected = 19;
+    let end: (result: MutationRunResult) => void = () => undefined;
+    const finished = new Promise<MutationRunResult>((resolve) => { end = resolve; });
+
+    const started = nextChange('the start');
+    void api.mutations.follow({ kind: 'started', dir, run, finished, stop: () => Promise.resolve({ kind: 'stopped', exitCode: null }), holdsProcess: false }, 'All tests');
+    await started;
+    assert.equal(rowOf(dir)?.icon, 'running');
+
+    // What the launch leaves in the folder before it settles: the kept run.
+    assert.equal(keptRun({}, p0), dir);
+    const ended = nextChange('the end');
+    end({ run, info: { title: 'All tests', startedAt: 1_000, finishedAt: 13_000, exitCode: 0, stopped: false, rerunStopped: false, unconfirmedAt: 0, localPaths: new Map(), fingerprints: new Map() }, outcome: { kind: 'exited', exitCode: 0 }, fate: 'keep' });
+    await finished;
+    await ended;
+    assert.equal(rowOf(dir)?.icon, 'failed');
+  });
+
+  // Criterion 7: Discard of a Testo run is a change of the history; Clear History takes its mutation runs away.
+  it('changes on Discard and on Clear History of a Testo run', async function () {
+    this.timeout(180000);
+    const { p0 } = await freshRun();
+    const dir = keptRun({}, p0);
+    // A newer run for the panel to show, as Clear History leaves the shown run in place.
+    await freshRun();
+    assert.ok(rowOf(dir) !== undefined);
+
+    const discarded = nextChange('Discard');
+    await vscode.commands.executeCommand('testo.history.discard');
+    await discarded;
+
+    const window = vscode.window as { showWarningMessage: unknown };
+    const original = window.showWarningMessage;
+    window.showWarningMessage = () => Promise.resolve('Delete Unlocked');
+    const cleared = nextChange('Clear History');
+    try {
+      await vscode.commands.executeCommand('testo.history.clear');
+    } finally {
+      window.showWarningMessage = original;
+    }
+    await cleared;
     assert.equal(rowOf(dir), undefined);
   });
 });
