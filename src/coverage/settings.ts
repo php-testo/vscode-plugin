@@ -23,6 +23,9 @@ export const COVERAGE_FORMATS: readonly CoverageFormat[] = ['cobertura', 'clover
 export const COVERAGE_LEVELS: readonly CoverageLevel[] = ['auto', 'line', 'branch', 'path'];
 export const COVERAGE_ENGINES: readonly CoverageEngine[] = ['xdebug', 'pcov', 'turbocov', 'none'];
 
+/** How the settings pages name each engine (S16 criterion 1). */
+export const COVERAGE_ENGINE_LABELS: Readonly<Record<CoverageEngine, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', turbocov: 'Turbocov', none: 'None' };
+
 const DEFAULTS: CoverageSettings = {
   formats: ['cobertura', 'coverage-xml'],
   level: 'auto',

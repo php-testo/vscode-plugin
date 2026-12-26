@@ -24,6 +24,7 @@ export interface FieldView {
   readonly offersGroups: boolean;
   /** A choice's values, or the only values a list takes. */
   readonly options?: readonly string[];
+  readonly optionLabels?: Readonly<Record<string, string>>;
   readonly inherited?: readonly InheritedVariable[];
   readonly error?: string;
 }
@@ -47,6 +48,7 @@ export function fieldView(
     note: field.note,
     offersGroups: field.offersGroups === true,
     ...(field.options === undefined ? {} : { options: field.options }),
+    ...(field.optionLabels === undefined ? {} : { optionLabels: field.optionLabels }),
     ...(error === undefined ? {} : { error }),
   };
   if (shown === undefined || shown.kind === 'folder') {

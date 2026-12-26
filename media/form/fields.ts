@@ -37,9 +37,10 @@ function editorOf(field: FieldView, groups: readonly string[], set: SetValue): H
 function choiceEditor(field: FieldView, set: SetValue): HTMLElement {
   const select = element('select', 'choice');
   const values = field.options ?? [];
-  const entries: [string, string][] = values.map((value) => [value, value]);
+  const label = (value: string): string => field.optionLabels?.[value] ?? value;
+  const entries: [string, string][] = values.map((value) => [value, label(value)]);
   if (field.inheritable) {
-    entries.unshift(['inherit', `inherit (${typeof field.placeholder === 'string' ? field.placeholder : ''})`]);
+    entries.unshift(['inherit', `inherit (${typeof field.placeholder === 'string' ? label(field.placeholder) : ''})`]);
   }
   for (const [value, text] of entries) {
     const option = element('option', '', text);
