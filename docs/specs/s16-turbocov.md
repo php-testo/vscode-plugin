@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Version | 0.1 |
+| Version | 0.2 (from the S16.1 review, the lead's decisions: criterion 3 sends `-dturbocov.branches=1` whether the paths are set or not; criterion 6 passes the driver check with criterion 5's warning while Xdebug is loaded; criterion 2 skips blank entries; new criterion 10 refuses an `@file` entry mixed with other entries; 0.1: the draft) |
 | Date | 2026-12-26 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-26 (#674): «S16 v0.1 approved, Q1–Q4 as recommended» |
+| Approved by | the lead, under the person's delegation, 2026-12-26 (#674): «S16 v0.1 approved, Q1–Q4 as recommended», then v0.2: the lead's decisions of 2026-12-26 on the S16.1 review (#679, recorded on #674), translated: «`-dturbocov.branches=1` with empty paths: the code stays, reword criterion 3; the setup check with turbocov and Xdebug loaded: a passed row with criterion 5's warning, without «How to install»»; criterion 2's blank entries and criterion 10 settle the review's `turbocovPaths` points the lead sent to #692 (option A there), approved by the lead on 2026-12-26 (#674, note rev 12): «S16 0.2 with criterion 10 (an @file entry mixed with paths refuses the start with a message; a lone @file passed as is; blank entries skipped) approved» |
 | Item | #674; map `docs/feature-map.md` row V1 |
-| Amends | `S6:` criterion 5 (a third engine), criterion 27 (its probe); `S14:` criterion 6 (a preset may name turbocov) |
+| Amends | `S6:` criterion 5 (a third engine), criterion 27 (its probe); `S14:` criterion 6 (a preset may name turbocov; its text names Turbocov, `S14:` 0.6); `S13:` criteria 12 (a) and 13 (a) (with turbocov and Xdebug loaded the driver check passes, criterion 6) |
 
 Prefixes:
 
@@ -17,7 +17,7 @@ Prefixes:
 | `CC:` | the `testo/codecov` package 0.2.7 (2026-12-20), as installed in `test/fixtures/workspace/vendor/testo/codecov/` |
 | `TD:` | Testo documentation `github.com/php-testo/php-testo.github.io` @ `7b86936`, under `docs/` |
 | `V:` | this extension, `1.x` @ `2e6f4fa` |
-| `S6:` `S10:` `S14:` | `docs/specs/s6-coverage.md`, `s10-docker-path-mapping.md`, `s14-run-presets.md` |
+| `S6:` `S10:` `S13:` `S14:` | `docs/specs/s6-coverage.md`, `s10-docker-path-mapping.md`, `s13-run-modes-and-mutation-setup.md`, `s14-run-presets.md` |
 
 ## Goal
 
@@ -50,14 +50,15 @@ The person wants turbocov offered as a coverage engine (#674, their words on the
 ## Acceptance criteria
 
 1. When `testo.coverage.engine` is `turbocov`, the extension shall accept it in settings, `testo.profiles` and the form (`V:src/testo/profiles.ts:62`), labelled «Turbocov».
-2. When a coverage or mutation run starts with engine `turbocov` and `testo.coverage.turbocovPaths` is not empty, the extension shall pass `-dturbocov.collect_paths=<the paths joined with :>` to PHP before the Testo script, and neither `-dpcov.enabled=1` nor `XDEBUG_MODE` (Q1).
-3. When that run's level is `branch` or `path`, the extension shall also pass `-dturbocov.branches=1`; with `line`, or `auto` that sends no level, it shall not (Q4).
+2. When a coverage or mutation run starts with engine `turbocov` and `testo.coverage.turbocovPaths` has a non-blank entry, the extension shall pass `-dturbocov.collect_paths=<the non-blank entries joined with :>`, or `=@<file>` when the only non-blank entry is `@<file>`, to PHP before the Testo script, and neither `-dpcov.enabled=1` nor `XDEBUG_MODE` (Q1).
+3. When a coverage or mutation run starts with engine `turbocov` and level `branch` or `path`, the extension shall pass `-dturbocov.branches=1`, whether `testo.coverage.turbocovPaths` is empty or not; with `line`, or `auto` that sends no level, it shall not (Q4).
 4. If `php -m` does not list `turbocov`, then the coverage run shall start no process and show «Cannot collect coverage: turbocov is not loaded in <php>.», as for the other engines.
 5. If `php -m` lists both `turbocov` and `xdebug`, then the extension shall warn «turbocov cannot collect while Xdebug is loaded in <php>; Testo falls back to PCOV or Xdebug.» and run (Q2).
-6. When the mutation setup check passes with engine `turbocov`, it shall read «Coverage driver: turbocov is loaded in <php>».
+6. When the mutation setup check finds `turbocov` loaded with engine `turbocov`, its driver row shall pass and read «Coverage driver: turbocov is loaded in <php>»; if `php -m` also lists `xdebug`, then the row shall still pass, read the warning of criterion 5, and offer no «How to install».
 7. If a run with engine `turbocov` wrote no coverage, then the message shall read «No coverage was collected for <folder>. turbocov needs turbocov.collect_paths: set testo.coverage.turbocovPaths or php.ini.»
 8. When a preset's `coverageEngine` is `Turbocov` in any case, the extension shall read it as `turbocov`; when it saves `turbocov`, it shall write `Turbocov` (Q3).
 9. When the user opens the form, the Coverage section shall hold «turbocov paths», a list for `testo.coverage.turbocovPaths` (default empty), after «Preferred engine».
+10. If `testo.coverage.turbocovPaths` holds an entry that starts with `@` and any other non-blank entry, then a coverage or mutation run with engine `turbocov` shall start no process for that folder and show «Cannot collect coverage: testo.coverage.turbocovPaths mixes an @file entry with other entries; turbocov reads either paths or one @file.» (Testo reads either form, never both: `CC:src/Internal/Driver/TurbocovDriver.php:197-210`).
 
 ## Changes
 
@@ -88,8 +89,8 @@ The lead took every recommended answer to Q1–Q4 on 2026-12-26 (#674).
 | Criteria | Test |
 |---|---|
 | 1, 9 | Unit on settings, profiles, form fields; manifest test on the enum and the setting. |
-| 2, 3 | Unit on `enginePhpArguments` and the coverage process: paths empty and set, each level. |
-| 4, 5, 6 | Unit on `probeVerdict` and `setupChecks` with `php -m` outputs. |
+| 2, 3, 10 | Unit on `enginePhpArguments` and the coverage process: paths empty, blank, set, a lone `@file`, a mix; each level. |
+| 4, 5, 6 | Unit on `probeVerdict` and `setupChecks` with `php -m` outputs, turbocov with and without Xdebug. |
 | 7 | Unit on the coverage run's warnings per engine. |
 | 8 | Unit on the preset field: `Turbocov`, `TURBOCOV`, a round trip. |
 
@@ -98,3 +99,4 @@ The lead took every recommended answer to Q1–Q4 on 2026-12-26 (#674).
 | # | Slice | Criteria | Needs |
 |---|---|---|---|
 | S16.1 | The engine value, its PHP options, probe, messages, form, profiles and presets | 1–9 | Q1–Q4 |
+| S16.2 | From the S16.1 review: blank entries, the `@file` refusal, the driver row with Xdebug loaded | 2, 6, 10 | S16.1 |
