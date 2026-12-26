@@ -106,9 +106,12 @@ export function turbocovPathsProblem(settings: Pick<CoverageSettings, 'engine' |
     : undefined;
 }
 
-/** The non-blank turbocov paths: a blank one would empty the php.ini value it overrides (S16 criterion 2). */
+/**
+ * The turbocov paths, trimmed, blank ones dropped: a blank one would empty the php.ini value it overrides (S16 criterion
+ * 2). Testo checks the raw ini value for a leading `@` before it trims, so ` @file` would be read as a path.
+ */
 function turbocovPaths(settings: Pick<CoverageSettings, 'turbocovPaths'>): readonly string[] {
-  return settings.turbocovPaths.filter((entry) => entry.trim() !== '');
+  return settings.turbocovPaths.map((entry) => entry.trim()).filter((entry) => entry !== '');
 }
 
 /** The variables the extension sets for PHP for [engine]: `XDEBUG_MODE=coverage` for Xdebug; else none. */

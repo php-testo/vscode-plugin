@@ -137,6 +137,13 @@ describe('the engine turbocov', () => {
     expect(enginePhpArguments(turbocov(['@build/turbocov-paths.txt', ' ']), undefined)).toEqual(['-dturbocov.collect_paths=@build/turbocov-paths.txt']);
   });
 
+  it('trims each kept entry before the @file check and the join (S16 criteria 2, 10)', () => {
+    const message = 'Cannot collect coverage: testo.coverage.turbocovPaths mixes an @file entry with other entries; turbocov reads either paths or one @file.';
+    expect(turbocovPathsProblem(turbocov(['  @paths.txt', 'src']))).toBe(message);
+    expect(enginePhpArguments(turbocov([' @paths.txt ']), undefined)).toEqual(['-dturbocov.collect_paths=@paths.txt']);
+    expect(enginePhpArguments(turbocov([' src ']), undefined)).toEqual(['-dturbocov.collect_paths=src']);
+  });
+
   it('refuses an @file entry next to any other non-blank entry (S16 criterion 10)', () => {
     const message = 'Cannot collect coverage: testo.coverage.turbocovPaths mixes an @file entry with other entries; turbocov reads either paths or one @file.';
     expect(turbocovPathsProblem(turbocov(['@paths.txt', 'src']))).toBe(message);

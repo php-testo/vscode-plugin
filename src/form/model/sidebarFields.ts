@@ -1,4 +1,4 @@
-import { COVERAGE_ENGINES, COVERAGE_LEVELS } from '../../coverage/settings';
+import { COVERAGE_ENGINE_LABELS, COVERAGE_ENGINES, COVERAGE_LEVELS } from '../../coverage/settings';
 import { fieldOf, type FilterKey, type SettingKey } from './fields';
 
 /** The editor switches of the Settings view, which the run configuration form does not hold (spec S13, criterion 3). */
@@ -89,8 +89,6 @@ export const BROWSE = '\u0000browse';
 
 /** What the Filter heading says while «Default» is shown (criterion 23). */
 export const FILTER_HINT = 'Filters belong to a preset: Save As… makes one.';
-
-const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', turbocov: 'Turbocov', none: 'None' };
 
 const LEVEL_LABELS: Readonly<Record<string, string>> = { auto: 'Auto', line: 'Line', branch: 'Branch', path: 'Path' };
 
@@ -186,7 +184,7 @@ function choicesOf(spec: SidebarField, input: SidebarInput): SidebarChoice[] | u
     case 'coverage.engine':
       // A preset holds Xdebug, PCOV, Turbocov or an engine of its own such as PHPDBG; PhpStorm has no «None» (criterion 6).
       return withCurrent(
-        COVERAGE_ENGINES.filter((engine) => input.preset === undefined || engine !== 'none').map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] ?? engine })),
+        COVERAGE_ENGINES.filter((engine) => input.preset === undefined || engine !== 'none').map((engine) => ({ value: engine, label: COVERAGE_ENGINE_LABELS[engine] })),
         input.values[spec.key],
       );
     case 'coverage.level':

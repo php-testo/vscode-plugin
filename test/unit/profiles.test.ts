@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { configurationChoices, diffProfiles, profileLabel, recordedProfile, recordedRunValues, sameProfiles, readProfiles, runnableProfiles, type TestoProfile } from '../../src/testo/profiles';
+import { enginePhpArguments } from '../../src/coverage/arguments';
+import { coverageSettings } from '../../src/coverage/settings';
+import { profileSettings } from '../../src/testo/profileRun';
 
 const ALL_KINDS = ['run', 'debug', 'coverage', 'mutation'];
 
@@ -304,5 +307,21 @@ describe('configurationChoices (S12 criterion 13)', () => {
 
   it('offers nothing without a named profile', () => {
     expect(configurationChoices([])).toEqual([]);
+  });
+});
+
+// Spec S16, criterion 1: turbocov is a coverage engine a named profile can choose.
+describe('a profile with the engine turbocov', () => {
+  it('is accepted and its engine and paths reach the PHP arguments of its run', () => {
+    const { profiles, warnings } = readProfiles({
+      user: undefined,
+      workspace: [{ name: 'Turbo', settings: { 'coverage.engine': 'turbocov', 'coverage.turbocovPaths': [' src '] } }],
+    });
+    expect(warnings).toEqual([]);
+    const folder = (key: string): unknown => ({ 'coverage.engine': 'xdebug', 'coverage.level': 'branch' })[key];
+    const get = profileSettings(folder, profiles[0]?.settings ?? {}, false);
+    const settings = coverageSettings({ formats: get('coverage.formats'), level: get('coverage.level'), engine: get('coverage.engine'), options: get('coverage.options'), turbocovPaths: get('coverage.turbocovPaths') });
+    expect(settings.engine).toBe('turbocov');
+    expect(enginePhpArguments(settings, settings.level)).toEqual(['-dturbocov.collect_paths=src', '-dturbocov.branches=1']);
   });
 });
