@@ -19,22 +19,40 @@ afterEach(() => {
   }
 });
 
-const ended = { stopped: false, exitCode: 0 };
+// Expected outcomes: IDEA's mutationVerdict (KI:TestoMutationModel.kt:357-363, 370), as S15 v0.2 criterion 2 names it.
+const ended = { stopped: false, rerunStopped: false, exitCode: 0, escaped: 0, mutants: 12 };
 
 describe('the outcome of a kept mutation run (S15 criterion 2)', () => {
-  it('is passed when Infection exited with 0', () => {
+  it('is passed when Infection exited with 0 and no mutant escaped', () => {
     expect(mutationOutcome(ended)).toBe('passed');
   });
 
-  it('is cancelled when the user stopped it, whatever its exit code', () => {
-    expect(mutationOutcome({ stopped: true, exitCode: null })).toBe('cancelled');
-    expect(mutationOutcome({ stopped: true, exitCode: 1 })).toBe('cancelled');
+  it('is passed when Infection exited with 0 and found no mutant: nothing to mutate is an answer', () => {
+    expect(mutationOutcome({ ...ended, mutants: 0 })).toBe('passed');
   });
 
-  it('is failed when Infection exited with another code, gave no code, or the run failed to start', () => {
-    expect(mutationOutcome({ stopped: false, exitCode: 1 })).toBe('failed');
-    expect(mutationOutcome({ stopped: false, exitCode: null })).toBe('failed');
+  it('is failed when the run has a failure reason, even when the user stopped it', () => {
     expect(mutationOutcome({ ...ended, failureReason: 'Infection is not installed' })).toBe('failed');
+    expect(mutationOutcome({ ...ended, stopped: true, exitCode: null, failureReason: 'Infection is not installed' })).toBe('failed');
+  });
+
+  it('is cancelled when the user stopped it or its rerun, whatever its exit code or escaped mutants', () => {
+    expect(mutationOutcome({ ...ended, stopped: true, exitCode: null })).toBe('cancelled');
+    expect(mutationOutcome({ ...ended, stopped: true, exitCode: 1, escaped: 3 })).toBe('cancelled');
+    expect(mutationOutcome({ ...ended, rerunStopped: true })).toBe('cancelled');
+  });
+
+  it('is failed when a mutant escaped, also with exit code 0', () => {
+    expect(mutationOutcome({ ...ended, escaped: 1 })).toBe('failed');
+  });
+
+  it('is failed when Infection exited with another code or gave none before its first mutant', () => {
+    expect(mutationOutcome({ ...ended, exitCode: 1, mutants: 0 })).toBe('failed');
+    expect(mutationOutcome({ ...ended, exitCode: null, mutants: 0 })).toBe('failed');
+  });
+
+  it('is passed when Infection exited with another code after its first mutant and none escaped', () => {
+    expect(mutationOutcome({ ...ended, exitCode: 1 })).toBe('passed');
   });
 
   it('comes with each kept entry of the catalog; a live entry has none', () => {
@@ -70,6 +88,10 @@ describe('the icon of a row (S15 criterion 2)', () => {
   it('is the outcome of a kept run that is not pinned', () => {
     const none = new Set<string>();
     expect(['passed', 'failed', 'cancelled'].map((outcome) => runRowIcon(entry('/a', outcome as 'passed'), none))).toEqual(['passed', 'failed', 'cancelled']);
+  });
+
+  it('is failed for a kept run whose outcome is not known, rather than passed', () => {
+    expect(runRowIcon(entry('/a', undefined), new Set())).toBe('failed');
   });
 
   it('is a pin for a pinned kept run', () => {

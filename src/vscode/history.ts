@@ -38,6 +38,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   private readonly changed = new vscode.EventEmitter<undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private shownReplay: Shown | undefined;
+  private view: vscode.TreeView<ListedRun> | undefined;
   private readonly subscriptions: { dispose(): void }[];
   /** The runner of the named profile [name] of [kind], while one exists (spec S11, criterion 24). */
   namedRunner: (name: string, kind: HistoryProfile) => ProfileRunner | undefined = () => undefined;
@@ -72,8 +73,9 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   register(): vscode.Disposable[] {
     const command = (id: string, run: (run: ListedRun | undefined) => unknown): vscode.Disposable =>
       vscode.commands.registerCommand(id, (row?: ListedRun) => run(row));
+    this.view = vscode.window.createTreeView(HISTORY_VIEW_ID, { treeDataProvider: this });
     return [
-      vscode.window.registerTreeDataProvider(HISTORY_VIEW_ID, this),
+      this.view,
       command('testo.history.replay', (row) => this.replay(row)),
       command('testo.history.repeat', (row) => this.repeat(row)),
       ...RERUN_KINDS.map((kind) => command(`testo.rerun.${kind}`, (row) => this.repeat(row, kind))),
@@ -99,6 +101,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
   getTreeItem(run: ListedRun): vscode.TreeItem {
     const row = historyRow(run.manifest, { shown: run.id === this.shown()?.id, formatTime: (ms) => new Date(ms).toLocaleString() });
     const item = new vscode.TreeItem(row.label, vscode.TreeItemCollapsibleState.None);
+    // Reveal finds a run by its id: the history lists new objects on each read.
+    item.id = run.id;
     item.description = row.description;
     item.iconPath = new vscode.ThemeIcon(ICONS[row.icon], new vscode.ThemeColor(COLOURS[row.colour]));
     item.contextValue = runContextValue(run.manifest, this.hasMutationReport(run));
@@ -108,6 +112,28 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
 
   getChildren(): ListedRun[] {
     return this.reports.history.list();
+  }
+
+  /** The runs are the view's top rows. */
+  getParent(): undefined {
+    return undefined;
+  }
+
+  /** The ids of the selected runs. */
+  selectedIds(): readonly string[] {
+    return (this.view?.selection ?? []).map((run) => run.id);
+  }
+
+  /** Selects the run [id] in the view and focuses it (spec S15, criterion 6); false when the history has no such run. */
+  async revealRun(id: string): Promise<boolean> {
+    const run = this.reports.history.list().find((each) => each.id === id);
+    if (run === undefined || this.view === undefined) {
+      return false;
+    }
+    // A collapsed or never opened pane takes no selection: open it first.
+    await vscode.commands.executeCommand(`${HISTORY_VIEW_ID}.focus`);
+    await this.view.reveal(run, { select: true, focus: true });
+    return true;
   }
 
   /** The runs the view lists (criterion 11). */

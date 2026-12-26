@@ -94,9 +94,12 @@ export class MutationReruns {
     }
   }
 
-  /** «Rerun Mutation Testing» (criterion 19): a new mutation run of the shown run's process with the settings of now. */
-  private async restart(): Promise<string | undefined> {
-    const at = this.view.shown === undefined ? undefined : processOfMutationDir(this.view.shown.dir);
+  /**
+   * «Rerun Mutation Testing» (criterion 19): a new mutation run of the process of the run in [dir], the shown one by
+   * default, with the settings of now.
+   */
+  async restart(dir: string | undefined = this.view.shown?.dir): Promise<string | undefined> {
+    const at = dir === undefined ? undefined : processOfMutationDir(dir);
     return at === undefined ? undefined : this.starter.restart(at.runFolder, at.processIndex);
   }
 }

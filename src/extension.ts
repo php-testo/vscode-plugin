@@ -87,6 +87,8 @@ export interface TestoExtensionApi {
   readonly testFiles: TestFileDecorations;
   /** The Settings view of the Testo sidebar. */
   readonly settingsView: SettingsView;
+  /** The ids of the runs selected in «History». */
+  historySelection(): readonly string[];
 }
 
 /** What `activate` returns: whether the workspace is a Testo project yet, and the API once it is. */
@@ -206,6 +208,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     phpLocator,
     runs: () => reports.history.list(),
     runFolderOf: (row) => history.runFolderOf(row),
+    revealTestRun: (id) => history.revealRun(id),
     historyChanged: history.onDidChangeTreeData,
     runEnded: () => { history.mutationRunEnded(); },
     openOptions: (target) => { configForm.open(target); },
@@ -308,6 +311,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     configForm,
     testFiles,
     settingsView,
+    historySelection: () => history.selectedIds(),
   };
 }
 

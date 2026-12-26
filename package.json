@@ -529,6 +529,34 @@
         "category": "Testo"
       },
       {
+        "command": "testo.mutationRuns.pin",
+        "title": "Pin",
+        "category": "Testo",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "testo.mutationRuns.unpin",
+        "title": "Unpin",
+        "category": "Testo",
+        "icon": "$(pinned)"
+      },
+      {
+        "command": "testo.mutationRuns.openReport",
+        "title": "Open Mutation Report",
+        "category": "Testo"
+      },
+      {
+        "command": "testo.mutationRuns.rerun",
+        "title": "Rerun Mutation Testing",
+        "category": "Testo",
+        "icon": "$(debug-rerun)"
+      },
+      {
+        "command": "testo.mutationRuns.revealTestRun",
+        "title": "Reveal Test Run",
+        "category": "Testo"
+      },
+      {
         "command": "testo.openMutationReport",
         "title": "Open Mutation Report",
         "category": "Testo"
@@ -1025,6 +1053,26 @@
           "when": "testo.enabled && testo.panel.run && testo.panel.complete"
         },
         {
+          "command": "testo.mutationRuns.pin",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutationRuns.unpin",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutationRuns.openReport",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutationRuns.rerun",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutationRuns.revealTestRun",
+          "when": "false"
+        },
+        {
           "command": "testo.openMutationReport",
           "when": "testo.enabled && testo.panel.run && testo.panel.complete && testo.panel.mutationReport"
         },
@@ -1465,6 +1513,31 @@
           "command": "testo.mutation.checkSetup",
           "when": "testo.enabled && view == testo.mutations && viewItem == testoSetup",
           "group": "inline@1"
+        },
+        {
+          "command": "testo.mutationRuns.pin",
+          "when": "testo.enabled && view == testo.mutationRuns && viewItem =~ /^testoMutationRun-unpinned-/",
+          "group": "1_pin@1"
+        },
+        {
+          "command": "testo.mutationRuns.unpin",
+          "when": "testo.enabled && view == testo.mutationRuns && viewItem =~ /^testoMutationRun-pinned-/",
+          "group": "1_pin@1"
+        },
+        {
+          "command": "testo.mutationRuns.openReport",
+          "when": "testo.enabled && view == testo.mutationRuns && viewItem =~ /^testoMutationRun-.*-report$/",
+          "group": "2_mutation@1"
+        },
+        {
+          "command": "testo.mutationRuns.rerun",
+          "when": "testo.enabled && view == testo.mutationRuns && viewItem =~ /^testoMutationRun-\\w+-idle/",
+          "group": "2_mutation@2"
+        },
+        {
+          "command": "testo.mutationRuns.revealTestRun",
+          "when": "testo.enabled && view == testo.mutationRuns && viewItem =~ /^testoMutationRun-/",
+          "group": "3_reveal@1"
         }
       ],
       "testo.mutations.groupBy": [

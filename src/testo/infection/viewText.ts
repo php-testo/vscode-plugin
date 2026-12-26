@@ -72,14 +72,21 @@ export function pickerOrder<T extends { readonly dir: string; readonly startedAt
 }
 
 /**
- * How a kept mutation run ended (spec S15, criterion 2): cancelled when the user stopped it, passed when Infection exited
- * with 0, else failed, as when it did not start, exited with another code or gave none.
+ * How a kept mutation run ended (spec S15, criterion 2), as IDEA judges it (`KI:TestoMutationModel.kt:357-363`): failed
+ * with a failure reason; cancelled when the user stopped it or its rerun; failed when a mutant escaped or Infection gave
+ * up before its first mutant; else passed. Exit 0 with no mutant found nothing to mutate, which is an answer.
  */
-export function mutationOutcome(summary: Pick<MutationSummary, 'stopped' | 'exitCode' | 'failureReason'>): RunColour {
-  if (summary.stopped) {
+export function mutationOutcome(
+  summary: Pick<MutationSummary, 'stopped' | 'rerunStopped' | 'exitCode' | 'failureReason' | 'escaped' | 'mutants'>,
+): RunColour {
+  if (summary.failureReason !== undefined) {
+    return 'failed';
+  }
+  if (summary.stopped || summary.rerunStopped) {
     return 'cancelled';
   }
-  return summary.failureReason === undefined && summary.exitCode === 0 ? 'passed' : 'failed';
+  const endedBeforeFirstMutant = summary.exitCode !== 0 && summary.mutants === 0;
+  return summary.escaped > 0 || endedBeforeFirstMutant ? 'failed' : 'passed';
 }
 
 /** The icon of a «Mutation Runs» row (criterion 2): a spinner while it runs, a pin when pinned, else its outcome. */
@@ -95,7 +102,21 @@ export function runRowIcon(
   if (pinned.has(entry.dir)) {
     return 'pinned';
   }
-  return entry.outcome ?? 'passed';
+  return entry.outcome ?? 'failed';
+}
+
+/** What the row menu of «Mutation Runs» depends on (criterion 6). */
+export interface RunRowState {
+  readonly pinned: boolean;
+  /** Infection mutates the run, or reruns some of its mutants. */
+  readonly running: boolean;
+  /** The run wrote its HTML report. */
+  readonly report: boolean;
+}
+
+/** The context value of a «Mutation Runs» row, as `testoMutationRun-<pinned|unpinned>-<running|idle>[-report]` (criterion 6). */
+export function runRowContext(state: RunRowState): string {
+  return ['testoMutationRun', state.pinned ? 'pinned' : 'unpinned', state.running ? 'running' : 'idle', ...(state.report ? ['report'] : [])].join('-');
 }
 
 /** The description of a «Mutation Runs» row: its start [time], and «· shown» for the run «Mutations» shows (criteria 2, 3). */

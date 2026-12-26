@@ -7,6 +7,7 @@ import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import type { MutationRunResult } from '../../src/testo/infection/launch';
 import { MutationRun } from '../../src/testo/infection/model';
 import { ONE_PROCESS_PER_FOLDER } from '../../src/testo/infection/mutationProfile';
+import type { MutationRunRow } from '../../src/vscode/mutation/mutationRunsView';
 import { useTestPhp } from './testItems';
 
 // Spec S9 criteria 13-16 on a kept mutation run made of the fixture of `KT:TestoMutationStreamTest.kt`: 19 mutants of
@@ -328,7 +329,8 @@ describe('the Mutation Runs view (S15.1)', () => {
     assert.ok(row !== undefined, 'the kept run is a row');
     assert.equal(row.label, `${label}  ·  Failed  ·  MSI 94%  ·  1 escaped  ·  12.00 sec`);
     assert.equal(row.description, new Date(1_000).toLocaleString());
-    assert.equal(row.icon, 'passed');
+    // IDEA's verdict (S15 v0.2 criterion 2): an escaped mutant fails the run, though Infection exited with 0.
+    assert.equal(row.icon, 'failed');
 
     await vscode.commands.executeCommand('testo.mutationRuns.show', dir);
     assert.equal(rowOf(dir)?.description, `${new Date(1_000).toLocaleString()} · shown`);
@@ -367,6 +369,101 @@ describe('the Mutation Runs view (S15.1)', () => {
     await vscode.commands.executeCommand('testo.history.keep');
     fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     assert.equal(rowOf(dir), undefined);
+  });
+});
+
+describe('the row menu of Mutation Runs (S15.2)', () => {
+  let api: TestoExtensionApi;
+
+  before(async () => {
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
+    assert.ok(extension, 'the extension is installed');
+    api = await (await extension.activate()).api;
+  });
+
+  /** A kept mutation run in p0 of a fresh Testo run, its row, and that Testo run's folder. */
+  async function keptRow(): Promise<{ dir: string; folder: string; row: MutationRunRow }> {
+    await useTestPhp();
+    await api.run(new vscode.TestRunRequest());
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html !== undefined);
+    const folder = path.dirname(path.dirname(html.path));
+    const dir = keptRun({}, path.join(folder, 'p0'));
+    const row = rowOf(dir);
+    assert.ok(row !== undefined, 'the kept run is a row');
+    return { dir, folder, row };
+  }
+
+  const rowOf = (dir: string) => api.mutations.runRows().find((row) => row.dir === dir);
+
+  /** The row of [dir] once [done] holds of it: a pin is stored a moment after the command. */
+  async function rowWhen(dir: string, done: (row: MutationRunRow) => boolean): Promise<MutationRunRow | undefined> {
+    for (let wait = 0; wait < 50; wait++) {
+      const row = rowOf(dir);
+      if (row !== undefined && done(row)) {
+        return row;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return rowOf(dir);
+  }
+
+  it('pins and unpins a row', async function () {
+    this.timeout(180000);
+    const { dir, row } = await keptRow();
+    await vscode.commands.executeCommand('testo.mutationRuns.pin', row);
+    const pinned = await rowWhen(dir, (each) => each.icon === 'pinned');
+    assert.equal(pinned?.icon, 'pinned');
+    assert.match(pinned.context, /^testoMutationRun-pinned-/);
+
+    await vscode.commands.executeCommand('testo.mutationRuns.unpin', pinned);
+    const unpinned = await rowWhen(dir, (each) => each.icon !== 'pinned');
+    assert.equal(unpinned?.icon, 'failed');
+    assert.match(unpinned.context, /^testoMutationRun-unpinned-/);
+  });
+
+  it('offers the report of a row once the run wrote one, and opens it in a tab', async function () {
+    this.timeout(180000);
+    const { dir, row } = await keptRow();
+    assert.doesNotMatch(row.context, /-report$/);
+    fs.writeFileSync(path.join(dir, 'report.html'), '<!DOCTYPE html>\n<html>\n<body>\n<mutation-test-report-app></mutation-test-report-app>\n</body>\n</html>');
+    const withReport = rowOf(dir);
+    assert.match(withReport?.context ?? '', /-report$/);
+
+    await vscode.commands.executeCommand('testo.mutationRuns.openReport', withReport);
+    const activeTab = (): vscode.Tab | undefined => vscode.window.tabGroups.activeTabGroup.activeTab;
+    for (let wait = 0; wait < 50 && !(activeTab()?.input instanceof vscode.TabInputWebview); wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const tab = activeTab();
+    assert.ok(tab?.input instanceof vscode.TabInputWebview, String(tab?.label));
+    assert.match(tab.input.viewType, /testo\.mutationReport$/);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
+
+  // As «Rerun Mutation Testing» in the Mutations view (S9 criterion 19): here refused, as the fixture's plain run has no
+  // coverage reports.
+  it('reruns mutation testing of the row\'s process', async function () {
+    this.timeout(180000);
+    const { row } = await keptRow();
+    assert.match(row.context, /^testoMutationRun-\w+-idle/);
+    const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(path.dirname(row.dir))), 'run.json'), 'utf8')) as { label: string };
+
+    const notice: unknown = await vscode.commands.executeCommand('testo.mutationRuns.rerun', row);
+    assert.ok(String(notice).startsWith(`Mutation testing: ${manifest.label}. Mutation testing needs a run`), String(notice));
+  });
+
+  it('selects the row\'s Testo run in History', async function () {
+    this.timeout(180000);
+    const { folder, row } = await keptRow();
+    assert.equal(row.testoRunId, path.basename(folder));
+
+    assert.equal(await vscode.commands.executeCommand('testo.mutationRuns.revealTestRun', row), true, 'the run is in History');
+    // The selection reaches the extension host a moment after the reveal.
+    for (let wait = 0; wait < 50 && api.historySelection().length === 0; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.deepEqual(api.historySelection(), [path.basename(folder)]);
   });
 });
 

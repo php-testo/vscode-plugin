@@ -1,8 +1,11 @@
+import { existsSync } from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import type { FormTarget } from '../../form/target';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { mutationCatalog } from '../../testo/infection/catalog';
+import { HTML_REPORT } from '../../testo/infection/launch';
 import type { MutationViewRow } from '../../testo/infection/view';
 import type { ListedRun } from '../../testo/runFolders';
 import type { TestoProfile } from '../../testo/profiles';
@@ -55,6 +58,8 @@ export interface MutationHost {
   readonly runs: () => readonly ListedRun[];
   /** The folder of a history row, or of the run the panel shows when there is no row. */
   readonly runFolderOf: (row: ListedRun | undefined) => string | undefined;
+  /** Selects the Testo run [id] in «History» (spec S15, criterion 6). */
+  readonly revealTestRun: (id: string) => Promise<boolean>;
   /** Fires when the history changes: a run archived, imported, cleared or deleted, or its retention changed. */
   readonly historyChanged: vscode.Event<unknown>;
   /** Hears that a followed mutation run ended. */
@@ -126,6 +131,12 @@ export function registerMutations(host: MutationHost): Mutations {
     pinned: () => view.pinned(),
     shownDir: () => view.shown?.dir,
     show: (dir) => commands.showRun(dir),
+    hasReport: (dir) => existsSync(path.join(dir, HTML_REPORT)),
+    rerunning: (dir) => view.rerunState(dir).rerunning,
+    setPinned: (dir, on) => { view.setPinned(on, dir); },
+    openReport: (dir) => reportTabs.open(path.join(dir, HTML_REPORT)),
+    rerun: (dir) => reruns.restart(dir),
+    revealTestRun: (id) => host.revealTestRun(id),
   });
   const lineActions = new MutationLineActions(marks, view, (dir) => commands.showArchived(dir), reruns, edits, parser);
   return {

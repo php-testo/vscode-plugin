@@ -192,9 +192,8 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     return new Set(Array.isArray(stored) ? stored.filter((each): each is string => typeof each === 'string') : []);
   }
 
-  /** Pins or unpins the shown run (criterion 15). */
-  setPinned(on: boolean): void {
-    const dir = this.shownRun?.dir;
+  /** Pins or unpins the run in [dir], the shown one by default (criterion 15). */
+  setPinned(on: boolean, dir: string | undefined = this.shownRun?.dir): void {
     if (dir === undefined) {
       return;
     }
