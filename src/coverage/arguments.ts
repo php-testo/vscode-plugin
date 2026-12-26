@@ -84,8 +84,7 @@ export function enginePhpArguments(settings: Pick<CoverageSettings, 'engine' | '
     case 'pcov':
       return ['-dpcov.enabled=1'];
     case 'turbocov': {
-      // A blank entry would empty the php.ini value it overrides.
-      const paths = settings.turbocovPaths.filter((entry) => entry.trim() !== '');
+      const paths = turbocovPaths(settings);
       return [
         ...(paths.length === 0 ? [] : [`-dturbocov.collect_paths=${paths.join(':')}`]),
         ...(level === 'branch' || level === 'path' ? ['-dturbocov.branches=1'] : []),
@@ -94,6 +93,22 @@ export function enginePhpArguments(settings: Pick<CoverageSettings, 'engine' | '
     default:
       return [];
   }
+}
+
+/**
+ * Why a turbocov run of [settings] may start no process (S16 criterion 10): Testo reads `turbocov.collect_paths` as
+ * paths or as one `@<file>`, never both. Undefined for any other engine or list.
+ */
+export function turbocovPathsProblem(settings: Pick<CoverageSettings, 'engine' | 'turbocovPaths'>): string | undefined {
+  const paths = turbocovPaths(settings);
+  return settings.engine === 'turbocov' && paths.length > 1 && paths.some((entry) => entry.startsWith('@'))
+    ? 'Cannot collect coverage: testo.coverage.turbocovPaths mixes an @file entry with other entries; turbocov reads either paths or one @file.'
+    : undefined;
+}
+
+/** The non-blank turbocov paths: a blank one would empty the php.ini value it overrides (S16 criterion 2). */
+function turbocovPaths(settings: Pick<CoverageSettings, 'turbocovPaths'>): readonly string[] {
+  return settings.turbocovPaths.filter((entry) => entry.trim() !== '');
 }
 
 /** The variables the extension sets for PHP for [engine]: `XDEBUG_MODE=coverage` for Xdebug; else none. */
