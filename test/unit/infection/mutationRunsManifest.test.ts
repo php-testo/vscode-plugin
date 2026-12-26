@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // Spec S15 criteria 1 and 8: «Mutation Runs» is a view of the Mutations container, with «No mutation runs yet.» while
 // there is none (`B:279`). Spec S17 criteria 1 and 9: «Infection Options» comes first, collapsed; «Mutation Runs» is
-// expanded.
+// expanded. Spec S18 criterion 1: «Mutant Diff» follows «Mutations».
 
 interface View {
   readonly id: string;
@@ -22,10 +22,10 @@ interface Manifest {
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as Manifest;
 
-describe('the «Mutation Runs» view (S15 criteria 1, 8; S17 criteria 1, 9)', () => {
-  it('holds «Infection Options», «Mutations» and «Mutation Runs» in the Mutations container, in this order', () => {
+describe('the «Mutation Runs» view (S15 criteria 1, 8; S17 criteria 1, 9; S18 criterion 1)', () => {
+  it('holds «Infection Options», «Mutations», «Mutant Diff» and «Mutation Runs» in the Mutations container, in this order', () => {
     const views = manifest.contributes.views['testo-mutations'] ?? [];
-    expect(views.map((view) => view.id)).toEqual(['testo.infectionOptions', 'testo.mutations', 'testo.mutationRuns']);
+    expect(views.map((view) => view.id)).toEqual(['testo.infectionOptions', 'testo.mutations', 'testo.mutantDiff', 'testo.mutationRuns']);
   });
 
   it('has «Infection Options» as a collapsed webview under testo.enabled', () => {
@@ -35,7 +35,7 @@ describe('the «Mutation Runs» view (S15 criteria 1, 8; S17 criteria 1, 9)', ()
 
   it('has «Mutation Runs» expanded, under testo.enabled', () => {
     const views = manifest.contributes.views['testo-mutations'] ?? [];
-    expect(views[2]).toEqual({ id: 'testo.mutationRuns', name: 'Mutation Runs', when: 'testo.enabled' });
+    expect(views[3]).toEqual({ id: 'testo.mutationRuns', name: 'Mutation Runs', when: 'testo.enabled' });
   });
 
   it('says «No mutation runs yet.» while it has no row', () => {

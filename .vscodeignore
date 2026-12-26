@@ -3,12 +3,14 @@
 !dist/panel.js
 !dist/form.js
 !dist/settings.js
+!dist/mutantDiff.js
 !dist/codicon.css
 !dist/codicon.ttf
 !dist/*.wasm
 !media/panel/panel.css
 !media/form/form.css
 !media/settings/settings.css
+!media/mutantDiff/mutantDiff.css
 !media/panel/icons/**
 !resources/icon.png
 !resources/icons/**

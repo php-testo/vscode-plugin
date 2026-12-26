@@ -12,6 +12,7 @@ import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../..
 import { mutantParent, mutationChildren, mutationRoots, rowId, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
 import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText';
 import type { RerunState } from '../../testo/infection/activeReruns';
+import type { MutantContext } from '../../testo/infection/apply';
 import { isSetupRow, type MutationSetup, type SetupTreeRow } from './mutationSetup';
 
 export const MUTATIONS_VIEW_ID = 'testo.mutations';
@@ -30,6 +31,9 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
   private readonly changedPins = new vscode.EventEmitter<undefined>();
   /** Fires when a run is pinned or unpinned, or loses its pin with its Testo run. */
   readonly onDidChangePins = this.changedPins.event;
+  private readonly changedSelection = new vscode.EventEmitter<undefined>();
+  /** Fires when the rows selected in the view change, by mouse or keyboard (spec S18, criterion 2). */
+  readonly onDidChangeSelection = this.changedSelection.event;
   private shownRun: ShownMutationRun | undefined;
   /** The covering tests of the shown run's source process, read once per run (criterion 16). */
   private coveringIndex: { readonly dir: string; readonly index: CoveringTestIndex } | undefined;
@@ -43,7 +47,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
   /** The setup list shown in place of a run (spec S13, criterion 12). */
   setup: MutationSetup | undefined;
   private changedTimer: NodeJS.Timeout | undefined;
-  private readonly subscriptions: { dispose(): void }[] = [this.changedTree, this.changedPins];
+  private readonly subscriptions: { dispose(): void }[] = [this.changedTree, this.changedPins, this.changedSelection];
 
   constructor(
     private readonly state: vscode.Memento,
@@ -77,6 +81,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     this.subscriptions.push(
       this.view,
       this.view.onDidChangeVisibility(() => { this.visibilityChanged(); }),
+      this.view.onDidChangeSelection(() => { this.changedSelection.fire(undefined); }),
       watcher,
       watcher.onDidChange(onDisk),
       watcher.onDidCreate(onDisk),
@@ -182,6 +187,16 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     this.refresh();
   }
 
+  /** The rows selected in the view. */
+  get selection(): readonly MutationsTreeRow[] {
+    return this.view?.selection ?? [];
+  }
+
+  /** The context value of [mutant]'s row: whether its file lets it be applied or reverted (criterion 20). */
+  contextOf(mutant: Mutant): MutantContext {
+    return this.files.mutantContexts().get(mutant.nodeId) ?? 'testoMutant';
+  }
+
   /** Whether the view is open on screen. */
   get visible(): boolean {
     return this.view?.visible ?? false;
@@ -224,7 +239,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     } else if (row.kind === 'group') {
       item.contextValue = 'testoMutationGroup';
     } else {
-      item.contextValue = this.files.mutantContexts().get(row.mutant.nodeId) ?? 'testoMutant';
+      item.contextValue = this.contextOf(row.mutant);
       item.tooltip = this.tooltip(row.mutant);
       item.command = { command: 'testo.mutations.showDiff', title: 'Show Diff', arguments: [row] };
     }
