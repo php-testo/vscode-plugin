@@ -1,19 +1,45 @@
 // @vitest-environment testo-happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSettings, type Settings } from '../../../../media/settings/settings';
-import { sidebarRows, type SidebarInput } from '../../../../src/form/model/sidebarFields';
+import { FILTER_HINT, sidebarNotes, sidebarRows, type SidebarInput, type SidebarRow } from '../../../../src/form/model/sidebarFields';
 import type { SettingsView, SettingsWebviewMessage } from '../../../../src/form/sidebarProtocol';
 
-// S12 criteria 19–24: the Settings view's webview draws the rows the host posts and posts each committed edit.
+// S12 criteria 19–24, S14 criteria 9, 10, 20–24: the Settings view's webview draws what the host posts and posts each
+// committed edit.
 
 const input: SidebarInput = {
-  values: { php: '', phpOptions: ['-dmemory_limit=1G'], executable: 'vendor/bin/testo', cwd: 'tests', 'coverage.engine': 'xdebug', 'reports.html': true },
+  values: { php: '', config: 'testo.php', 'coverage.engine': 'xdebug', 'coverage.level': 'auto', 'codeLens.run': true },
   detectedPhp: '/usr/bin/php',
   typedPhp: ['/opt/php/bin/php'],
   problems: {},
+  groups: ['slow', 'db, write'],
 };
 
-const one: SettingsView = { folders: [{ uri: 'file:///app', name: 'app' }], folder: 'file:///app', rows: sidebarRows(input) };
+const one: SettingsView = {
+  folders: [{ uri: 'file:///app', name: 'app' }],
+  folder: 'file:///app',
+  presets: [],
+  preset: '',
+  rows: sidebarRows(input),
+  notes: sidebarNotes(input.preset),
+};
+
+const presetInput: SidebarInput = {
+  ...input,
+  values: { ...input.values, config: 'tests/testo.php', 'coverage.engine': 'pcov', types: ['test'], groups: ['db, write'] },
+  preset: { interpreterName: 'PHP 8.4', interpreterPath: undefined },
+};
+
+const withPreset: SettingsView = {
+  ...one,
+  presets: [
+    { name: 'All', relativePath: 'all.run.xml' },
+    { name: 'Unit', relativePath: '.run/Unit.run.xml' },
+  ],
+  preset: '.run/Unit.run.xml',
+  rows: sidebarRows(presetInput),
+  notes: sidebarNotes(presetInput.preset),
+};
 
 let container: HTMLElement;
 let posted: SettingsWebviewMessage[];
@@ -42,6 +68,18 @@ function control(key: string, selector: 'input' | 'select' | 'button'): HTMLElem
   return found;
 }
 
+function presetPicker(): HTMLSelectElement {
+  const found = container.querySelector<HTMLSelectElement>('select.preset');
+  if (found === null) {
+    throw new Error('no preset picker');
+  }
+  return found;
+}
+
+function tags(key: string): string[] {
+  return [...row(key).querySelectorAll('.tag')].map((tag) => tag.firstChild?.textContent ?? '');
+}
+
 beforeEach(() => {
   document.body.innerHTML = '<div id="settings"></div>';
   container = document.getElementById('settings') as HTMLElement;
@@ -52,78 +90,69 @@ beforeEach(() => {
   draw(one);
 });
 
-describe('the Settings view webview (S12 criteria 19–24)', () => {
+describe('the Settings view webview (S12 criteria 19–24, S14 criterion 20)', () => {
   it('draws one row per field, with its codicon, label and the flag hint as tooltip', () => {
     expect([...container.querySelectorAll('.row')].map((each) => each.querySelector('label')?.textContent)).toEqual([
       'PHP interpreter',
-      'Interpreter options',
-      'Testo executable',
       'Configuration file',
-      'Working directory',
-      'Test runner options',
       'Coverage engine',
-      'HTML report',
-      'JUnit report',
+      'Coverage level',
+      'Types',
+      'Suites',
+      'Groups',
+      'Exclude groups',
       'Run lenses',
       'Show history lens',
       'Covering tests lens',
       'Test file badge',
     ]);
-    expect(row('cwd').querySelector('.codicon-folder')).not.toBeNull();
-    expect(row('cwd').title).toBe(one.rows.find((each) => each.key === 'cwd')?.hint);
+    expect(row('config').querySelector('.codicon-gear')).not.toBeNull();
+    expect(row('config').title).toBe(one.rows.find((each) => each.key === 'config')?.hint);
   });
 
-  it('heads the editor switches «Editor», right before the first of them (S13 criterion 3)', () => {
-    const heading = container.querySelector('.heading');
-    expect(heading?.textContent).toBe('Editor');
-    expect(heading?.nextElementSibling).toBe(row('codeLens.run'));
-    expect(container.querySelectorAll('.heading')).toHaveLength(1);
+  it('heads the filters «Filter» and the editor switches «Editor», each right before its first row (S13 criterion 3)', () => {
+    const headings = [...container.querySelectorAll('.heading')];
+    expect(headings.map((heading) => heading.textContent)).toEqual(['Filter', 'Editor']);
+    expect(headings[1]?.nextElementSibling).toBe(row('codeLens.run'));
   });
 
   it('shows the folder values in their controls', () => {
     expect(control('php', 'select').value).toBe('');
-    expect([...control('php', 'select').options].map((option) => option.textContent)).toEqual([
-      'Detected: /usr/bin/php',
-      '/opt/php/bin/php',
-      'Browse…',
-    ]);
-    expect(control('phpOptions', 'input').value).toBe('-dmemory_limit=1G');
+    expect([...control('php', 'select').options].map((option) => option.textContent)).toEqual(['Detected: /usr/bin/php', '/opt/php/bin/php', 'Browse…']);
+    expect(control('config', 'input').value).toBe('testo.php');
     expect(control('coverage.engine', 'select').value).toBe('xdebug');
-    expect(control('reports.html', 'input').checked).toBe(true);
-    expect(control('reports.junit', 'input').checked).toBe(false);
+    expect([...control('coverage.level', 'select').options].map((option) => option.textContent)).toEqual(['Auto', 'Line', 'Branch', 'Path']);
+    expect(control('codeLens.run', 'input').checked).toBe(true);
+    expect(control('codeLens.history', 'input').checked).toBe(false);
   });
 
   it('posts a text edit when the field is left or Enter is pressed, and only when it changed', () => {
-    const cwd = control('cwd', 'input');
-    cwd.focus();
-    cwd.dispatchEvent(new Event('blur'));
+    const config = control('config', 'input');
+    config.focus();
+    config.dispatchEvent(new Event('blur'));
     expect(posted).toEqual([]);
-    cwd.value = 'tests/Unit';
-    cwd.dispatchEvent(new Event('input'));
+    config.value = 'tests/testo.php';
+    config.dispatchEvent(new Event('input'));
     expect(posted).toEqual([]);
-    cwd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(posted).toEqual([{ type: 'set', key: 'cwd', value: 'tests/Unit' }]);
-    cwd.dispatchEvent(new Event('blur'));
+    config.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(posted).toEqual([{ type: 'set', key: 'config', value: 'tests/testo.php' }]);
+    config.dispatchEvent(new Event('blur'));
     expect(posted).toHaveLength(1);
-    const executable = control('executable', 'input');
-    executable.value = '';
-    executable.dispatchEvent(new Event('blur'));
-    expect(posted.at(-1)).toEqual({ type: 'set', key: 'executable', value: '' });
   });
 
   it('posts a choice, a checkbox and a PHP path at once', () => {
-    const engine = control('coverage.engine', 'select');
-    engine.value = 'pcov';
-    engine.dispatchEvent(new Event('change'));
-    const junit = control('reports.junit', 'input');
-    junit.checked = true;
-    junit.dispatchEvent(new Event('change'));
+    const level = control('coverage.level', 'select');
+    level.value = 'branch';
+    level.dispatchEvent(new Event('change'));
+    const history = control('codeLens.history', 'input');
+    history.checked = true;
+    history.dispatchEvent(new Event('change'));
     const php = control('php', 'select');
     php.value = '/opt/php/bin/php';
     php.dispatchEvent(new Event('change'));
     expect(posted).toEqual([
-      { type: 'set', key: 'coverage.engine', value: 'pcov' },
-      { type: 'set', key: 'reports.junit', value: true },
+      { type: 'set', key: 'coverage.level', value: 'branch' },
+      { type: 'set', key: 'codeLens.history', value: true },
       { type: 'set', key: 'php', value: '/opt/php/bin/php' },
     ]);
   });
@@ -138,35 +167,35 @@ describe('the Settings view webview (S12 criteria 19–24)', () => {
     expect(posted.at(-1)).toEqual({ type: 'browse', key: 'config' });
   });
 
-  it('shows the reason of a refused edit under the field, with the typed value kept (criterion 22)', () => {
-    draw({ ...one, rows: sidebarRows({ ...input, problems: { runnerOptions: { typed: '--group="a', reason: 'A quote is not closed.' } } }) });
-    expect(control('runnerOptions', 'input').value).toBe('--group="a');
-    expect(row('runnerOptions').querySelector('.problem')?.textContent).toBe('A quote is not closed.');
+  it('shows the reason of a refused edit under the field, with the typed value kept (S12 criterion 22)', () => {
+    draw({ ...one, rows: sidebarRows({ ...input, problems: { config: { typed: 'missing.php', reason: 'No folder is open.' } } }) });
+    expect(control('config', 'input').value).toBe('missing.php');
+    expect(row('config').querySelector('.problem')?.textContent).toBe('No folder is open.');
     expect(container.querySelectorAll('.problem')).toHaveLength(1);
   });
 
-  it('shows a value changed outside, except in the field being edited (criterion 23)', () => {
-    const cwd = control('cwd', 'input');
-    cwd.focus();
-    cwd.value = 'typing';
-    cwd.dispatchEvent(new Event('input'));
-    draw({ ...one, rows: sidebarRows({ ...input, values: { ...input.values, cwd: 'outside', executable: 'bin/testo' } }) });
-    expect(control('cwd', 'input').value).toBe('typing');
-    expect(control('executable', 'input').value).toBe('bin/testo');
-    expect(document.activeElement).toBe(control('cwd', 'input'));
+  it('shows a value changed outside, except in the field being edited (S12 criterion 23)', () => {
+    const config = control('config', 'input');
+    config.focus();
+    config.value = 'typing';
+    config.dispatchEvent(new Event('input'));
+    draw({ ...one, rows: sidebarRows({ ...input, values: { ...input.values, config: 'outside', 'coverage.engine': 'pcov' } }) });
+    expect(control('config', 'input').value).toBe('typing');
+    expect(control('coverage.engine', 'select').value).toBe('pcov');
+    expect(document.activeElement).toBe(control('config', 'input'));
   });
 
-  it('keeps the focus on the control in use across a redraw, with the new value shown (criteria 19, 21)', () => {
+  it('keeps the focus on the control in use across a redraw, with the new value shown (S12 criteria 19, 21)', () => {
     const redraw = (): void => {
-      draw({ ...one, rows: sidebarRows({ ...input, values: { ...input.values, executable: 'bin/testo' } }) });
+      draw({ ...one, rows: sidebarRows({ ...input, values: { ...input.values, config: 'bin/testo.php' } }) });
     };
-    control('executable', 'input').focus();
+    control('config', 'input').focus();
     redraw();
-    expect(document.activeElement).toBe(control('executable', 'input'));
-    expect(control('executable', 'input').value).toBe('bin/testo');
-    control('reports.junit', 'input').focus();
+    expect(document.activeElement).toBe(control('config', 'input'));
+    expect(control('config', 'input').value).toBe('bin/testo.php');
+    control('codeLens.history', 'input').focus();
     redraw();
-    expect(document.activeElement).toBe(control('reports.junit', 'input'));
+    expect(document.activeElement).toBe(control('codeLens.history', 'input'));
     control('coverage.engine', 'select').focus();
     redraw();
     expect(document.activeElement).toBe(control('coverage.engine', 'select'));
@@ -178,25 +207,18 @@ describe('the Settings view webview (S12 criteria 19–24)', () => {
     expect(document.activeElement).toBe(container.querySelector('button.all-options'));
   });
 
-  it('keeps the focus on the field left with Enter after its edit is written', () => {
-    const cwd = control('cwd', 'input');
-    cwd.focus();
-    cwd.value = 'tests/Unit';
-    cwd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    draw({ ...one, rows: sidebarRows({ ...input, values: { ...input.values, cwd: 'tests/Unit' } }) });
-    expect(document.activeElement).toBe(control('cwd', 'input'));
-    expect(control('cwd', 'input').value).toBe('tests/Unit');
-  });
-
-  it('keeps the focus on the folder picker across a redraw', () => {
-    const two: SettingsView = { ...one, folders: [{ uri: 'file:///app', name: 'app' }, { uri: 'file:///lib', name: 'lib' }] };
+  it('keeps the focus on the folder picker and the preset picker across a redraw', () => {
+    const two: SettingsView = { ...withPreset, folders: [{ uri: 'file:///app', name: 'app' }, { uri: 'file:///lib', name: 'lib' }] };
     draw(two);
     container.querySelector<HTMLSelectElement>('select.folder')?.focus();
     draw({ ...two, folder: 'file:///lib' });
     expect(document.activeElement).toBe(container.querySelector('select.folder'));
+    presetPicker().focus();
+    draw({ ...two, preset: '' });
+    expect(document.activeElement).toBe(presetPicker());
   });
 
-  it('shows the folder picker only with two or more folders, and posts the choice (criterion 20)', () => {
+  it('shows the folder picker only with two or more folders, and posts the choice (S12 criterion 20)', () => {
     expect(container.querySelector('select.folder')).toBeNull();
     draw({ ...one, folders: [{ uri: 'file:///app', name: 'app' }, { uri: 'file:///lib', name: 'lib' }] });
     const picker = container.querySelector<HTMLSelectElement>('select.folder');
@@ -210,7 +232,7 @@ describe('the Settings view webview (S12 criteria 19–24)', () => {
     expect(posted).toEqual([{ type: 'chooseFolder', uri: 'file:///lib' }]);
   });
 
-  it('opens the run configuration form from «All options…» (criterion 24)', () => {
+  it('opens the run configuration form, or the shown preset’s file, from «All options…» (criterion 24)', () => {
     const link = container.querySelector<HTMLButtonElement>('button.all-options');
     expect(link?.textContent).toBe('All options…');
     link?.click();
@@ -218,7 +240,108 @@ describe('the Settings view webview (S12 criteria 19–24)', () => {
   });
 
   it('asks for a folder when the workspace has none', () => {
-    draw({ folders: [], folder: '', rows: [] });
+    draw({ folders: [], folder: '', presets: [], preset: '', rows: [], notes: {} });
     expect(container.textContent).toBe('Open a folder to edit its Testo settings.');
+  });
+});
+
+describe('the Preset dropdown (S14 criteria 9, 10)', () => {
+  it('lists «Default», then the presets, each with its relative path as tooltip, under the folder picker', () => {
+    draw({ ...withPreset, folders: [{ uri: 'file:///app', name: 'app' }, { uri: 'file:///lib', name: 'lib' }] });
+    const picker = presetPicker();
+    expect(container.querySelector('select.folder')?.nextElementSibling).toBe(picker.closest('.preset-line'));
+    expect([...picker.options].map((option) => [option.textContent, option.value, option.title])).toEqual([
+      ['Default', '', 'The folder settings'],
+      ['All', 'all.run.xml', 'all.run.xml'],
+      ['Unit', '.run/Unit.run.xml', '.run/Unit.run.xml'],
+    ]);
+    expect(picker.value).toBe('.run/Unit.run.xml');
+  });
+
+  it('shows «Default» while the folder has no preset', () => {
+    expect([...presetPicker().options].map((option) => option.textContent)).toEqual(['Default']);
+    expect(presetPicker().value).toBe('');
+  });
+
+  it('posts the chosen entry by its relative path, «Default» as the empty path', () => {
+    draw(withPreset);
+    const picker = presetPicker();
+    picker.value = 'all.run.xml';
+    picker.dispatchEvent(new Event('change'));
+    picker.value = '';
+    picker.dispatchEvent(new Event('change'));
+    expect(posted).toEqual([
+      { type: 'choosePreset', preset: 'all.run.xml' },
+      { type: 'choosePreset', preset: '' },
+    ]);
+  });
+});
+
+describe('the Filter fields (S14 criteria 22, 23)', () => {
+  it('disables them while «Default» is shown, with the hint under the heading', () => {
+    const heading = container.querySelector('.heading');
+    expect(heading?.nextElementSibling?.textContent).toBe(FILTER_HINT);
+    for (const key of ['types', 'suites', 'groups', 'excludeGroups']) {
+      expect(row(key).classList.contains('disabled'), key).toBe(true);
+      expect(control(key, 'input').disabled, key).toBe(true);
+      expect(tags(key), key).toEqual([]);
+    }
+  });
+
+  it('shows a preset’s lists entry by entry, a comma kept inside its entry, and no hint', () => {
+    draw(withPreset);
+    expect(tags('types')).toEqual(['test']);
+    expect(tags('groups')).toEqual(['db, write']);
+    expect(container.querySelector('.heading')?.nextElementSibling).toBe(row('types'));
+  });
+
+  it('offers the #[Group] names of the test tree on Groups and Exclude groups', () => {
+    draw(withPreset);
+    const listOf = (key: string): string[] => {
+      const id = control(key, 'input').getAttribute('list');
+      return [...(id === null ? [] : container.querySelectorAll(`datalist[id="${id}"] option`))].map((option) => (option as HTMLOptionElement).value);
+    };
+    expect(listOf('groups')).toEqual(['slow', 'db, write']);
+    expect(listOf('excludeGroups')).toEqual(['slow', 'db, write']);
+    expect(control('types', 'input').getAttribute('list')).toBeNull();
+  });
+
+  it('adds an entry on Enter and removes one with its button, each posted as the whole list', () => {
+    const editable: SettingsView = {
+      ...withPreset,
+      rows: withPreset.rows.map((each) => Object.fromEntries(Object.entries(each).filter(([key]) => key !== 'disabled')) as unknown as SidebarRow),
+    };
+    draw(editable);
+    const add = control('groups', 'input');
+    add.value = ' api, v2 ';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    row('groups').querySelector<HTMLButtonElement>('.tag button')?.click();
+    expect(posted).toEqual([
+      { type: 'set', key: 'groups', value: ['db, write', 'api, v2'] },
+      { type: 'set', key: 'groups', value: [] },
+    ]);
+  });
+});
+
+describe('a shown preset (S14 criteria 10, 21)', () => {
+  it('keeps its run values read-only, and the PHP and the editor switches editable', () => {
+    draw(withPreset);
+    expect(control('config', 'input').disabled).toBe(true);
+    expect(control('config', 'button').disabled).toBe(true);
+    expect(control('coverage.engine', 'select').disabled).toBe(true);
+    expect(control('coverage.engine', 'select').value).toBe('pcov');
+    expect(control('coverage.level', 'select').disabled).toBe(true);
+    expect(row('groups').querySelector<HTMLButtonElement>('.tag button')?.disabled).toBe(true);
+    expect(control('php', 'select').disabled).toBe(false);
+    expect(control('codeLens.run', 'input').disabled).toBe(false);
+  });
+
+  it('reads «<name> → pick a PHP» in the PHP field and posts a picked path', () => {
+    draw(withPreset);
+    const php = control('php', 'select');
+    expect(php.options[php.selectedIndex]?.textContent).toBe('PHP 8.4 → pick a PHP');
+    php.value = '/opt/php/bin/php';
+    php.dispatchEvent(new Event('change'));
+    expect(posted).toEqual([{ type: 'set', key: 'php', value: '/opt/php/bin/php' }]);
   });
 });

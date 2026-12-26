@@ -1,21 +1,22 @@
-import { COVERAGE_ENGINES } from '../../coverage/settings';
-import { fieldOf, type SettingKey } from './fields';
+import { COVERAGE_ENGINES, COVERAGE_LEVELS } from '../../coverage/settings';
+import { fieldOf, type FilterKey, type SettingKey } from './fields';
 
 /** The editor switches of the Settings view, which the run configuration form does not hold (spec S13, criterion 3). */
 export type EditorKey = 'codeLens.run' | 'codeLens.history' | 'codeLens.coveringTests' | 'decorations.testFiles';
 
-/** The keys the Settings view of the Testo sidebar edits (spec S12, criterion 19; S13, criterion 3). */
-export type SidebarKey =
-  | Extract<
-      SettingKey,
-      'php' | 'phpOptions' | 'executable' | 'config' | 'cwd' | 'runnerOptions' | 'coverage.engine' | 'reports.html' | 'reports.junit'
-    >
-  | EditorKey;
+/** The keys the Settings view of the Testo sidebar edits (spec S14, criterion 20; S13, criterion 3). */
+export type SidebarKey = Extract<SettingKey, 'php' | 'config' | 'coverage.engine' | 'coverage.level'> | FilterKey | EditorKey;
 
-/** How a row edits its value: the PHP combo box, a line of text, a path with «Browse…», a choice or a checkbox. */
-export type SidebarControl = 'php' | 'text' | 'file' | 'choice' | 'checkbox';
+/** How a row edits its value: the PHP combo box, a path with «Browse…», a choice, a list of entries or a checkbox. */
+export type SidebarControl = 'php' | 'file' | 'choice' | 'list' | 'checkbox';
 
-/** One entry of a combo box or a choice. */
+/** A heading rows sit under; the run settings, which come first, have none. */
+export type SidebarSection = 'Filter' | 'Editor';
+
+/** A value a row shows or the view posts: a text, on or off, or the entries of a filter list. */
+export type SidebarValue = string | boolean | readonly string[];
+
+/** One entry of a combo box or a choice, or a name a list offers. */
 export interface SidebarChoice {
   readonly value: string;
   readonly label: string;
@@ -30,41 +31,57 @@ export interface SidebarField {
   readonly control: SidebarControl;
   /** The S11 form's flag hint (`S11:` criterion 13), or what an editor switch shows, as the row's tooltip. */
   readonly hint: string;
-  /** The heading the row sits under; none for the run settings, which come first. */
-  readonly section?: 'Editor';
+  readonly section?: SidebarSection;
 }
 
 /** A row as the view draws it: its field, the value shown, the choices it offers and why the last edit was refused. */
 export interface SidebarRow extends SidebarField {
-  readonly value: string | boolean;
+  readonly value: SidebarValue;
   readonly choices?: readonly SidebarChoice[];
   readonly problem?: string;
+  /** Shown but not editable: a filter on «Default» (criterion 23), a preset's run value until it can be saved. */
+  readonly disabled?: true;
 }
 
-/** An edit the view refused: the text typed and the reason, kept until the field is edited again (criterion 22). */
+/** An edit the view refused: the text typed and the reason, kept until the field is edited again (`S12:` criterion 22). */
 export interface SidebarProblem {
-  readonly typed: string | boolean;
+  readonly typed: SidebarValue;
   readonly reason: string;
+}
+
+/** The interpreter of the preset shown, by IDEA's name and the path `testo.phpInterpreters` maps it to (criterion 21). */
+export interface ShownPreset {
+  readonly interpreterName: string | undefined;
+  readonly interpreterPath: string | undefined;
 }
 
 /** What one folder's rows are made of. */
 export interface SidebarInput {
-  /** What `get` returns for the folder. */
+  /** The preset's values while one is shown, else what `get` returns for the folder; `php` is the folder's either way. */
   readonly values: Readonly<Partial<Record<SidebarKey, unknown>>>;
   /** The PHP a run of the folder uses when `testo.php` is empty; undefined when none was found. */
   readonly detectedPhp: string | undefined;
-  /** The PHP paths already typed in the workspace's folders (criterion 19). */
+  /** The PHP paths already typed in the workspace's folders (`S12:` criterion 19). */
   readonly typedPhp: readonly string[];
   readonly problems: Readonly<Partial<Record<SidebarKey, SidebarProblem>>>;
+  /** The `#[Group]` names of the test tree (criterion 22). */
+  readonly groups: readonly string[];
+  /** The preset shown; undefined while «Default» is shown. */
+  readonly preset?: ShownPreset;
 }
 
 /** The value of the combo box's «Browse…» entry: it asks for a file instead of setting a value. */
 export const BROWSE = '\u0000browse';
 
+/** What the Filter heading says while «Default» is shown (criterion 23); it names Save As… once S14.4 brings it. */
+export const FILTER_HINT = 'Filters belong to a preset.';
+
 const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', none: 'None' };
 
-function field(key: Exclude<SidebarKey, EditorKey>, label: string, icon: string, control: SidebarControl): SidebarField {
-  return { key, label, icon, control, hint: fieldOf(key).note };
+const LEVEL_LABELS: Readonly<Record<string, string>> = { auto: 'Auto', line: 'Line', branch: 'Branch', path: 'Path' };
+
+function field(key: Exclude<SidebarKey, EditorKey>, label: string, icon: string, control: SidebarControl, section?: 'Filter'): SidebarField {
+  return { key, label, icon, control, hint: fieldOf(key).note, ...(section === undefined ? {} : { section }) };
 }
 
 const EDITOR_KEYS: ReadonlySet<SidebarKey> = new Set<EditorKey>(['codeLens.run', 'codeLens.history', 'codeLens.coveringTests', 'decorations.testFiles']);
@@ -78,17 +95,16 @@ function editorSwitch(key: EditorKey, label: string, icon: string, hint: string)
   return { key, label, icon, control: 'checkbox', hint, section: 'Editor' };
 }
 
-/** The fields in the order the view shows them (criterion 19). */
+/** The fields in the order the view shows them (criterion 20). */
 export const SIDEBAR_FIELDS: readonly SidebarField[] = [
   field('php', 'PHP interpreter', 'terminal', 'php'),
-  field('phpOptions', 'Interpreter options', 'symbol-parameter', 'text'),
-  field('executable', 'Testo executable', 'file-code', 'text'),
   field('config', 'Configuration file', 'gear', 'file'),
-  field('cwd', 'Working directory', 'folder', 'text'),
-  field('runnerOptions', 'Test runner options', 'list-flat', 'text'),
   field('coverage.engine', 'Coverage engine', 'dashboard', 'choice'),
-  field('reports.html', 'HTML report', 'globe', 'checkbox'),
-  field('reports.junit', 'JUnit report', 'output', 'checkbox'),
+  field('coverage.level', 'Coverage level', 'layers', 'choice'),
+  field('types', 'Types', 'symbol-class', 'list', 'Filter'),
+  field('suites', 'Suites', 'folder-library', 'list', 'Filter'),
+  field('groups', 'Groups', 'tag', 'list', 'Filter'),
+  field('excludeGroups', 'Exclude groups', 'exclude', 'list', 'Filter'),
   editorSwitch('codeLens.run', 'Run lenses', 'play', '«Run group …», «Run suite …» and «Run all» above groups and suite configs'),
   editorSwitch('codeLens.history', 'Show history lens', 'history', '«Show history» above each test an archived run holds'),
   editorSwitch('codeLens.coveringTests', 'Covering tests lens', 'checklist', '«N covering tests» above code the shown coverage run covered'),
@@ -98,55 +114,100 @@ export const SIDEBAR_FIELDS: readonly SidebarField[] = [
 /** The rows of one folder. */
 export function sidebarRows(input: SidebarInput): SidebarRow[] {
   return SIDEBAR_FIELDS.map((spec): SidebarRow => {
-    const problem = input.problems[spec.key];
-    const shown = shownValue(spec, input.values[spec.key]);
+    const target = sidebarWriteTarget(spec.key, input.preset);
+    // A field that takes no edit shows its value, not an edit refused while «Default» was shown.
+    const problem = target === 'none' ? undefined : input.problems[spec.key];
+    // A preset's interpreter name is shown by the «<name> → …» entry, whose value is empty (criterion 21).
+    const shown = target === 'interpreter' ? '' : shownValue(spec, input.values[spec.key]);
     const choices = choicesOf(spec, input);
     return {
       ...spec,
       value: problem?.typed ?? shown,
       ...(choices === undefined ? {} : { choices }),
       ...(problem === undefined ? {} : { problem: problem.reason }),
+      ...(target === 'none' ? { disabled: true as const } : {}),
     };
   });
 }
 
-function shownValue(spec: SidebarField, value: unknown): string | boolean {
-  if (spec.control === 'checkbox') {
-    return value === true;
+/** What each heading says under it while [preset] is shown, or «Default» when undefined (criterion 23). */
+export function sidebarNotes(preset: ShownPreset | undefined): Partial<Record<SidebarSection, string>> {
+  return preset === undefined ? { Filter: FILTER_HINT } : {};
+}
+
+/** Where an edit of a field goes: the folder settings, the interpreter map of the shown preset, or nowhere. */
+export type SidebarWriteTarget = 'setting' | 'interpreter' | 'none';
+
+/**
+ * Where an edit of [key] goes while [preset] is shown, or «Default» when undefined. Filters belong to presets
+ * (criterion 23); a preset's PHP name is mapped, not written to the file (criterion 21); its other run values wait for
+ * Save (S14.4); the editor switches are always the folder's.
+ */
+export function sidebarWriteTarget(key: SidebarKey, preset: { readonly interpreterName: string | undefined } | undefined): SidebarWriteTarget {
+  if (isEditorKey(key)) {
+    return 'setting';
   }
-  if (Array.isArray(value)) {
-    return argumentsText(value.filter((item): item is string => typeof item === 'string'));
+  if (preset === undefined) {
+    return SIDEBAR_FIELDS.find((field) => field.key === key)?.section === 'Filter' ? 'none' : 'setting';
   }
-  return typeof value === 'string' ? value : '';
+  if (key === 'php') {
+    return preset.interpreterName === undefined ? 'setting' : 'interpreter';
+  }
+  return 'none';
+}
+
+function shownValue(spec: SidebarField, value: unknown): SidebarValue {
+  switch (spec.control) {
+    case 'checkbox':
+      return value === true;
+    case 'list':
+      return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    default:
+      return typeof value === 'string' ? value : '';
+  }
 }
 
 function choicesOf(spec: SidebarField, input: SidebarInput): SidebarChoice[] | undefined {
-  if (spec.key === 'coverage.engine') {
-    return COVERAGE_ENGINES.map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] ?? engine }));
+  switch (spec.key) {
+    case 'coverage.engine':
+      return withCurrent(COVERAGE_ENGINES.map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] ?? engine })), input.values[spec.key]);
+    case 'coverage.level':
+      return COVERAGE_LEVELS.map((level) => ({ value: level, label: LEVEL_LABELS[level] ?? level }));
+    case 'groups':
+    case 'excludeGroups':
+      return input.groups.map((name) => ({ value: name, label: name }));
+    case 'php':
+      return phpChoices(input);
+    default:
+      return undefined;
   }
-  if (spec.control !== 'php') {
-    return undefined;
-  }
+}
+
+/** [choices], and [current] after them when it is none of them, such as a preset's `PHPDBG` (criterion 6). */
+function withCurrent(choices: SidebarChoice[], current: unknown): SidebarChoice[] {
+  return typeof current === 'string' && current !== '' && !choices.some((choice) => choice.value === current)
+    ? [...choices, { value: current, label: current }]
+    : choices;
+}
+
+function phpChoices(input: SidebarInput): SidebarChoice[] {
   // The PHP the folder uses may come from a level no folder holds, such as the user's settings: it is listed too.
   const current = typeof input.values.php === 'string' ? input.values.php.trim() : '';
   const paths = current === '' || input.typedPhp.includes(current) ? input.typedPhp : [...input.typedPhp, current];
+  const name = input.preset?.interpreterName;
+  if (name !== undefined) {
+    // The name is the preset's; a picked path goes to `testo.phpInterpreters` (criterion 21).
+    return [
+      { value: '', label: `${name} → ${input.preset?.interpreterPath ?? 'pick a PHP'}` },
+      ...paths.map((path) => ({ value: path, label: path })),
+      { value: BROWSE, label: 'Browse…' },
+    ];
+  }
   return [
     { value: '', label: `Detected: ${input.detectedPhp ?? 'not found'}` },
     ...paths.map((path) => ({ value: path, label: path })),
     { value: BROWSE, label: 'Browse…' },
   ];
-}
-
-/** [args] as one line that `splitArguments` reads back as the same list. */
-export function argumentsText(args: readonly string[]): string {
-  return args
-    .map((arg) => {
-      if (arg !== '' && !/[\s"']/.test(arg)) {
-        return arg;
-      }
-      return arg.includes('"') ? `'${arg}'` : `"${arg}"`;
-    })
-    .join(' ');
 }
 
 /** The PHP paths among [values], `testo.php` as each folder and level holds it: trimmed, once each, in the order met. */

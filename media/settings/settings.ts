@@ -1,8 +1,8 @@
-import { BROWSE, type SidebarRow } from '../../src/form/model/sidebarFields';
+import { BROWSE, type SidebarRow, type SidebarSection } from '../../src/form/model/sidebarFields';
 import type { SettingsHostMessage, SettingsView, SettingsWebviewMessage } from '../../src/form/sidebarProtocol';
 import { element } from '../panel/dom';
 
-/** The Settings view's webview side: it draws what the host posts and posts each committed edit (spec S12, 19–24). */
+/** The Settings view's webview side: it draws what the host posts and posts each committed edit (spec S12, 19–24; S14, 9, 10, 20–24). */
 export interface Settings {
   receive(message: SettingsHostMessage): void;
 }
@@ -70,14 +70,20 @@ function page(view: SettingsView, post: Post): HTMLElement {
   if (view.folders.length > 1) {
     root.append(folderPicker(view, post));
   }
-  // The editor switches come last, under one heading (spec S13, criterion 3).
-  const firstEditor = view.rows.find((row) => row.section !== undefined);
-  const heading = firstEditor?.section;
-  root.append(
-    ...view.rows.flatMap((row) =>
-      row === firstEditor && heading !== undefined ? [element('div', 'heading', heading), rowOf(row, post)] : [rowOf(row, post)],
-    ),
-  );
+  root.append(presetPicker(view, post));
+  // The filters and the editor switches each come under a heading (spec S14, criterion 20; S13, criterion 3).
+  let section: SidebarSection | undefined;
+  for (const row of view.rows) {
+    if (row.section !== undefined && row.section !== section) {
+      section = row.section;
+      root.append(element('div', 'heading', section));
+      const note = view.notes[section];
+      if (note !== undefined) {
+        root.append(element('div', 'note', note));
+      }
+    }
+    root.append(rowOf(row, post));
+  }
   const all = element('button', 'all-options', 'All options…');
   all.type = 'button';
   all.dataset['focus'] = 'all-options';
@@ -104,6 +110,29 @@ function folderPicker(view: SettingsView, post: Post): HTMLElement {
   return picker;
 }
 
+/** «Default», then the folder's presets, each with its relative path as tooltip (spec S14, criterion 9). */
+function presetPicker(view: SettingsView, post: Post): HTMLElement {
+  const picker = element('select', 'preset');
+  picker.id = 'preset';
+  picker.dataset['focus'] = 'preset';
+  const entries = [{ name: 'Default', relativePath: '', title: 'The folder settings' }, ...view.presets.map((preset) => ({ ...preset, title: preset.relativePath }))];
+  for (const entry of entries) {
+    const option = element('option', '', entry.name);
+    option.value = entry.relativePath;
+    option.title = entry.title;
+    picker.append(option);
+  }
+  picker.value = view.preset;
+  picker.addEventListener('change', () => {
+    post({ type: 'choosePreset', preset: picker.value });
+  });
+  const icon = element('span', 'codicon codicon-settings');
+  icon.setAttribute('aria-hidden', 'true');
+  const label = element('label', 'label', 'Preset');
+  label.htmlFor = 'preset';
+  return element('div', 'line preset-line', icon, label, picker);
+}
+
 function rowOf(row: SidebarRow, post: Post): HTMLElement {
   const id = `field-${row.key.replace('.', '-')}`;
   const icon = element('span', `codicon codicon-${row.icon}`);
@@ -113,6 +142,12 @@ function rowOf(row: SidebarRow, post: Post): HTMLElement {
   const box = element('div', `row control-${row.control}`, element('div', 'line', icon, label, controlOf(row, id, post)));
   box.dataset['key'] = row.key;
   box.title = row.hint;
+  if (row.disabled === true) {
+    box.classList.add('disabled');
+    for (const each of box.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('input, select, button')) {
+      each.disabled = true;
+    }
+  }
   if (row.problem !== undefined) {
     box.classList.add('invalid');
     box.querySelector('input, select')?.setAttribute('aria-invalid', 'true');
@@ -139,9 +174,50 @@ function controlOf(row: SidebarRow, id: string, post: Post): HTMLElement {
       });
       return element('span', 'with-button', text(row, id, post), browse);
     }
-    case 'text':
-      return text(row, id, post);
+    case 'list':
+      return list(row, id, post);
   }
+}
+
+/** One tag per entry with a remove button, and a box that adds one on Enter (spec S14, criterion 22). */
+function list(row: SidebarRow, id: string, post: Post): HTMLElement {
+  const items = Array.isArray(row.value) ? (row.value as readonly string[]) : [];
+  const tags = items.map((item, index) => {
+    const remove = element('button', 'codicon codicon-close');
+    remove.type = 'button';
+    remove.title = `Remove ${item}`;
+    remove.setAttribute('aria-label', `Remove ${item}`);
+    remove.dataset['focus'] = `${row.key}:remove:${String(index)}`;
+    remove.addEventListener('click', () => {
+      post({ type: 'set', key: row.key, value: items.filter((_, at) => at !== index) });
+    });
+    return element('span', 'tag', item, remove);
+  });
+  const input = element('input', 'tag-input');
+  input.type = 'text';
+  input.id = id;
+  input.placeholder = 'Add…';
+  input.dataset['focus'] = row.key;
+  committed.set(input, '');
+  const box = element('span', 'tags', ...tags, input);
+  if (row.choices !== undefined) {
+    const listId = `${id}-names`;
+    input.setAttribute('list', listId);
+    const options = row.choices.map((choice) => {
+      const option = element('option', '');
+      option.value = choice.value;
+      return option;
+    });
+    box.append(Object.assign(element('datalist', '', ...options), { id: listId }));
+  }
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing && input.value.trim() !== '') {
+      event.preventDefault();
+      post({ type: 'set', key: row.key, value: [...items, input.value.trim()] });
+      input.value = '';
+    }
+  });
+  return box;
 }
 
 function text(row: SidebarRow, id: string, post: Post): HTMLInputElement {

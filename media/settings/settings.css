@@ -23,6 +23,11 @@ body {
   margin-bottom: 4px;
 }
 
+/* The «Preset» dropdown under the folder picker (spec S14, criterion 9). */
+.preset-line {
+  margin-bottom: 4px;
+}
+
 .line {
   display: flex;
   align-items: center;
@@ -114,7 +119,7 @@ button.browse:hover {
   margin-top: 4px;
 }
 
-/* The heading of the editor switches (spec S13, criterion 3), in the look of a section title. */
+/* The headings of the filters and the editor switches (spec S14, criterion 20; S13, criterion 3), in the look of a section title. */
 .heading {
   margin-top: 8px;
   font-size: 11px;
@@ -135,4 +140,68 @@ button.all-options {
 button.all-options:hover {
   color: var(--vscode-textLink-activeForeground);
   text-decoration: underline;
+}
+
+/* What a heading says under it, such as the Filter hint on «Default» (spec S14, criterion 23). */
+.note {
+  color: var(--vscode-descriptionForeground);
+}
+
+/* A filter list: one tag per entry and a box that adds one (spec S14, criterion 22). */
+.tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0 2px 0 6px;
+  overflow: hidden;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.tag button {
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+input.tag-input {
+  flex: 1;
+  min-width: 60px;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 4px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  font: inherit;
+}
+
+input.tag-input:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+/* A field shown but not editable: a filter on «Default», a preset value until it can be saved. */
+.row.disabled {
+  opacity: 0.6;
+}
+
+.row.disabled button,
+.row.disabled input,
+.row.disabled select {
+  cursor: default;
 }

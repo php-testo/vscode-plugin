@@ -11,7 +11,7 @@ import { ReplayClock } from './testo/runReplay';
 import { registerCoverageProfile, testItemsByKey } from './vscode/coverage';
 import { NamedProfiles } from './vscode/profiles';
 import { RunPresets } from './vscode/runPresets';
-import { ConfigForm, defaultFolder } from './vscode/configForm';
+import { ConfigForm, defaultFolder, groupNames } from './vscode/configForm';
 import { CoveringTestsLens, registerCoveringTestsLens } from './vscode/coveringTestsLens';
 import { registerResultsMenu } from './vscode/resultsMenu';
 import { registerRunAll } from './vscode/runAll';
@@ -175,7 +175,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     find: (name: string, kind: ProfileKind) => namedProfiles.find(name, kind) ?? runPresets.find(name, kind),
   };
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
-  const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); });
+  const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); }, runPresets, () => groupNames(controller));
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
   for (const builtIn of [runProfile, debugProfile, coverageProfile, mutationProfile]) {
     builtIn.configureHandler = () => { configForm.open(); };

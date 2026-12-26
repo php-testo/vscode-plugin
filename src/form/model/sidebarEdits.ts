@@ -1,14 +1,12 @@
 import * as path from 'node:path';
-import { COVERAGE_ENGINES } from '../../coverage/settings';
-import { splitArguments } from '../../testo/commandLine';
-import { fieldOf } from './fields';
-import { isEditorKey, SIDEBAR_FIELDS, type SidebarKey } from './sidebarFields';
+import { COVERAGE_ENGINES, COVERAGE_LEVELS } from '../../coverage/settings';
+import { SIDEBAR_FIELDS, type SidebarKey, type SidebarValue } from './sidebarFields';
 
-// What an edit in the Settings view of the Testo sidebar writes (spec S12, criteria 19, 21, 22). Kept apart from
-// sidebarFields, which the webview bundles, since these rules need Node.
+// What an edit in the Settings view of the Testo sidebar writes (spec S12, criteria 19, 21, 22; S14, criteria 20, 22).
+// Kept apart from sidebarFields, which the webview bundles, since these rules need Node.
 
 /** What an edit of [key] to [raw] writes: a value (undefined removes the key), or why it writes nothing (criterion 22). */
-export function editOf(key: SidebarKey, raw: string | boolean): { readonly value: unknown } | { readonly reason: string } {
+export function editOf(key: SidebarKey, raw: SidebarValue): { readonly value: unknown } | { readonly reason: string } {
   const spec = SIDEBAR_FIELDS.find((candidate) => candidate.key === key);
   if (spec === undefined) {
     return { reason: `${key} is not a field of this view.` };
@@ -16,34 +14,19 @@ export function editOf(key: SidebarKey, raw: string | boolean): { readonly value
   if (spec.control === 'checkbox') {
     return typeof raw === 'boolean' ? { value: raw } : { reason: `${spec.label} takes on or off.` };
   }
+  if (spec.control === 'list') {
+    // One entry per value: a group name may hold a comma (S14 criterion 22).
+    return typeof raw === 'object' ? { value: raw.map((entry) => entry.trim()).filter((entry) => entry !== '') } : { reason: `${spec.label} takes a list.` };
+  }
   if (typeof raw !== 'string') {
     return { reason: `${spec.label} takes a text.` };
   }
   const text = raw.trim();
-  if (key === 'coverage.engine') {
-    return (COVERAGE_ENGINES as readonly string[]).includes(text)
-      ? { value: text }
-      : { reason: `${text} is not one of ${COVERAGE_ENGINES.join(', ')}.` };
+  if (key === 'coverage.engine' || key === 'coverage.level') {
+    const allowed: readonly string[] = key === 'coverage.engine' ? COVERAGE_ENGINES : COVERAGE_LEVELS;
+    return allowed.includes(text) ? { value: text } : { reason: `${text} is not one of ${allowed.join(', ')}.` };
   }
-  if (text === '') {
-    return { value: undefined };
-  }
-  if (!isEditorKey(key) && fieldOf(key).kind === 'list') {
-    return unclosedQuote(text) ? { reason: 'A quote is not closed.' } : { value: splitArguments(text) };
-  }
-  return { value: text };
-}
-
-function unclosedQuote(text: string): boolean {
-  let quote: string | undefined;
-  for (const char of text) {
-    if (quote === undefined && (char === '"' || char === "'")) {
-      quote = char;
-    } else if (char === quote) {
-      quote = undefined;
-    }
-  }
-  return quote !== undefined;
+  return { value: text === '' ? undefined : text };
 }
 
 /** What «Browse…» writes for [file]: a config file inside [folder] relative to it, with `/`; anything else as picked. */

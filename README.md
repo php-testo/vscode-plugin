@@ -188,11 +188,19 @@ The extension is a preview: settings and views may still change between versions
   through the path `testo.phpInterpreters` gives that name; without one the run does not start. A file that is not
   well-formed XML is left out with a warning.
 - **Settings.** The Settings section of the Testo sidebar, collapsed at first, edits the main options of a workspace
-  folder in one row each: the PHP interpreter (the detected one, the paths already typed, or **Browse…**), interpreter
-  options, the Testo executable, the configuration file, the working directory, test runner options, the coverage
-  engine and the HTML and JUnit reports; under «Editor», the three lens switches and the test file badge. A change is
-  written when the field is left or Enter is pressed; an empty field falls back to the default. With several folders,
-  a picker chooses the folder. **All options…** opens the run configuration form at that folder's defaults.
+  folder in one row each: the PHP interpreter (the detected one, the paths already typed, or **Browse…**), the
+  configuration file, the coverage engine and level; under «Editor», the three lens switches and the test file badge.
+  Under «Filter», Types, Suites, Groups and Exclude groups show the filter of the shown preset, read-only for now. A
+  change is written when the field is left or Enter is pressed; an empty field falls back to the default. With several
+  folders, a picker chooses the folder. The other options are in **All options…**, which opens the run configuration
+  form at that folder's defaults.
+- **Preset dropdown.** Under the folder picker, **Preset** lists «Default» (the folder settings) and the folder's run
+  presets. The chosen entry shows its values and becomes the folder's active preset, kept across restarts: Run All,
+  Rerun, the Test Explorer, the gutter and the Tests view then run the folder's tests with it, its filter only on a run of
+  the whole folder; Repeat Run keeps the preset of the run it repeats. The filters belong to presets: on «Default»
+  they are disabled. While a preset is shown, its values are read-only, and **All options…** opens its `.run.xml` file.
+  For a preset that names a PHP interpreter, the PHP field reads «name → path»; picking a PHP maps that name in
+  `testo.phpInterpreters` and leaves the file as it is.
 
 | Testo status | Test Explorer |
 |---|---|

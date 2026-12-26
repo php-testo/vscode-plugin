@@ -36,6 +36,9 @@ export class RunPresets implements vscode.Disposable {
   private readonly reads = new LatestReads();
   /** A settled read, one for many changes in a row, of each folder after a change of its files (criterion 1). */
   private readonly changeReads = new Map<string, () => void>();
+  private readonly changed = new vscode.EventEmitter<void>();
+  /** Fires when the presets were read again or the active preset of a folder changed (criteria 1, 11). */
+  readonly onDidChange = this.changed.event;
   private readonly subscriptions: vscode.Disposable[] = [];
 
   constructor(
@@ -179,6 +182,7 @@ export class RunPresets implements vscode.Disposable {
   /** Makes the preset of [relativePath] in [folder] active; undefined makes «Default» active (criterion 11). */
   async setActive(folder: vscode.WorkspaceFolder, relativePath: string | undefined): Promise<void> {
     await this.state.update(ACTIVE_KEY, withActivePreset(readActivePresets(this.state.get<unknown>(ACTIVE_KEY)), folder.uri.fsPath, relativePath));
+    this.changed.fire();
   }
 
   /**
@@ -251,6 +255,7 @@ export class RunPresets implements vscode.Disposable {
         this.current.set(profileKey(preset.label, kind), preset);
       }
     }
+    this.changed.fire();
   }
 
   private create(key: string, label: string, kind: ProfileKind): vscode.TestRunProfile {
@@ -326,6 +331,7 @@ export class RunPresets implements vscode.Disposable {
     for (const subscription of this.subscriptions) {
       subscription.dispose();
     }
+    this.changed.dispose();
   }
 }
 

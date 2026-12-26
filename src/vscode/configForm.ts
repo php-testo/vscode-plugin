@@ -289,7 +289,7 @@ function folderSnapshot(folder: vscode.WorkspaceFolder, multiRoot: boolean): Fol
 }
 
 /** The `#[Group]` names of the test tree: the tags of its items (spec S2, criteria 11, 25). */
-function groupNames(controller: vscode.TestController): string[] {
+export function groupNames(controller: vscode.TestController): string[] {
   const names = new Set<string>();
   const visit = (items: vscode.TestItemCollection): void => {
     items.forEach((item) => {

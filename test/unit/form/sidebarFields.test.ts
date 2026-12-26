@@ -1,23 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { fieldOf } from '../../../src/form/model/fields';
-import { BROWSE, isEditorKey, SIDEBAR_FIELDS, sidebarRows, typedPhpPaths } from '../../../src/form/model/sidebarFields';
+import { BROWSE, isEditorKey, SIDEBAR_FIELDS, sidebarNotes, sidebarRows, typedPhpPaths } from '../../../src/form/model/sidebarFields';
 
-// S12 criteria 19, 22: the fields of the Settings view, their values and PHP choices, and a refused edit.
+// S12 criteria 19, 22; S14 criteria 10, 20–23: the fields of the Settings view, their values and choices, and a refused edit.
 
-const empty = { values: {}, detectedPhp: undefined, typedPhp: [], problems: {} };
+const empty = { values: {}, detectedPhp: undefined, typedPhp: [], problems: {}, groups: [] };
 
-describe('Settings view fields (S12 criterion 19)', () => {
-  it('lists the eight fields, then the Editor checkboxes of S13, in the order of the specs, with their labels', () => {
+describe('Settings view fields (S14 criterion 20)', () => {
+  it('lists PHP, config, the coverage engine and level, the filter group, then the Editor checkboxes of S13', () => {
     expect(SIDEBAR_FIELDS.map((field) => [field.key, field.label])).toEqual([
       ['php', 'PHP interpreter'],
-      ['phpOptions', 'Interpreter options'],
-      ['executable', 'Testo executable'],
       ['config', 'Configuration file'],
-      ['cwd', 'Working directory'],
-      ['runnerOptions', 'Test runner options'],
       ['coverage.engine', 'Coverage engine'],
-      ['reports.html', 'HTML report'],
-      ['reports.junit', 'JUnit report'],
+      ['coverage.level', 'Coverage level'],
+      ['types', 'Types'],
+      ['suites', 'Suites'],
+      ['groups', 'Groups'],
+      ['excludeGroups', 'Exclude groups'],
       ['codeLens.run', 'Run lenses'],
       ['codeLens.history', 'Show history lens'],
       ['codeLens.coveringTests', 'Covering tests lens'],
@@ -25,13 +24,10 @@ describe('Settings view fields (S12 criterion 19)', () => {
     ]);
   });
 
-  it('puts the four editor switches under the heading «Editor», and nothing else (S13 criterion 3)', () => {
-    expect(SIDEBAR_FIELDS.filter((field) => field.section === 'Editor').map((field) => field.key)).toEqual([
-      'codeLens.run',
-      'codeLens.history',
-      'codeLens.coveringTests',
-      'decorations.testFiles',
-    ]);
+  it('puts the filters under «Filter» and the four editor switches under «Editor», and nothing else (S13 criterion 3)', () => {
+    const under = (section: string): string[] => SIDEBAR_FIELDS.filter((field) => field.section === section).map((field) => field.key);
+    expect(under('Filter')).toEqual(['types', 'suites', 'groups', 'excludeGroups']);
+    expect(under('Editor')).toEqual(['codeLens.run', 'codeLens.history', 'codeLens.coveringTests', 'decorations.testFiles']);
   });
 
   it('gives each field a codicon and the S11 flag hint as its tooltip, and each editor switch the lens it hides', () => {
@@ -52,17 +48,16 @@ describe('Settings view fields (S12 criterion 19)', () => {
     });
   });
 
-  it('uses a PHP combo box, Browse… on the config, a choice for the engine and checkboxes for the reports', () => {
+  it('uses a PHP combo box, Browse… on the config, choices for coverage, lists for the filters and checkboxes for the editor', () => {
     expect(Object.fromEntries(SIDEBAR_FIELDS.map((field) => [field.key, field.control]))).toEqual({
       php: 'php',
-      phpOptions: 'text',
-      executable: 'text',
       config: 'file',
-      cwd: 'text',
-      runnerOptions: 'text',
       'coverage.engine': 'choice',
-      'reports.html': 'checkbox',
-      'reports.junit': 'checkbox',
+      'coverage.level': 'choice',
+      types: 'list',
+      suites: 'list',
+      groups: 'list',
+      excludeGroups: 'list',
       'codeLens.run': 'checkbox',
       'codeLens.history': 'checkbox',
       'codeLens.coveringTests': 'checkbox',
@@ -93,26 +88,19 @@ describe('sidebarRows', () => {
     expect(sidebarRows(empty)[0]?.choices?.[0]).toEqual({ value: '', label: 'Detected: not found' });
   });
 
-  it('shows the folder values: lists as one line of arguments, booleans as checks', () => {
+  it('shows the folder values while «Default» is shown, a missing one empty', () => {
     const rows = sidebarRows({
       ...empty,
-      values: {
-        php: '/opt/php/bin/php',
-        phpOptions: ['-dmemory_limit=1G', '-d', 'error_log=/tmp/a b.log'],
-        executable: 'vendor/bin/testo',
-        'coverage.engine': 'pcov',
-        'reports.html': true,
-      },
+      values: { php: '/opt/php/bin/php', 'coverage.engine': 'pcov', 'coverage.level': 'branch', 'codeLens.run': true },
       typedPhp: ['/opt/php/bin/php'],
     });
     const value = (key: string): unknown => rows.find((row) => row.key === key)?.value;
     expect(value('php')).toBe('/opt/php/bin/php');
-    expect(value('phpOptions')).toBe('-dmemory_limit=1G -d "error_log=/tmp/a b.log"');
-    expect(value('executable')).toBe('vendor/bin/testo');
     expect(value('config')).toBe('');
     expect(value('coverage.engine')).toBe('pcov');
-    expect(value('reports.html')).toBe(true);
-    expect(value('reports.junit')).toBe(false);
+    expect(value('coverage.level')).toBe('branch');
+    expect(value('codeLens.run')).toBe(true);
+    expect(value('codeLens.history')).toBe(false);
   });
 
   it('offers every coverage engine the setting takes', () => {
@@ -123,9 +111,131 @@ describe('sidebarRows', () => {
     ]);
   });
 
-  it('keeps a refused field as typed, with its reason (criterion 22)', () => {
-    const rows = sidebarRows({ ...empty, values: { cwd: 'old' }, problems: { cwd: { typed: 'new', reason: 'No folder is open.' } } });
-    expect(rows.find((row) => row.key === 'cwd')).toMatchObject({ value: 'new', problem: 'No folder is open.' });
+  it('offers the coverage levels Auto, Line, Branch and Path (S14 criterion 20)', () => {
+    expect(sidebarRows(empty).find((row) => row.key === 'coverage.level')?.choices).toEqual([
+      { value: 'auto', label: 'Auto' },
+      { value: 'line', label: 'Line' },
+      { value: 'branch', label: 'Branch' },
+      { value: 'path', label: 'Path' },
+    ]);
+  });
+
+  it('disables the filters while «Default» is shown, empty, and edits every other field (S14 criterion 23)', () => {
+    const rows = sidebarRows({ ...empty, values: { 'coverage.engine': 'xdebug' } });
+    expect(rows.filter((row) => row.disabled === true).map((row) => [row.key, row.value])).toEqual([
+      ['types', []],
+      ['suites', []],
+      ['groups', []],
+      ['excludeGroups', []],
+    ]);
+  });
+
+  it('offers the #[Group] names of the test tree on Groups and Exclude groups only (S14 criterion 22)', () => {
+    const rows = sidebarRows({ ...empty, groups: ['slow', 'db, write'] });
+    const offered = (key: string): unknown => rows.find((row) => row.key === key)?.choices;
+    const names = [
+      { value: 'slow', label: 'slow' },
+      { value: 'db, write', label: 'db, write' },
+    ];
+    expect(offered('groups')).toEqual(names);
+    expect(offered('excludeGroups')).toEqual(names);
+    expect(offered('types')).toBeUndefined();
+    expect(offered('suites')).toBeUndefined();
+  });
+
+  it('keeps a refused field as typed, with its reason (S12 criterion 22)', () => {
+    const rows = sidebarRows({ ...empty, values: { config: 'old' }, problems: { config: { typed: 'new', reason: 'No folder is open.' } } });
+    expect(rows.find((row) => row.key === 'config')).toMatchObject({ value: 'new', problem: 'No folder is open.' });
+  });
+});
+
+describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
+  const preset = {
+    ...empty,
+    values: {
+      config: 'tests/testo.php',
+      'coverage.engine': 'pcov',
+      'coverage.level': 'line',
+      types: ['test', '!bench'],
+      suites: ['Unit'],
+      groups: ['db, write'],
+      excludeGroups: ['slow'],
+      'codeLens.run': true,
+    },
+    typedPhp: ['/opt/php/bin/php'],
+  };
+
+  it('shows the preset values, its filter lists entry by entry', () => {
+    const rows = sidebarRows({ ...preset, preset: { interpreterName: undefined, interpreterPath: undefined } });
+    expect(Object.fromEntries(rows.slice(1, 8).map((row) => [row.key, row.value]))).toEqual({
+      config: 'tests/testo.php',
+      'coverage.engine': 'pcov',
+      'coverage.level': 'line',
+      types: ['test', '!bench'],
+      suites: ['Unit'],
+      groups: ['db, write'],
+      excludeGroups: ['slow'],
+    });
+  });
+
+  it('keeps its run values read-only until edits can be saved, the PHP and the editor switches editable', () => {
+    const rows = sidebarRows({ ...preset, preset: { interpreterName: undefined, interpreterPath: undefined } });
+    expect(rows.filter((row) => row.disabled !== true).map((row) => row.key)).toEqual([
+      'php',
+      'codeLens.run',
+      'codeLens.history',
+      'codeLens.coveringTests',
+      'decorations.testFiles',
+    ]);
+  });
+
+  it('shows the folder PHP for a preset that names no interpreter', () => {
+    const php = sidebarRows({ ...preset, values: { ...preset.values, php: '/opt/php/bin/php' }, preset: { interpreterName: undefined, interpreterPath: undefined } })[0];
+    expect(php?.value).toBe('/opt/php/bin/php');
+    expect(php?.choices?.[0]).toEqual({ value: '', label: 'Detected: not found' });
+  });
+
+  it('reads «<name> → <path>» for a named interpreter with a path, then offers the typed paths and Browse…', () => {
+    const php = sidebarRows({ ...preset, preset: { interpreterName: 'PHP 8.4', interpreterPath: 'C:\\php\\php.exe' } })[0];
+    expect(php?.value).toBe('');
+    expect(php?.choices).toEqual([
+      { value: '', label: 'PHP 8.4 → C:\\php\\php.exe' },
+      { value: '/opt/php/bin/php', label: '/opt/php/bin/php' },
+      { value: BROWSE, label: 'Browse…' },
+    ]);
+  });
+
+  it('shows the «<name> → …» entry, not the folder PHP, for a named interpreter, and lists the folder PHP to pick', () => {
+    const php = sidebarRows({ ...preset, values: { ...preset.values, php: '/usr/bin/php' }, preset: { interpreterName: 'PHP 8.4', interpreterPath: undefined } })[0];
+    expect(php?.value).toBe('');
+    expect(php?.choices?.map((choice) => choice.value)).toEqual(['', '/opt/php/bin/php', '/usr/bin/php', BROWSE]);
+  });
+
+  it('shows a preset value over an edit refused while «Default» was shown, and that edit again on «Default»', () => {
+    const problems = { config: { typed: 'missing.php', reason: 'No folder is open.' } };
+    const shown = sidebarRows({ ...preset, problems, preset: { interpreterName: undefined, interpreterPath: undefined } });
+    expect(shown.find((row) => row.key === 'config')).not.toHaveProperty('problem');
+    expect(shown.find((row) => row.key === 'config')?.value).toBe('tests/testo.php');
+    expect(sidebarRows({ ...empty, problems }).find((row) => row.key === 'config')?.value).toBe('missing.php');
+  });
+
+  it('reads «<name> → pick a PHP» for a named interpreter without a path', () => {
+    const php = sidebarRows({ ...preset, preset: { interpreterName: 'PHP 8.4', interpreterPath: undefined } })[0];
+    expect(php?.choices?.[0]).toEqual({ value: '', label: 'PHP 8.4 → pick a PHP' });
+  });
+
+  it('lists a coverage engine the extension does not run, such as PHPDBG, as the preset holds it (S14 criterion 6)', () => {
+    const rows = sidebarRows({ ...preset, values: { ...preset.values, 'coverage.engine': 'PHPDBG' }, preset: { interpreterName: undefined, interpreterPath: undefined } });
+    const engine = rows.find((row) => row.key === 'coverage.engine');
+    expect(engine?.value).toBe('PHPDBG');
+    expect(engine?.choices?.map((choice) => choice.value)).toEqual(['xdebug', 'pcov', 'none', 'PHPDBG']);
+  });
+});
+
+describe('sidebarNotes', () => {
+  it('says under Filter that filters belong to a preset while «Default» is shown, and nothing for a preset (S14 criterion 23; Save As… comes with S14.4)', () => {
+    expect(sidebarNotes(undefined)).toEqual({ Filter: 'Filters belong to a preset.' });
+    expect(sidebarNotes({ interpreterName: undefined, interpreterPath: undefined })).toEqual({});
   });
 });
 
