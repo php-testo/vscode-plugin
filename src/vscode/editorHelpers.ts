@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
+import { groupCompletionAt } from '../discovery/groupCompletion';
 import type { DiscoveryRules } from '../discovery/testoRules';
 import { generateTestMethod, type Insertion } from '../testo/generateTestMethod';
 import { testoCompletions } from '../testo/testoCompletion';
@@ -14,9 +15,14 @@ export const GENERATE_TEST_METHOD_KIND = vscode.CodeActionKind.Source.append('te
 
 /**
  * The snippets `test`, `data`, `bench` and «Generate Testo Test Method» in PHP documents (spec S8, criteria 2–5, 9),
- * judged by the rules of each file's suite; [rulesFor] gives undefined outside every suite.
+ * judged by the rules of each file's suite; [rulesFor] gives undefined outside every suite. Inside `#[Group('…')]`, the
+ * group names [groupsFor] gives for a document (spec S20, criteria 10–12).
  */
-export function registerEditorHelpers(parser: Parser, rulesFor: (path: string) => DiscoveryRules | undefined): vscode.Disposable[] {
+export function registerEditorHelpers(
+  parser: Parser,
+  rulesFor: (path: string) => DiscoveryRules | undefined,
+  groupsFor: (document: vscode.TextDocument) => readonly string[],
+): vscode.Disposable[] {
   const rulesOf = (document: vscode.TextDocument): DiscoveryRules => (document.isUntitled ? undefined : rulesFor(document.uri.fsPath)) ?? {};
   return [
     vscode.languages.registerCompletionItemProvider(PHP_FILES, {
@@ -30,6 +36,7 @@ export function registerEditorHelpers(parser: Parser, rulesFor: (path: string) =
           return item;
         }),
     }),
+    vscode.languages.registerCompletionItemProvider(PHP_FILES, { provideCompletionItems: (document, position) => groupItems(document, position, parser, groupsFor) }, "'", '"'),
     vscode.languages.registerCodeActionsProvider(
       PHP_FILES,
       {
@@ -56,6 +63,22 @@ export function registerEditorHelpers(parser: Parser, rulesFor: (path: string) =
       { providedCodeActionKinds: [GENERATE_TEST_METHOD_KIND] },
     ),
   ];
+}
+
+function groupItems(document: vscode.TextDocument, position: vscode.Position, parser: Parser, groupsFor: (document: vscode.TextDocument) => readonly string[]): vscode.CompletionItem[] {
+  const found = groupCompletionAt(document.getText(), document.offsetAt(position), parser, groupsFor(document));
+  if (found === undefined) {
+    return [];
+  }
+  const range = new vscode.Range(document.positionAt(found.replace.start), document.positionAt(found.replace.end));
+  if (!range.isSingleLine) {
+    return [];
+  }
+  return found.names.map((name) => {
+    const item = new vscode.CompletionItem({ label: name, description: 'Testo group' }, vscode.CompletionItemKind.Value);
+    item.range = range;
+    return item;
+  });
 }
 
 function insertion(document: vscode.TextDocument, change: Insertion): vscode.TextEdit {
