@@ -23,6 +23,8 @@ export interface LensInput {
   readonly file: string;
   readonly source: string;
   readonly parser: Parser;
+  /** The folder's working directory, whose `vendor/` holds no config file to run. */
+  readonly runDirectory: string;
   /** Undefined when the folder has no config file. */
   readonly config: ConfigReach | undefined;
 }
@@ -45,31 +47,43 @@ function groupLenses({ source, parser }: LensInput): RunLens[] {
 }
 
 /**
- * «Run suite X» above each `new SuiteConfig` with a literal name in a file the config reaches, and «Run all» above the
- * `new ApplicationConfig` of the config file itself (`K:launch/TestoRunContexts.kt:62-75`).
+ * «Run all» above each `new ApplicationConfig` and «Run suite X» above each `new SuiteConfig` with a literal name,
+ * both run with the file itself as `--config`, as IDEA runs any config file (`K:launch/TestoRunContexts.kt:62-75`;
+ * spec S19, criteria 1, 2). A file with no `new ApplicationConfig`, which Testo refuses as `--config`, runs its suites
+ * through the folder's config file, and only when that reaches it (criteria 3, 4). A file under the `vendor/` of the
+ * run directory, such as a package's test that builds a config, never runs as itself (criterion 1).
  */
-function configLenses({ file, source, parser, config }: LensInput): RunLens[] {
-  const path = normalizePath(file);
-  if (config === undefined || !config.reached.includes(path)) {
-    return [];
-  }
+function configLenses({ file, source, parser, runDirectory, config }: LensInput): RunLens[] {
   const tree = parser.parse(source);
   if (tree === null) {
     return [];
   }
   try {
-    const isRoot = path === normalizePath(config.configFile);
-    return tree.rootNode.descendantsOfType('object_creation_expression').flatMap((node): RunLens[] => {
+    const created = tree.rootNode.descendantsOfType('object_creation_expression');
+    const runsItself = created.some((node) => isNew(node, 'ApplicationConfig')) && !isUnderVendor(file, runDirectory);
+    const configFile = runsItself
+      ? file
+      : config !== undefined && config.reached.includes(normalizePath(file))
+        ? config.configFile
+        : undefined;
+    if (configFile === undefined) {
+      return [];
+    }
+    return created.flatMap((node): RunLens[] => {
       const line = node.startPosition.row;
-      if (isRoot && isNew(node, 'ApplicationConfig')) {
-        return [lens(line, { kind: 'config', config: config.configFile })];
+      if (isNew(node, 'ApplicationConfig')) {
+        return runsItself ? [lens(line, { kind: 'config', config: configFile })] : [];
       }
       const suite = isNew(node, 'SuiteConfig') ? stringLiteral(argumentAt(argumentsOf(node), 0, 'name')) : undefined;
-      return suite === undefined ? [] : [lens(line, { kind: 'suite', config: config.configFile, suite })];
+      return suite === undefined ? [] : [lens(line, { kind: 'suite', config: configFile, suite })];
     });
   } finally {
     tree.delete();
   }
+}
+
+function isUnderVendor(file: string, runDirectory: string): boolean {
+  return normalizePath(file).startsWith(`${normalizePath(runDirectory).replace(/\/$/, '')}/vendor/`);
 }
 
 function lens(line: number, scope: RunScope): RunLens {

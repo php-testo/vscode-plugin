@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.1 |
+| Version | 0.2 (from the S19.1 review: a file under the `vendor/` of the folder's working directory never runs as itself, criteria 1–4; 0.1: the draft) |
 | Date | 2026-12-26 |
 | Status | Approved for criteria 1–4 (slice S19.1); criteria 5–8 (slice S19.2) wait for Q1 |
-| Approved by | the lead, under the person's delegation, 2026-12-26 (#693, note rev 8): «S19 v0.1 part S19.1 (criteria 1-4) approved by the lead, 2026-12-26. Q2: a SuiteConfig in a file with its own ApplicationConfig runs through its own file, as IDEA (one rule with «Run all»)» |
+| Approved by | the lead, under the person's delegation, 2026-12-26 (#693, note rev 8): «S19 v0.1 part S19.1 (criteria 1-4) approved by the lead, 2026-12-26. Q2: a SuiteConfig in a file with its own ApplicationConfig runs through its own file, as IDEA (one rule with «Run all»)», then v0.2: the lead's decision of 2026-12-26 on the S19.1 review (#698): «vendor/ is skipped» |
 | Item | #693; map `docs/feature-map.md` row F2, slice S2 |
 | Amends | `S2:` criteria 30 and 31 (which files get «Run suite» and «Run all», and which `--config` they send) |
 
@@ -51,10 +51,10 @@ The person asks (#693, their words on the item) for IDEA's run icons by `new App
 
 Lenses (amend `S2:` 30, 31):
 
-1. When a PHP file in a workspace folder contains `new ApplicationConfig`, the extension shall show «Run all» above it, sending `--config <that file>`, whether or not the folder's config reaches the file.
-2. When a file that contains `new ApplicationConfig` also contains `new SuiteConfig` with a literal first argument or `name:` X, the extension shall show «Run suite X» above it, sending `--config <that file> --suite X`.
-3. When a file without `new ApplicationConfig` contains such a `new SuiteConfig` and the folder's Testo config reaches it, the extension shall show «Run suite X», sending `--config <the folder's config file> --suite X` (as `S2:` 30 today).
-4. If a `new SuiteConfig` has no literal name, or sits in a file without `new ApplicationConfig` that the folder's config does not reach, then the extension shall show no lens for it.
+1. When a PHP file in a workspace folder, outside the `vendor/` of the folder's working directory, contains `new ApplicationConfig`, the extension shall show «Run all» above it, sending `--config <that file>`, whether or not the folder's config reaches the file.
+2. When such a file also contains `new SuiteConfig` with a literal first argument or `name:` X, the extension shall show «Run suite X» above it, sending `--config <that file> --suite X`.
+3. When a file without `new ApplicationConfig`, or one under that `vendor/`, contains such a `new SuiteConfig` and the folder's Testo config reaches it, the extension shall show «Run suite X», sending `--config <the folder's config file> --suite X` (as `S2:` 30 today).
+4. If a `new SuiteConfig` has no literal name, or sits in a file without `new ApplicationConfig`, or under that `vendor/`, that the folder's config does not reach, then the extension shall show no lens for it; an `ApplicationConfig` under that `vendor/` gets none either.
 
 Paths (Q1):
 
