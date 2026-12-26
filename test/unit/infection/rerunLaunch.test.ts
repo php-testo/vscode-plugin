@@ -39,8 +39,8 @@ interface Kept {
   readonly spawned: (readonly string[])[];
 }
 
-/** A Testo run of one process with its reports, and a mutation run of it kept from the retry fixture. */
-async function keptRun(): Promise<Kept> {
+/** A Testo run of one process with its reports, and a mutation run of it kept from [stream], the retry fixture by default. */
+async function keptRun(stream = STREAM, exitCode = 0): Promise<Kept> {
   const runFolder = mkdtempSync(path.join(os.tmpdir(), 'testo-rerun-'));
   temporary.push(runFolder);
   const processFolder = path.join(runFolder, 'p0');
@@ -80,9 +80,11 @@ async function keptRun(): Promise<Kept> {
   if (launch.kind !== 'started') {
     throw new Error(launch.message);
   }
-  first.stdout.write(STREAM);
-  writeFileSync(path.join(launch.dir, 'mutations.log'), TEXT);
-  first.close(0);
+  first.stdout.write(stream);
+  if (stream === STREAM) {
+    writeFileSync(path.join(launch.dir, 'mutations.log'), TEXT);
+  }
+  first.close(exitCode);
   const kept = await launch.finished;
   return {
     kept,
@@ -300,5 +302,43 @@ describe('rerunMutants when the summary cannot be written', () => {
     const result = await rerun.finished;
     expect(result).toMatchObject({ missing: 1, stopped: false });
     expect(test.kept.run.log()).toContain('EBUSY: resource busy or locked, rename');
+  });
+});
+
+// #673: the retry fixture cut after its last testStarted, as Infection's output ends when it crashes mid-run (the
+// person's run: «Cannot rename … mutant.<hash>.infection.php … (code: 5)», exit 1). That mutant has no status.
+const CRASHED = `${STREAM.slice(0, STREAM.indexOf('\n', STREAM.lastIndexOf('##teamcity[testStarted')) + 1)}In Filesystem.php line 324:\n  Cannot rename\n`;
+const UNFINISHED = '7d7078e8b466ad45725dfc4b9efd8e0c';
+
+describe('rerunMutants of a run that ended with mutants unfinished (#673)', () => {
+  it('reruns an unfinished mutant by its ID and records its status', async () => {
+    const test = await keptRun(CRASHED, 1);
+    const unfinished = mutantOf(test.kept, UNFINISHED);
+    expect(unfinished).toMatchObject({ finished: false });
+    expect(unfinished.status).toBeUndefined();
+    const child = new FakeChild();
+    const rerun = rerunMutants(test.spec([unfinished], [child]));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(argument(test.spawned[1] ?? [], '--id')).toBe(UNFINISHED);
+
+    child.stdout.write(rerunStream(unfinished, true));
+    child.close(0);
+    const result = await rerun.finished;
+
+    expect(result).toMatchObject({ rerun: [unfinished], missing: 0, stopped: false });
+    expect(unfinished).toMatchObject({ status: 'killed', finished: true });
+    expect(unfinished.previousStatus).toBeUndefined();
+  });
+
+  it('leaves an unfinished mutant unfinished when the rerun does not report it', async () => {
+    const test = await keptRun(CRASHED, 1);
+    const unfinished = mutantOf(test.kept, UNFINISHED);
+    const child = new FakeChild();
+    const rerun = rerunMutants(test.spec([unfinished], [child]));
+    child.close(0);
+    const result = await rerun.finished;
+    expect(result).toMatchObject({ rerun: [], missing: 1 });
+    expect(unfinished).toMatchObject({ finished: false });
+    expect(unfinished.status).toBeUndefined();
   });
 });

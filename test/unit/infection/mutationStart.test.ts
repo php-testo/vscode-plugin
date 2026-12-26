@@ -161,3 +161,78 @@ describe('LiveMutationRuns (criterion 5)', () => {
     expect(runs.reserve(RUN, 0)).toBe(true);
   });
 });
+
+// #673: two mutation runs of one project collided on Windows: Infection 0.35.16 keeps its mutant files in one temporary
+// directory per project (`ConfigurationFactory.php:284-297`, no --tmp-dir option), and the second run crashed the first
+// with «Cannot rename … mutant.<hash>.infection.php … (code: 5)». Lead's decision: refuse the second, show the first.
+describe('a second mutation run of a workspace folder (#673)', () => {
+  const OTHER = path.join('/ws', '.testo', 'runs', '1800');
+
+  it('is refused while another mutation run holds the folder, and the run of the process itself is shown first', () => {
+    expect(mutationStart(request({ folderBusy: true }))).toEqual({
+      kind: 'folderBusy',
+      text: 'Mutation testing: MathTest. Mutation testing is already running in /ws, and a second run there would break it: Infection keeps its temporary files per project. Start again when it ends.',
+    });
+    expect(mutationStart(request({ busy: true, folderBusy: true }))).toEqual({ kind: 'showLive' });
+  });
+
+  it('holds the folder from its claim to the end of its run; another run of it, in any spelling, gets the holder', async () => {
+    const runs = new LiveMutationRuns<string>();
+    runs.reserve(RUN, 0);
+    expect(runs.claimFolder(RUN, 0, 'D:\\Git\\App')).toBeUndefined();
+    runs.reserve(OTHER, 0);
+    expect(runs.claimFolder(OTHER, 0, 'd:/git/app/')).toEqual({ runFolder: RUN, index: 0 });
+    expect(runs.claimFolder(RUN, 0, 'D:\\Git\\App'), 'the holder may claim it again').toBeUndefined();
+    runs.unreserve(OTHER, 0);
+
+    let finish: () => void = () => undefined;
+    const finished = new Promise<void>((resolve) => { finish = resolve; });
+    runs.add(RUN, 0, 'live', finished);
+    runs.unreserve(RUN, 0);
+    runs.reserve(OTHER, 0);
+    expect(runs.claimFolder(OTHER, 0, 'd:/git/app')).toEqual({ runFolder: RUN, index: 0 });
+    runs.unreserve(OTHER, 0);
+
+    finish();
+    await finished;
+    await Promise.resolve();
+    runs.reserve(OTHER, 0);
+    expect(runs.claimFolder(OTHER, 0, 'd:/git/app')).toBeUndefined();
+  });
+
+  it('holds the folder past the run\'s end until its process is gone, and a later run of the process keeps its own claim', async () => {
+    const runs = new LiveMutationRuns<string>();
+    let finish: () => void = () => undefined;
+    let gone: () => void = () => undefined;
+    const finished = new Promise<void>((resolve) => { finish = resolve; });
+    const released = new Promise<void>((resolve) => { gone = resolve; });
+    runs.reserve(RUN, 0);
+    runs.claimFolder(RUN, 0, '/ws');
+    runs.add(RUN, 0, 'first', finished, released);
+    finish();
+    await finished;
+    await Promise.resolve();
+    expect(runs.busy(RUN, 0), 'the process may start again, with the lingering warning').toBe(false);
+    runs.reserve(OTHER, 0);
+    expect(runs.claimFolder(OTHER, 0, '/ws'), 'another run waits for the process').toEqual({ runFolder: RUN, index: 0 });
+    runs.unreserve(OTHER, 0);
+
+    runs.reserve(RUN, 0);
+    expect(runs.claimFolder(RUN, 0, '/ws')).toBeUndefined();
+    runs.add(RUN, 0, 'second', new Promise<void>(() => undefined), new Promise<void>(() => undefined));
+    gone();
+    await released;
+    await Promise.resolve();
+    runs.reserve(OTHER, 0);
+    expect(runs.claimFolder(OTHER, 0, '/ws'), 'the second run still holds it').toEqual({ runFolder: RUN, index: 0 });
+  });
+
+  it('frees the folder of a start that ended without a run', () => {
+    const runs = new LiveMutationRuns<string>();
+    runs.reserve(RUN, 0);
+    runs.claimFolder(RUN, 0, '/ws');
+    runs.unreserve(RUN, 0);
+    runs.reserve(OTHER, 0);
+    expect(runs.claimFolder(OTHER, 0, '/ws')).toBeUndefined();
+  });
+});
