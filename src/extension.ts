@@ -274,7 +274,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
     ...registerGroupNameDiagnostics(parser),
-    ...registerEditorHelpers(parser, (path) => configs.rulesFor(path)),
+    ...registerEditorHelpers(parser, (path) => configs.rulesFor(path), (document) => groupNames(controller, vscode.workspace.getWorkspaceFolder(document.uri))),
     ...registerNewTestCommands(parser, (path) => configs.rulesFor(path)),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),
     ...registerResultsMenu(panel, tree, { run: runProfile, debug: debugProfile, coverage: coverageProfile, mutation: mutationProfile }, profileCatalog, () => { configForm.open(); }),
