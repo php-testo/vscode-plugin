@@ -29,6 +29,8 @@ export interface RunJob {
   readonly folderProfiles?: ReadonlyMap<vscode.WorkspaceFolder, TestoProfile>;
   /** The preset file of each folder in {@link folderProfiles}, which the run records (spec S14, criterion 12). */
   readonly presetFiles?: ReadonlyMap<vscode.WorkspaceFolder, string>;
+  /** Folders without an active preset send their `testo.filter.*` (spec S20, criteria 2, 3). */
+  readonly folderFilters?: true;
   /** Why the run must stop before any process: an active preset cannot run its kind (spec S14, criteria 5, 6). */
   readonly refusal?: string;
   /** Set when the run begins. */

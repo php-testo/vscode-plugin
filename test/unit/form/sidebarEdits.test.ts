@@ -27,6 +27,11 @@ describe('editOf (S12 criteria 21, 22)', () => {
     expect(editOf('groups', [' db, write ', '', 'slow'])).toEqual({ value: ['db, write', 'slow'] });
   });
 
+  it('removes the folder key of a filter left with no entry, as a cleared text (S20 criterion 1)', () => {
+    expect(editOf('types', [])).toEqual({ value: undefined });
+    expect(editOf('excludeGroups', ['  '])).toEqual({ value: undefined });
+  });
+
   it('refuses a value of the wrong kind', () => {
     expect(editOf('codeLens.run', 'yes')).toEqual({ reason: 'Run lenses takes on or off.' });
     expect(editOf('config', true)).toEqual({ reason: 'Configuration file takes a text.' });

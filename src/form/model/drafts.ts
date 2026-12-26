@@ -21,6 +21,8 @@ export interface FolderSnapshot {
   /** `testo.env` at the level a save writes to (the folder's, or the workspace's in a single-folder workspace). */
   readonly ownEnv: Readonly<Record<string, string>>;
   readonly widerEnv: readonly WiderVariable[];
+  /** `testo.filter.*` of the folder (spec S20, Q2); absent: none set. */
+  readonly filters?: Readonly<Record<FilterKey, readonly string[]>>;
 }
 
 /** The settings the form edits, as read: plain data, so the model needs no `vscode`. */
@@ -46,6 +48,7 @@ export interface FolderDraft {
   readonly uri: string;
   readonly name: string;
   readonly values: Readonly<Record<SettingKey, FieldValue>>;
+  readonly filters: Readonly<Record<FilterKey, readonly string[]>>;
 }
 
 /** A named profile; an unset run-time key is left out of [settings] (criterion 15). */
@@ -90,7 +93,8 @@ function folderDraft(folder: FolderSnapshot): FolderDraft {
   const values = Object.fromEntries(
     SETTING_KEYS.map((key) => [key, key === 'env' ? envRows(folder.ownEnv) : toFieldValue(key, folder.values[key])]),
   ) as Record<SettingKey, FieldValue>;
-  return { kind: 'folder', id: folderId(folder.uri), uri: folder.uri, name: folder.name, values };
+  const filters = folder.filters ?? { types: [], suites: [], groups: [], excludeGroups: [] };
+  return { kind: 'folder', id: folderId(folder.uri), uri: folder.uri, name: folder.name, values, filters };
 }
 
 /** The first entry of [raw] with [name]: the one `readProfiles` kept. */

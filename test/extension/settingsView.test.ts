@@ -41,7 +41,7 @@ describe('Settings view of the Testo sidebar (S12.4)', () => {
   });
 
   afterEach(async () => {
-    for (const key of ['config', 'coverage.level', 'coverage.engine', 'phpInterpreters']) {
+    for (const key of ['config', 'coverage.level', 'coverage.engine', 'phpInterpreters', 'filter.groups']) {
       await configuration().update(key, undefined, vscode.ConfigurationTarget.Workspace);
     }
     if (api.configForm.state !== undefined) {
@@ -103,17 +103,16 @@ describe('Settings view of the Testo sidebar (S12.4)', () => {
     assert.equal((await row('coverage.level')).problem, undefined);
   });
 
-  // S14 criterion 23: the filters belong to presets.
-  it('disables the filters on «Default», with the hint under Filter, and writes no filter', async () => {
+  // S20 criterion 1: the filters of «Default» are the folder's testo.filter.* keys.
+  it('writes a filter edited on «Default» to its testo.filter.* key, with the note under Filter', async () => {
     const view = await api.settingsView.state();
     assert.equal(view.preset, '');
-    assert.equal(view.notes.Filter, 'Filters belong to a preset: Save As… makes one.');
-    assert.deepEqual(
-      view.rows.filter((each) => each.disabled === true).map((each) => each.key),
-      ['types', 'suites', 'groups', 'excludeGroups'],
-    );
-    await api.settingsView.receive({ type: 'set', key: 'groups', value: ['arithmetic'] });
-    assert.equal(configuration().inspect('groups')?.workspaceValue, undefined);
+    assert.equal(view.notes.Filter, 'Applies when the whole folder runs');
+    await api.settingsView.receive({ type: 'set', key: 'groups', value: ['arithmetic', 'db, write'] });
+    assert.deepEqual(configuration().inspect('filter.groups')?.workspaceValue, ['arithmetic', 'db, write']);
+    await until(async () => JSON.stringify((await row('groups')).value) === JSON.stringify(['arithmetic', 'db, write']));
+    await api.settingsView.receive({ type: 'set', key: 'groups', value: [] });
+    assert.equal(configuration().inspect('filter.groups')?.workspaceValue, undefined);
   });
 
   // S12 criterion 24: «All options…» opens the run configuration form at the folder defaults.
@@ -321,7 +320,6 @@ describe('Preset dropdown and quick options of the Settings view (S14.3)', () =>
     assert.equal((await row('coverage.engine')).value, 'pcov');
     assert.equal((await row('coverage.level')).value, 'line');
     assert.deepEqual((await row('groups')).value, ['arithmetic', 'db, write']);
-    assert.equal((await row('groups')).disabled, undefined);
     await api.settingsView.receive({ type: 'choosePreset', preset: '' });
     assert.equal((await api.settingsView.state()).preset, '');
     assert.equal(folder === undefined ? undefined : api.runPresets.activeOf(folder), undefined);

@@ -87,7 +87,7 @@ export class FormModel {
         return draft;
       }
       if (isFilterKey(key)) {
-        return draft.kind === 'profile' ? { ...draft, filters: { ...draft.filters, [key]: (clean as readonly string[] | null) ?? [] } } : draft;
+        return { ...draft, filters: { ...draft.filters, [key]: (clean as readonly string[] | null) ?? [] } };
       }
       if (draft.kind === 'folder') {
         return { ...draft, values: { ...draft.values, [key]: clean ?? emptyOf(kind) } };

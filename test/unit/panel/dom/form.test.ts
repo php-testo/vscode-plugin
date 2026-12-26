@@ -74,9 +74,9 @@ beforeEach(() => {
 });
 
 describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
-  it('lists the folder defaults and the profiles, and shows the sections in order', () => {
+  it('lists the folder defaults and the profiles, and shows the sections in order, Filter for both (S20 Q2)', () => {
     expect([...container.querySelectorAll('.entry')].map((entry) => entry.textContent)).toEqual(['appFolder defaults', 'DbWorkspace']);
-    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage', 'Mutation']);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation']);
     selectDb();
     expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation']);
     expect(container.querySelector<HTMLInputElement>('.header input.text')?.value).toBe('Db');
@@ -132,6 +132,18 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
   it('offers the values a closed list takes', () => {
     expect([...container.querySelectorAll('#options-coverage\\.formats option')].map((option) => (option as HTMLOptionElement).value))
       .toEqual(['cobertura', 'clover', 'coverage-xml']);
+  });
+
+  it('adds a group tag on Enter in the folder defaults, written to the folder (S20 Q2)', () => {
+    const input = field('groups').querySelector<HTMLInputElement>('.tag-input');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = 'slow';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    settle();
+    expect([...field('groups').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['slow']);
+    expect(model.writes().folders).toEqual([{ uri: 'file:///app', key: 'filter.groups', value: ['slow'] }]);
   });
 
   it('adds a group tag on Enter and offers the tree groups', () => {

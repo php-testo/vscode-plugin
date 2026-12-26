@@ -1,7 +1,7 @@
 // @vitest-environment testo-happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSettings, type Settings } from '../../../../media/settings/settings';
-import { FILTER_HINT, sidebarNotes, sidebarRows, type SidebarInput } from '../../../../src/form/model/sidebarFields';
+import { FILTER_NOTE, sidebarNotes, sidebarRows, type SidebarInput } from '../../../../src/form/model/sidebarFields';
 import type { SettingsView, SettingsWebviewMessage } from '../../../../src/form/sidebarProtocol';
 
 // S12 criteria 19–24, S14 criteria 9, 10, 13, 15–24: the Settings view's webview draws what the host posts and posts each
@@ -279,15 +279,29 @@ describe('the Preset dropdown (S14 criteria 9, 10)', () => {
   });
 });
 
-describe('the Filter fields (S14 criteria 22, 23)', () => {
-  it('disables them while «Default» is shown, with the hint under the heading', () => {
+describe('the Filter fields (S14 criterion 22, S20 criterion 1)', () => {
+  it('edits them while «Default» is shown, with «Applies when the whole folder runs» under the heading', () => {
     const heading = container.querySelector('.heading');
-    expect(heading?.nextElementSibling?.textContent).toBe(FILTER_HINT);
+    expect(heading?.nextElementSibling?.textContent).toBe(FILTER_NOTE);
+    expect(FILTER_NOTE).toBe('Applies when the whole folder runs');
     for (const key of ['types', 'suites', 'groups', 'excludeGroups']) {
-      expect(row(key).classList.contains('disabled'), key).toBe(true);
-      expect(control(key, 'input').disabled, key).toBe(true);
+      expect(row(key).classList.contains('disabled'), key).toBe(false);
+      expect(control(key, 'input').disabled, key).toBe(false);
       expect(tags(key), key).toEqual([]);
     }
+  });
+
+  it('posts a typed «!bench» and a name with a comma on «Default», each as its own entry', () => {
+    const types = control('types', 'input');
+    types.value = '!bench';
+    types.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const groups = control('groups', 'input');
+    groups.value = 'db, write';
+    groups.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(posted).toEqual([
+      { type: 'set', key: 'types', value: ['!bench'] },
+      { type: 'set', key: 'groups', value: ['db, write'] },
+    ]);
   });
 
   it('shows a preset’s lists entry by entry, a comma kept inside its entry, and no hint', () => {

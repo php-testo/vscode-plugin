@@ -121,13 +121,14 @@ describe('sidebarRows', () => {
     ]);
   });
 
-  it('disables the filters while «Default» is shown, empty, and edits every other field (S14 criterion 23)', () => {
-    const rows = sidebarRows({ ...empty, values: { 'coverage.engine': 'xdebug' } });
-    expect(rows.filter((row) => row.disabled === true).map((row) => [row.key, row.value])).toEqual([
-      ['types', []],
-      ['suites', []],
-      ['groups', []],
-      ['excludeGroups', []],
+  it('edits the filters while «Default» is shown and shows the folder filters, entry by entry (S20 criterion 1)', () => {
+    const rows = sidebarRows({ ...empty, values: { types: ['!bench'], suites: ['Unit'], groups: ['db, write'], excludeGroups: ['slow'] } });
+    expect(rows.filter((row) => 'disabled' in row)).toEqual([]);
+    expect(rows.filter((row) => row.section === 'Filter').map((row) => [row.key, row.value])).toEqual([
+      ['types', ['!bench']],
+      ['suites', ['Unit']],
+      ['groups', ['db, write']],
+      ['excludeGroups', ['slow']],
     ]);
   });
 
@@ -181,7 +182,7 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
 
   it('makes every field of a shown preset editable, its filters included (S14 criteria 13, 22)', () => {
     const rows = sidebarRows({ ...preset, preset: { interpreterName: undefined, interpreterPath: undefined } });
-    expect(rows.filter((row) => row.disabled === true)).toEqual([]);
+    expect(rows.filter((row) => 'disabled' in row)).toEqual([]);
   });
 
   it('shows the folder PHP for a preset that names no interpreter', () => {
@@ -238,8 +239,8 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
 });
 
 describe('sidebarNotes', () => {
-  it('says under Filter that filters belong to a preset and Save As… makes one while «Default» is shown, and nothing for a preset (S14 criterion 23)', () => {
-    expect(sidebarNotes(undefined)).toEqual({ Filter: 'Filters belong to a preset: Save As… makes one.' });
+  it('says under Filter that the filters apply when the whole folder runs while «Default» is shown, and nothing for a preset (S20 criterion 1)', () => {
+    expect(sidebarNotes(undefined)).toEqual({ Filter: 'Applies when the whole folder runs' });
     expect(sidebarNotes({ interpreterName: undefined, interpreterPath: undefined })).toEqual({});
   });
 });
