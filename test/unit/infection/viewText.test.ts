@@ -118,4 +118,11 @@ describe('a mutant’s tooltip (spec S9, criterion 16; KI:TestoMutationPanel.kt:
       'Changed since this mutation run: its mutants may no longer match the code, and a rerun may not find them. Run mutation testing again to refresh them',
     );
   });
+
+  it('says a mutant an ended run left without a status is unfinished (#673)', () => {
+    const left = { nodeId: '1', file: mutant.file, mutatorClass: mutant.mutatorClass, mutator: 'Plus', hash: 'c0ffee', finished: false };
+    expect(mutantTooltip(left, { fileName: 'Calc.php', applied: false, changed: false, unfinished: true })).toBe(
+      'Infection\\Mutator\\Arithmetic\\Plus\nUnfinished: the run ended before its result\nCalc.php\nMutation ID: c0ffee',
+    );
+  });
 });
