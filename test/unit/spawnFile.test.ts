@@ -73,6 +73,10 @@ describe.runIf(process.platform === 'win32')('spawnFile with a .bat or .cmd wrap
     await expect(run(path.join(folder, 'missing.bat'), ['-v'])).rejects.toThrow(/^spawn /);
   });
 
+  it('fails to start a wrapper with an argument that holds a line break, instead of passing a cut command line', () => {
+    expect(() => spawnFile(path.join(folder, 'php84.bat'), ['a\nb', 'next'])).toThrow('an argument contains a line break');
+  });
+
   it('runs the wrapper given with forward slashes', async () => {
     const result = await run(path.join(folder, 'php84.bat').replace(/\\/g, '/'), ['-v']);
     expect(JSON.parse(result.out)).toEqual(['-v']);
@@ -98,6 +102,13 @@ describe('windowsCommand (#628)', () => {
 
   it('starts a .bat or .cmd that is not a file as it is, so the spawn fails', () => {
     expect(windowsCommand('C:\\bin\\missing.bat', ['-m'], { ...windows(), isFile: () => false })).toEqual({ file: 'C:\\bin\\missing.bat', args: ['-m'] });
+  });
+
+  it('refuses an argument with a line break when it runs through cmd.exe, which would end the command line there and drop the rest', () => {
+    for (const arg of ['a\nb', 'a\rb', 'a\r\n&echo INJECTED']) {
+      expect(() => windowsCommand('C:\\bin\\php.bat', ['vendor/bin/testo', arg], windows())).toThrow(new Error('an argument contains a line break'));
+    }
+    expect(windowsCommand('C:\\php\\php.exe', ['a\nb'], windows())).toEqual({ file: 'C:\\php\\php.exe', args: ['a\nb'] });
   });
 
   it('looks up only a bare name: a path is taken as given', () => {

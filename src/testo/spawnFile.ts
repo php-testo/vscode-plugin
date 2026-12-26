@@ -28,13 +28,15 @@ export interface CommandHost {
  */
 const CMD_SPECIAL = /([()\][%!^"`<>&|;, *?])/g;
 const BATCH_FILE = /\.(bat|cmd)$/i;
+const LINE_BREAK = /[\r\n]/;
 const BARE_NAME = /^[^\\/:]+$/;
 
 /**
  * How [file] with [args] is started (#628). Since CVE-2024-27980 Node refuses to start a `.bat` or `.cmd` file without
  * a shell, and it looks a bare name up on the `PATH` as `.com` or `.exe` only. So on Windows a `.bat` or `.cmd`, given
  * or found on the `PATH` for a bare name such as `php`, runs through cmd.exe with every argument quoted and escaped for
- * it; any other file is started as it is.
+ * it; any other file is started as it is. Throws for an argument with a line break that would pass through cmd.exe, as
+ * `spawn` throws for an argument it cannot pass: callers then say that the command cannot start.
  */
 export function windowsCommand(file: string, args: readonly string[], host: CommandHost): SpawnCommand {
   if (host.platform !== 'win32') {
@@ -45,6 +47,10 @@ export function windowsCommand(file: string, args: readonly string[], host: Comm
   // not start, instead of cmd.exe answering in the OEM code page with exit code 1.
   if (batch === undefined || !BATCH_FILE.test(batch) || !host.isFile(batch)) {
     return { file, args };
+  }
+  // cmd.exe ends a command line at CR or LF, with no escape for either: the rest, other arguments too, would be lost.
+  if (args.some((arg) => LINE_BREAK.test(arg))) {
+    throw new Error('an argument contains a line break');
   }
   // The wrapper hands the arguments on with %*, so cmd.exe parses them twice: once for the line below, once in the
   // wrapper. Each is escaped for both; the path of the batch file is parsed once only.
