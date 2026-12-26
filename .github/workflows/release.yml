@@ -105,10 +105,10 @@ jobs:
           gh release upload "$TAG" "testo-vscode-$VERSION.vsix" --clobber
           gh release edit "$TAG" --notes-file notes.md
 
-  # Both stores trust release.yml of this repository (Trusted Publishing, README «Releasing»): each takes the job's
-  # GitHub OIDC token instead of a stored access token, and reads the publisher and the version from the VSIX. A job
-  # per store, so only these jobs can ask for that token, a refused publish leaves the GitHub release whole and reruns
-  # alone, and --skip-duplicate lets a rerun pass over the version a store already has.
+  # Both stores trust release.yml of this repository (Trusted Publishing, CONTRIBUTING.md «Releasing»): each takes the
+  # job's GitHub OIDC token instead of a stored access token, and reads the publisher and the version from the VSIX. A
+  # job per store, so only these jobs can ask for that token, a refused publish leaves the GitHub release whole and
+  # reruns alone, and --skip-duplicate lets a rerun pass over the version a store already has.
   open-vsx:
     name: Open VSX
     needs: [release-please, publish]

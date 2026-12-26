@@ -17,8 +17,13 @@ describe('the extension id in the stores', () => {
     const readme = read('README.md');
     expect(readme).toContain('code --install-extension Testo.testo-vscode');
     expect(readme).toContain('https://marketplace.visualstudio.com/items?itemName=Testo.testo-vscode');
-    expect(readme).toContain('https://marketplace.visualstudio.com/manage/publishers/Testo');
     expect(readme).not.toMatch(/testo\.testo-vscode|publishers\/testo\b|extension\/testo\//);
+  });
+
+  it('is the publisher the release guide sets up', () => {
+    const guide = read('CONTRIBUTING.md');
+    expect(guide).toContain('https://marketplace.visualstudio.com/manage/publishers/Testo');
+    expect(guide).not.toMatch(/testo\.testo-vscode|publishers\/testo\b|extension\/testo\//);
   });
 
   it('is the id the extension looks itself up by', () => {
