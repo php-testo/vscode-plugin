@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
-const manifest = JSON.parse(read('package.json')) as { publisher: string; name: string; version: string; preview: boolean };
+const manifest = JSON.parse(read('package.json')) as { publisher: string; name: string; version: string };
 
 describe('the extension id in the stores', () => {
-  it('is published by Testo as a preview', () => {
-    expect(manifest).toMatchObject({ publisher: 'Testo', name: 'testo-vscode', preview: true });
+  it('is published by Testo as a stable extension, with no Preview badge', () => {
+    expect(manifest).toMatchObject({ publisher: 'Testo', name: 'testo-vscode' });
+    expect(Object.hasOwn(manifest, 'preview')).toBe(false);
+    expect(read('README.md')).not.toMatch(/\bis a preview\b/);
   });
 
   it('is the id the README installs and links to', () => {
