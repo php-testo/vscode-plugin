@@ -51,4 +51,13 @@ export const bundles = [
     target: 'es2022',
     outfile: 'dist/settings.js',
   },
+  // The «Mutant Diff» view of the Mutations container.
+  {
+    entryPoints: ['media/mutantDiff/main.ts'],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    outfile: 'dist/mutantDiff.js',
+  },
 ];

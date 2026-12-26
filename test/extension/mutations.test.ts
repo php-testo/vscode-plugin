@@ -120,6 +120,27 @@ describe('the Mutations view (S9.2)', () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
 
+  // Spec S18 criteria 2, 3: «Mutant Diff» follows the selection of «Mutations».
+  it('shows the selected mutant in «Mutant Diff»', async () => {
+    const dir = keptRun();
+    assert.equal(api.mutations.showArchived(dir), true);
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    const escaped = api.mutations.rows(file).find((row) => row.kind === 'mutant' && row.mutant.hash === ESCAPED_HASH);
+    assert.ok(escaped?.kind === 'mutant');
+
+    await vscode.commands.executeCommand('testo.mutations.revealMutant', dir, escaped.mutant.nodeId);
+    for (let wait = 0; wait < 50 && api.mutations.mutantDiff().kind !== 'diff'; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const shown = api.mutations.mutantDiff();
+    assert.ok(shown.kind === 'diff', 'the selected mutant is shown');
+    assert.equal(shown.title, 'ReturnRemoval · RetryPolicyRunInterceptor.php');
+    const removed = shown.diff.unified.find((line) => line.kind === 'removed');
+    assert.equal(removed?.text.trim(), 'return $result->withSummary($result->summary->merge($discarded));');
+    assert.equal(removed.original, 80);
+  });
+
   // Criterion 16, #556 point 5: while the mutated file is unchanged on disk, the diff compares the whole file.
   it('opens the diff of the whole file while the mutated file is unchanged', async () => {
     assert.equal(api.mutations.showArchived(keptRun()), true);

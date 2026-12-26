@@ -140,8 +140,11 @@ code --install-extension Testo.testo-vscode
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
   its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
-  **Select Mutation Run…** lists the kept runs, pinned ones first, and so does the **Mutation Runs** view under it,
-  where a click shows a run and the shown one is marked, and a right-click pins it, opens its report, reruns
+  The **Mutant Diff** view under it shows what the selected mutant changes, numbered from its first line, **Unified**
+  or **Side by Side** (kept across restarts), with **Apply Mutation** or **Revert Mutation** and **Open Diff in Editor**
+  in its title.
+  **Select Mutation Run…** lists the kept runs, pinned ones first, and so does the **Mutation Runs** view
+  under it, where a click shows a run and the shown one is marked, and a right-click pins it, opens its report, reruns
   mutation testing of its process or selects its Testo run in the History view; **Mutation Options…** opens the run
   configuration form at the Mutation section of the shown run's folder. The **Infection Options** section above them,
   collapsed at first, edits what the next mutation run of a workspace folder uses, one row each: **Mutate** (the files

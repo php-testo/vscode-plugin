@@ -6,10 +6,12 @@ import type { FormTarget } from '../../form/target';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { mutationCatalog } from '../../testo/infection/catalog';
 import { HTML_REPORT } from '../../testo/infection/launch';
+import type { MutantDiffContent } from '../../testo/infection/mutantDiffPage';
 import type { MutationViewRow } from '../../testo/infection/view';
 import type { ListedRun } from '../../testo/runFolders';
 import type { TestoProfile } from '../../testo/profiles';
 import type { PhpLocator } from '../phpLocator';
+import { MutantDiffView } from './mutantDiffView';
 import { MutateFiles } from './mutateFiles';
 import { MutationCommands, type StartedMutationRun } from './mutationCommands';
 import { MutationDocuments } from './mutationDocuments';
@@ -44,6 +46,8 @@ export interface MutationsApi {
   openReport(report: string): Promise<void>;
   /** The editor marks of the marked run (criteria 23, 24). */
   readonly marks: MutationMarks;
+  /** What «Mutant Diff» shows now (spec S18). */
+  mutantDiff(): MutantDiffContent;
   /** Runs the mutation setup checks and gives them (spec S13, criteria 12, 14). */
   checkSetup(): Promise<readonly SetupCheck[]>;
 }
@@ -138,6 +142,8 @@ export function registerMutations(host: MutationHost): Mutations {
     rerun: (dir) => reruns.restart(dir),
     revealTestRun: (id) => host.revealTestRun(id),
   });
+  const openers = new MutationOpeners(view, documents);
+  const diffView = new MutantDiffView(context.extensionUri, context.globalState, view, edits, (mutant) => openers.showDiff(mutant));
   const lineActions = new MutationLineActions(marks, view, (dir) => commands.showArchived(dir), reruns, edits, parser);
   return {
     disposables: [
@@ -157,7 +163,9 @@ export function registerMutations(host: MutationHost): Mutations {
       host.historyChanged(runsView.refresh),
       ...reruns.register(),
       ...edits.register(),
-      ...new MutationOpeners(view, documents).register(),
+      ...openers.register(),
+      diffView,
+      ...diffView.register(),
       ...tests.register(),
       ...marks.register(),
       ...lineActions.register(),
@@ -181,6 +189,7 @@ export function registerMutations(host: MutationHost): Mutations {
       message: () => view.message(),
       openReport: (report) => reportTabs.open(report),
       marks,
+      mutantDiff: () => diffView.current(),
       checkSetup: async () => {
         await setup.refresh();
         return setup.checks();
