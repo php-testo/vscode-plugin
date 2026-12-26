@@ -7,8 +7,8 @@ export type EditorKey = 'codeLens.run' | 'codeLens.history' | 'codeLens.covering
 /** The keys the Settings view of the Testo sidebar edits (spec S14, criterion 20; S13, criterion 3). */
 export type SidebarKey = Extract<SettingKey, 'php' | 'config' | 'coverage.engine' | 'coverage.level'> | FilterKey | EditorKey;
 
-/** How a row edits its value: the PHP combo box, a path with «Browse…», a choice, a list of entries or a checkbox. */
-export type SidebarControl = 'php' | 'file' | 'choice' | 'list' | 'checkbox';
+/** How a row edits its value: the PHP combo box, a path with «Browse…», a text, a choice, a list of entries or a checkbox. */
+export type SidebarControl = 'php' | 'file' | 'text' | 'choice' | 'list' | 'checkbox';
 
 /** A heading rows sit under; the run settings, which come first, have none. */
 export type SidebarSection = 'Filter' | 'Editor';
@@ -40,6 +40,20 @@ export interface SidebarRow extends SidebarField {
   readonly choices?: readonly SidebarChoice[];
   readonly problem?: string;
   /** Shown but not editable: a filter on «Default» (criterion 23). */
+  readonly disabled?: true;
+}
+
+/** A row as the page of a folder's settings draws it: the Settings view's, or «Infection Options»' (spec S17). */
+export interface FieldRow<K extends string = string> {
+  readonly key: K;
+  readonly label: string;
+  readonly icon: string;
+  readonly control: SidebarControl;
+  readonly hint: string;
+  readonly section?: string;
+  readonly value: SidebarValue;
+  readonly choices?: readonly SidebarChoice[];
+  readonly problem?: string;
   readonly disabled?: true;
 }
 

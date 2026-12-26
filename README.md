@@ -140,10 +140,16 @@ code --install-extension Testo.testo-vscode
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
   its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
-  **Select Mutation Run…** lists the kept runs, pinned ones first, and so does the collapsible **Mutation Runs** view
-  under it, where a click shows a run and the shown one is marked, and a right-click pins it, opens its report, reruns
+  **Select Mutation Run…** lists the kept runs, pinned ones first, and so does the **Mutation Runs** view under it,
+  where a click shows a run and the shown one is marked, and a right-click pins it, opens its report, reruns
   mutation testing of its process or selects its Testo run in the History view; **Mutation Options…** opens the run
-  configuration form at the Mutation section of the shown run's folder. The **Mutation** profile in the Test Explorer's
+  configuration form at the Mutation section of the shown run's folder. The **Infection Options** section above them,
+  collapsed at first, edits what the next mutation run of a workspace folder uses, one row each: **Mutate** (the files
+  the run covers, the lines changed in git, or everything infection.json5 names), **Git base**, **Threads**, and under
+  «Flags» `--only-covering-test-cases`, `--with-uncovered` and `--with-timeouts`. A change is written to the folder's
+  `testo.infection.*` settings when the field is left or Enter is pressed; with several folders, a picker chooses the
+  folder; **Edit Infection Options…** opens the run configuration form at that folder's defaults. The **Mutation**
+  profile in the Test Explorer's
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
   always written, then starts Infection over each process whose tests all passed. On a complete Coverage or Mutation
   run, in the Tests view or the History view, **Mutate** starts Infection over that run, **Mutation Runs…** picks among its mutation

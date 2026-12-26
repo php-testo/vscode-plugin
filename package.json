@@ -233,6 +233,13 @@
       ],
       "testo-mutations": [
         {
+          "id": "testo.infectionOptions",
+          "name": "Infection Options",
+          "type": "webview",
+          "visibility": "collapsed",
+          "when": "testo.enabled"
+        },
+        {
           "id": "testo.mutations",
           "name": "Mutations",
           "when": "testo.enabled"
@@ -240,8 +247,7 @@
         {
           "id": "testo.mutationRuns",
           "name": "Mutation Runs",
-          "when": "testo.enabled",
-          "visibility": "collapsed"
+          "when": "testo.enabled"
         }
       ]
     },

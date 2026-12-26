@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Spec S15 criteria 1 and 8: «Mutation Runs» is the second view of the Mutations container, collapsed at first, with
-// «No mutation runs yet.» while there is none (`B:279`).
+// Spec S15 criteria 1 and 8: «Mutation Runs» is a view of the Mutations container, with «No mutation runs yet.» while
+// there is none (`B:279`). Spec S17 criteria 1 and 9: «Infection Options» comes first, collapsed; «Mutation Runs» is
+// expanded.
 
 interface View {
   readonly id: string;
   readonly name: string;
+  readonly type?: string;
   readonly when?: string;
   readonly visibility?: string;
 }
@@ -20,11 +22,20 @@ interface Manifest {
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as Manifest;
 
-describe('the «Mutation Runs» view (S15 criteria 1, 8)', () => {
-  it('follows «Mutations» in the Mutations container, under testo.enabled, collapsed', () => {
+describe('the «Mutation Runs» view (S15 criteria 1, 8; S17 criteria 1, 9)', () => {
+  it('holds «Infection Options», «Mutations» and «Mutation Runs» in the Mutations container, in this order', () => {
     const views = manifest.contributes.views['testo-mutations'] ?? [];
-    expect(views.map((view) => view.id)).toEqual(['testo.mutations', 'testo.mutationRuns']);
-    expect(views[1]).toEqual({ id: 'testo.mutationRuns', name: 'Mutation Runs', when: 'testo.enabled', visibility: 'collapsed' });
+    expect(views.map((view) => view.id)).toEqual(['testo.infectionOptions', 'testo.mutations', 'testo.mutationRuns']);
+  });
+
+  it('has «Infection Options» as a collapsed webview under testo.enabled', () => {
+    const views = manifest.contributes.views['testo-mutations'] ?? [];
+    expect(views[0]).toEqual({ id: 'testo.infectionOptions', name: 'Infection Options', type: 'webview', visibility: 'collapsed', when: 'testo.enabled' });
+  });
+
+  it('has «Mutation Runs» expanded, under testo.enabled', () => {
+    const views = manifest.contributes.views['testo-mutations'] ?? [];
+    expect(views[2]).toEqual({ id: 'testo.mutationRuns', name: 'Mutation Runs', when: 'testo.enabled' });
   });
 
   it('says «No mutation runs yet.» while it has no row', () => {

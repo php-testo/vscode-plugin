@@ -30,6 +30,7 @@ import { latestReport, mutationCatalog } from './testo/infection/catalog';
 import { registerMutations, type MutationsApi } from './vscode/mutation/registerMutations';
 import { HistoryLens } from './vscode/historyLens';
 import { PhpLocator } from './vscode/phpLocator';
+import { INFECTION_OPTIONS_VIEW_ID, InfectionOptionsView } from './vscode/infectionOptionsView';
 import { SETTINGS_VIEW_ID, SettingsView } from './vscode/settingsView';
 import { registerLaunchProvider, type LaunchHost } from './vscode/launchProvider';
 import { ReportService } from './vscode/reports';
@@ -87,6 +88,8 @@ export interface TestoExtensionApi {
   readonly testFiles: TestFileDecorations;
   /** The Settings view of the Testo sidebar. */
   readonly settingsView: SettingsView;
+  /** «Infection Options» of the Mutations container. */
+  readonly infectionOptions: InfectionOptionsView;
   /** The ids of the runs selected in «History». */
   historySelection(): readonly string[];
 }
@@ -176,6 +179,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
   };
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
   const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); }, runPresets, () => groupNames(controller), tree.onDidChangeFiles);
+  const infectionOptions = new InfectionOptionsView(context.extensionUri, (folder) => { configForm.open({ folder }); });
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
   for (const builtIn of [runProfile, debugProfile, coverageProfile, mutationProfile]) {
     builtIn.configureHandler = () => { configForm.open(); };
@@ -256,6 +260,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.editRunConfigurations', () => { configForm.open(); }),
     settingsView,
     vscode.window.registerWebviewViewProvider(SETTINGS_VIEW_ID, settingsView),
+    infectionOptions,
+    vscode.window.registerWebviewViewProvider(INFECTION_OPTIONS_VIEW_ID, infectionOptions),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (affectsMinLogLevel(event)) {
         panel.session.setMinLevel(readMinLogLevel());
@@ -311,6 +317,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     configForm,
     testFiles,
     settingsView,
+    infectionOptions,
     historySelection: () => history.selectedIds(),
   };
 }

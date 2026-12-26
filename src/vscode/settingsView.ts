@@ -6,12 +6,12 @@ import { browsedValue, editOf } from '../form/model/sidebarEdits';
 import { isEditorKey, sidebarNotes, sidebarRows, sidebarWriteTarget, SIDEBAR_FIELDS, typedPhpPaths, type ShownPreset, type SidebarKey, type SidebarProblem, type SidebarValue } from '../form/model/sidebarFields';
 import { presetEntries, presetSidebarValues, withInterpreter } from '../form/model/sidebarPreset';
 import { parseSettingsMessage, type BrowseKey, type PresetAction, type SettingsHostMessage, type SettingsView as SettingsViewData, type SettingsWebviewMessage } from '../form/sidebarProtocol';
-import { newNonce, panelHtml } from '../panel/html';
 import { readInterpreters, type FoundPreset } from '../testo/runPresets/presetProfile';
 import { writeRunFile } from '../testo/runPresets/runFile';
 import type { PresetValues } from '../testo/runPresets/values';
 import { serial } from '../serial';
-import { defaultFolder, folderTarget } from './configForm';
+import { folderTarget } from './configForm';
+import { dropChangedProblems, loadSettingsPage, shownFolderOf, workspaceFolders, writeFolderSetting } from './folderSettingsPage';
 import type { PhpLocator } from './phpLocator';
 
 /** The run presets the view lists, makes active and saves (spec S14, criteria 9–11, 13–16); `RunPresets` is one. */
@@ -66,7 +66,7 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('testo') || event.affectsConfiguration('php')) {
           this.detected.clear();
-          this.dropChanged(event);
+          dropChangedProblems(this.problems, event);
           void this.post();
         }
       }),
@@ -79,18 +79,7 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     const webview = view.webview;
-    webview.options = {
-      enableScripts: true,
-      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'dist'), vscode.Uri.joinPath(this.extensionUri, 'media')],
-    };
-    const uri = (...segments: string[]): string => webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, ...segments)).toString();
-    webview.html = panelHtml({
-      cspSource: webview.cspSource,
-      nonce: newNonce(),
-      script: uri('dist', 'settings.js'),
-      styles: [uri('dist', 'codicon.css'), uri('media', 'settings', 'settings.css')],
-      root: 'settings',
-    });
+    loadSettingsPage(webview, this.extensionUri, 'settings');
     this.disposables.push(
       webview.onDidReceiveMessage((value: unknown) => {
         void this.receive(value);
@@ -137,7 +126,7 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
         break;
       case 'chooseFolder': {
         const shown = this.shownFolder();
-        if (folders().some((folder) => folder.uri.toString() === message.uri) && (shown === undefined || (await this.leave(shown)))) {
+        if (workspaceFolders().some((folder) => folder.uri.toString() === message.uri) && (shown === undefined || (await this.leave(shown)))) {
           this.picked = message.uri;
         }
         break;
@@ -162,17 +151,6 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
         return;
     }
     await this.post();
-  }
-
-  /** A refused edit gives way to a change of its key made elsewhere (criterion 23). */
-  private dropChanged(event: vscode.ConfigurationChangeEvent): void {
-    for (const [uri, problems] of this.problems) {
-      for (const key of Object.keys(problems) as SidebarKey[]) {
-        if (event.affectsConfiguration(`testo.${key}`, vscode.Uri.parse(uri))) {
-          Reflect.deleteProperty(problems, key);
-        }
-      }
-    }
   }
 
   /** Makes the entry of [relativePath] the shown folder's active one; empty is «Default» (S14, criteria 10, 11). */
@@ -370,19 +348,20 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
       return;
     }
     const name = preset?.values.interpreterName;
-    try {
-      const configuration = vscode.workspace.getConfiguration('testo', folder.uri);
-      if (target === 'interpreter' && name !== undefined) {
-        // The combo box's first entry is the name itself: choosing it again maps nothing.
-        if (typeof edit.value === 'string') {
-          await configuration.update('phpInterpreters', withInterpreter(atTarget(configuration.inspect<unknown>('phpInterpreters')), name, edit.value), folderTarget());
-        }
-      } else {
-        await configuration.update(key, edit.value, folderTarget());
+    let failure: string | undefined;
+    if (target === 'interpreter' && name !== undefined) {
+      // The combo box's first entry is the name itself: choosing it again maps nothing.
+      if (typeof edit.value === 'string') {
+        const configuration = vscode.workspace.getConfiguration('testo', folder.uri);
+        failure = await writeFolderSetting(folder, 'phpInterpreters', withInterpreter(atTarget(configuration.inspect<unknown>('phpInterpreters')), name, edit.value));
       }
+    } else {
+      failure = await writeFolderSetting(folder, key, edit.value);
+    }
+    if (failure === undefined) {
       Reflect.deleteProperty(problems, key);
-    } catch (error) {
-      problems[key] = { typed: raw, reason: error instanceof Error ? error.message : String(error) };
+    } else {
+      problems[key] = { typed: raw, reason: failure };
     }
   }
 
@@ -409,13 +388,11 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
 
   /** The picked folder while it is open, else the active editor's folder, else the first (criterion 20). */
   private shownFolder(): vscode.WorkspaceFolder | undefined {
-    const all = folders();
-    const wanted = this.picked ?? defaultFolder();
-    return all.find((folder) => folder.uri.toString() === wanted) ?? all[0];
+    return shownFolderOf(this.picked);
   }
 
   private async viewData(): Promise<SettingsViewData> {
-    const all = folders();
+    const all = workspaceFolders();
     const folder = this.shownFolder();
     if (folder === undefined) {
       return { folders: [], folder: '', presets: [], preset: '', rows: [], notes: {}, edited: false, changedOnDisk: false };
@@ -498,8 +475,4 @@ function reasonOf(error: unknown): string {
 /** The value of [inspected] at the level the view writes to (`folderTarget`). */
 function atTarget(inspected: { readonly workspaceValue?: unknown; readonly workspaceFolderValue?: unknown } | undefined): unknown {
   return folderTarget() === vscode.ConfigurationTarget.WorkspaceFolder ? inspected?.workspaceFolderValue : inspected?.workspaceValue;
-}
-
-function folders(): readonly vscode.WorkspaceFolder[] {
-  return vscode.workspace.workspaceFolders ?? [];
 }
