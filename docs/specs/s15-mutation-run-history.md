@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.1 |
+| Version | 0.2 (from the S15.1 review: criterion 2 names the outcome rule, IDEA's; Q5; 0.1: the draft) |
 | Date | 2026-12-26 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-26 (#639): «S15 v0.1 approved by the lead, 2026-12-26, Q1-Q4 as recommended» |
+| Approved by | the lead, under the person's delegation, 2026-12-26 (#639): «S15 v0.1 approved by the lead, 2026-12-26, Q1-Q4 as recommended»; then v0.2, approved by the lead, 2026-12-26, with Q5 as recommended: IDEA's rule (`mutationVerdict` order) |
 | Item | #639; map `docs/feature-map.md` row M10 |
 | Amends | `S9:` criterion 15 (the archived runs are also listed in a view, not only in «Select Mutation Run…») |
 
@@ -39,7 +39,7 @@ The person wants a collapsible list of past mutation runs on the Mutations panel
 ## Acceptance criteria
 
 1. When the extension activates, the container `testo-mutations` shall hold a second tree view «Mutation Runs» (`testo.mutationRuns`) after «Mutations», shown under `testo.enabled`, collapsed by default (Q1).
-2. While the view is shown, it shall list every kept and every running mutation run of the run history, pinned first, then newest first, as «Select Mutation Run…» does (Q3). A row's label shall be the picker text of `S9:` 15. Its description shall be the start date and time. Its icon shall be the mutation run's outcome (passed, failed, cancelled), a spinning icon while it runs, or a pin when pinned.
+2. While the view is shown, it shall list every kept and every running mutation run of the run history, pinned first, then newest first, as «Select Mutation Run…» does (Q3). A row's label shall be the picker text of `S9:` 15. Its description shall be the start date and time. Its icon shall be the mutation run's outcome, a spinning icon while it runs, or a pin when pinned. The outcome is IDEA's (`KI:TestoMutationModel.kt:338,357-363,370`; its popup row icon, `KI:TestoMutationCell.kt:418`), in this order (Q5): failed when the run has a failure reason; cancelled when the user stopped it or its rerun (`KI:TestoMutationModel.kt:351`); failed when a mutant escaped, or when Infection exited with a code other than 0 before its first mutant; else passed.
 3. While a mutation run is shown in «Mutations», its row shall carry the description suffix «· shown».
 4. When the user clicks a row, «Mutations» shall show that run, as picking it in «Select Mutation Run…» does.
 5. If the row's folder cannot be read, then the extension shall show «Cannot read the mutation run in <folder>.» and drop the row.
@@ -65,21 +65,22 @@ The person wants a collapsible list of past mutation runs on the Mutations panel
 - **Height.** A second view splits the container's height. It starts collapsed, and VS Code keeps its size.
 - **Cost of a refresh.** Each refresh reads every `mutation.json` of the history: 5 per process at most, within S7's retention.
 
-## Open questions (decided)
+## Open questions
 
-The lead took every recommended answer on 2026-12-26 (#639).
+The lead took every recommended answer to Q1–Q4 and Q5 on 2026-12-26 (#639).
 
 1. **Where does the list go: a second view in the Mutations container, a «History» node at the top of the Mutations tree, or child rows under each Testo run in «History»?** Recommended: a second view. It is the collapsible section the person asked for, the mutants tree stays as it is, and a view can move on its own later. Why it matters: criterion 1 and Q2.
 2. **The offer to move «Mutations» into the Testo sidebar.** Recommended: do not move it in S15. If it moves later, «Mutation Runs» moves with it under the same id, with no change to this spec. Each sidebar section is at least 120 px high (`S12:` assumption 2), so «Settings», «Tests», «Mutations», «Mutation Runs» and «History» together leave the tree little room. With Q1's second answer, a node inside the Mutations tree, the sidebar gets only one more section. Why it matters: criterion 1, and the layout of `S12:` 1 if the move happens.
 3. **Does the list show every Testo run's mutation runs, or only the shown run's, as IDEA's popup does?** Recommended: every run's, with the Testo run in the label, as «Select Mutation Run…» does. IDEA's per-run list stays as «Mutation Runs…» on a run (`S9:` 2). Why it matters: criterion 2.
 4. **No delete on a row?** Recommended: none. IDEA has none, 5 per process are kept, and deleting the Testo run deletes them. Why it matters: criterion 6.
+5. **Which rule gives a row its outcome icon: IDEA's verdict, or the one S15.1 built (`V:src/testo/infection/viewText.ts:78-82` at `e1380b8`: stopped is cancelled, exit 0 without a failure reason is passed, anything else is failed)?** Decided by the lead, 2026-12-26: IDEA's rule (raised in the S15.1 review). Recommended: IDEA's, as criterion 2 now says. The two differ in four cases. A run that exits 0 with an escaped mutant is failed in IDEA and passed in S15.1. A run that exits with a non-zero code after its first mutant, with none escaped, is passed in IDEA and failed in S15.1. A stopped run with a failure reason is failed in IDEA and cancelled in S15.1. A run whose rerun was stopped (`rerunStopped`) is cancelled in IDEA and judged by its exit code in S15.1. With IDEA's rule the same archive shows the same icon in PhpStorm and VS Code; `mutationOutcome` then also reads `rerunStopped`, `escaped` and `mutants`, which the summary already holds (`V:src/testo/infection/archiveSummary.ts:35-50`). Why it matters: criterion 2, its test, and a follow-up to S15.1.
 
 ## Test plan
 
 | Criteria | Test |
 |---|---|
 | 1, 6, 8 | Unit on the manifest: the view, `visibility`, the welcome text, the menu entries and their `when` clauses (as `test/unit/historyMenus.test.ts`). |
-| 2, 3 | Unit on `viewText`: the label, the description with and without «· shown», the icon per outcome, running and pinned, the order. |
+| 2, 3 | Unit on `viewText`: the label, the description with and without «· shown», the icon per outcome (a failure reason while stopped; stopped; a stopped rerun; an escaped mutant with exit 0; a non-zero exit before the first mutant and after one; exit 0 with no mutant), running and pinned, the order. |
 | 4, 5, 7 | Extension test on `test/fixtures/workspace`: archived runs make rows; a click shows the run; a missing folder gives the error and the row is gone; a new run adds a row and deleting its Testo run removes it. |
 
 ## Task slices (build order)
