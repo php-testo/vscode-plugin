@@ -1,4 +1,4 @@
-import { INFECTION_SCOPES, isInfectionThreads } from '../../testo/infection/settings';
+import { INFECTION_SCOPES, isInfectionThreads, type InfectionSettings } from '../../testo/infection/settings';
 import { fieldOf, type SettingKey } from './fields';
 import type { SidebarChoice, SidebarProblem, SidebarValue } from './sidebarFields';
 
@@ -31,6 +31,8 @@ export interface InfectionOptionRow extends InfectionOptionField {
   readonly value: SidebarValue;
   readonly choices?: readonly SidebarChoice[];
   readonly problem?: string;
+  /** Shown but not editable: the values of an active preset (criterion 8). */
+  readonly disabled?: true;
 }
 
 /** What one folder's rows are made of. */
@@ -38,7 +40,21 @@ export interface InfectionOptionsInput {
   /** What `get` returns for the folder, by key. */
   readonly values: Readonly<Partial<Record<InfectionOptionKey, unknown>>>;
   readonly problems: Readonly<Partial<Record<InfectionOptionKey, SidebarProblem>>>;
+  /** The folder's active preset, when it is not «Default»: its values apply to the runs (criterion 8). */
+  readonly preset?: { readonly name: string; readonly infection: InfectionSettings };
 }
+
+/** The `InfectionSettings` field each key of the view stands for. */
+const PRESET_FIELDS: Readonly<Record<InfectionOptionKey, keyof InfectionSettings>> = {
+  'infection.scope': 'scope',
+  'infection.gitDiffBase': 'gitDiffBase',
+  'infection.threads': 'threads',
+  'infection.onlyCoveringTestCases': 'onlyCoveringTestCases',
+  'infection.withUncovered': 'withUncovered',
+  'infection.timeoutsAsEscaped': 'timeoutsAsEscaped',
+};
+
+const THREADS_RULE = 'Threads is empty, max or a whole number from 1.';
 
 const SCOPE_LABELS: Readonly<Record<string, string>> = {
   covered: 'Files this run covers',
@@ -72,19 +88,38 @@ export function isInfectionOptionKey(value: unknown): value is InfectionOptionKe
   return INFECTION_OPTION_FIELDS.some((each) => each.key === value);
 }
 
-/** The rows of one folder. */
+/** The rows of one folder: its settings, or its active preset's values, disabled (criterion 8). */
 export function infectionOptionRows(input: InfectionOptionsInput): InfectionOptionRow[] {
+  const preset = input.preset;
   return INFECTION_OPTION_FIELDS.map((spec): InfectionOptionRow => {
-    const problem = input.problems[spec.key];
+    if (preset !== undefined) {
+      const value = preset.infection[PRESET_FIELDS[spec.key]];
+      const choices = choicesOf(spec.key, value);
+      return { ...spec, value: shownValue(spec, value), ...(choices === undefined ? {} : { choices }), disabled: true };
+    }
     const value = input.values[spec.key];
     const choices = choicesOf(spec.key, value);
+    const problem = input.problems[spec.key]?.reason ?? ignored(spec.key, value);
     return {
       ...spec,
-      value: problem?.typed ?? shownValue(spec, value),
+      value: input.problems[spec.key]?.typed ?? shownValue(spec, value),
       ...(choices === undefined ? {} : { choices }),
-      ...(problem === undefined ? {} : { problem: problem.reason }),
+      ...(problem === undefined ? {} : { problem }),
     };
   });
+}
+
+/** The note above the rows while a preset is active (criterion 8). */
+export function infectionOptionsNote(input: InfectionOptionsInput): string | undefined {
+  return input.preset === undefined ? undefined : `Preset «${input.preset.name}» is active: its Infection options apply. Edit them in Settings.`;
+}
+
+/** Why the run does not use the folder's [value] of [key]: a threads value the reader drops, a number too (`readInfectionSettings`). */
+function ignored(key: InfectionOptionKey, value: unknown): string | undefined {
+  if (key !== 'infection.threads' || value === undefined || (typeof value === 'string' && isInfectionThreads(value))) {
+    return undefined;
+  }
+  return `The run ignores «${typeof value === 'string' ? value : JSON.stringify(value)}»: ${THREADS_RULE}`;
 }
 
 function shownValue(spec: InfectionOptionField, value: unknown): SidebarValue {
@@ -128,7 +163,7 @@ export function infectionOptionEdit(key: InfectionOptionKey, raw: SidebarValue):
       return INFECTION_SCOPES.includes(text) ? { value: text } : { reason: `${text} is not one of ${INFECTION_SCOPES.join(', ')}.` };
     case 'infection.threads':
       // «From infection.json5» is the empty value, which wins over a value of the workspace.
-      return isInfectionThreads(text) ? { value: text } : { reason: 'Threads is empty, max or a whole number from 1.' };
+      return isInfectionThreads(text) ? { value: text } : { reason: THREADS_RULE };
     default:
       return { value: text === '' ? undefined : text };
   }

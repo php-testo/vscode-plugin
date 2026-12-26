@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import { parseInfectionOptionsMessage, type InfectionOptionsHostMessage, type InfectionOptionsView as InfectionOptionsData, type InfectionOptionsWebviewMessage } from '../form/infectionProtocol';
-import { INFECTION_OPTION_FIELDS, infectionOptionEdit, infectionOptionRows, type InfectionOptionKey } from '../form/model/infectionFields';
+import { INFECTION_OPTION_FIELDS, infectionOptionEdit, infectionOptionRows, infectionOptionsNote, type InfectionOptionKey, type InfectionOptionsInput } from '../form/model/infectionFields';
 import type { SidebarProblem } from '../form/model/sidebarFields';
 import { serial } from '../serial';
-import { dropChangedProblems, loadSettingsPage, shownFolderOf, workspaceFolders, writeFolderSetting } from './folderSettingsPage';
+import { dropChangedProblems, loadSettingsPage, openPresetFile, shownFolderOf, workspaceFolders, writeFolderSetting } from './folderSettingsPage';
+import type { SettingsPresets } from './settingsView';
 
 export const INFECTION_OPTIONS_VIEW_ID = 'testo.infectionOptions';
 
-/** «Infection Options» of the Mutations container (spec S17, criteria 2–7); its rows and checks live in `infectionFields`. */
+/** «Infection Options» of the Mutations container (spec S17, criteria 2–8); its rows and checks live in `infectionFields`. */
 export class InfectionOptionsView implements vscode.WebviewViewProvider, vscode.Disposable {
   private view: vscode.WebviewView | undefined;
   /** The URI of the folder shown, once the user picked one (criterion 3). */
@@ -22,8 +23,13 @@ export class InfectionOptionsView implements vscode.WebviewViewProvider, vscode.
     private readonly extensionUri: vscode.Uri,
     /** Opens the S11 form at the folder defaults of the folder with this URI (criterion 7). */
     private readonly openOptions: (folder: string) => void,
+    /** The folder's active preset, whose values the view shows read-only (criterion 8). */
+    private readonly presets: Pick<SettingsPresets, 'activeOf' | 'onDidChange'>,
   ) {
     this.disposables.push(
+      presets.onDidChange(() => {
+        void this.post();
+      }),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('testo.infection')) {
           dropChangedProblems(this.problems, event);
@@ -77,16 +83,28 @@ export class InfectionOptionsView implements vscode.WebviewViewProvider, vscode.
         await this.write(message.key, message.value);
         break;
       case 'allOptions':
-        this.openOptions(shownFolderOf(this.picked)?.uri.toString() ?? '');
+        await this.allOptions();
         return;
     }
     await this.post();
   }
 
+  /** «Edit Infection Options…»: the active preset's file (criterion 8), or the S11 form at the folder defaults (criterion 7). */
+  private async allOptions(): Promise<void> {
+    const folder = shownFolderOf(this.picked);
+    const preset = folder === undefined ? undefined : this.presets.activeOf(folder);
+    if (folder === undefined || preset === undefined) {
+      this.openOptions(folder?.uri.toString() ?? '');
+      return;
+    }
+    await openPresetFile(folder, preset.relativePath);
+  }
+
   /** Writes an edit to the folder's `testo.infection.*` (criterion 4), or keeps it with the reason it was refused (criterion 5). */
   private async write(key: InfectionOptionKey, raw: string | boolean): Promise<void> {
     const folder = shownFolderOf(this.picked);
-    if (folder === undefined) {
+    // The rows of an active preset are disabled; the folder settings would not reach its runs (criterion 8).
+    if (folder === undefined || this.presets.activeOf(folder) !== undefined) {
       return;
     }
     const problems = this.problems.get(folder.uri.toString()) ?? {};
@@ -107,13 +125,18 @@ export class InfectionOptionsView implements vscode.WebviewViewProvider, vscode.
     }
     this.picked = folder.uri.toString();
     const configuration = vscode.workspace.getConfiguration('testo', folder.uri);
+    const preset = this.presets.activeOf(folder);
+    const input: InfectionOptionsInput = {
+      values: Object.fromEntries(INFECTION_OPTION_FIELDS.map((field) => [field.key, configuration.get<unknown>(field.key)])),
+      problems: this.problems.get(folder.uri.toString()) ?? {},
+      ...(preset === undefined ? {} : { preset: { name: preset.name, infection: preset.values.infection } }),
+    };
+    const note = infectionOptionsNote(input);
     return {
       folders: workspaceFolders().map((each) => ({ uri: each.uri.toString(), name: each.name })),
       folder: folder.uri.toString(),
-      rows: infectionOptionRows({
-        values: Object.fromEntries(INFECTION_OPTION_FIELDS.map((field) => [field.key, configuration.get<unknown>(field.key)])),
-        problems: this.problems.get(folder.uri.toString()) ?? {},
-      }),
+      rows: infectionOptionRows(input),
+      ...(note === undefined ? {} : { note }),
     };
   }
 

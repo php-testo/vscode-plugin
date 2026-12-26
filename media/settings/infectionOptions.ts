@@ -41,6 +41,9 @@ function page(view: InfectionOptionsView, post: Post): HTMLElement {
     // No row of the view has «Browse…».
     browse: () => undefined,
   };
+  if (view.note !== undefined) {
+    root.append(element('div', 'note', view.note));
+  }
   root.append(
     ...rowsWithHeadings(view.rows, {}, actions),
     footer('Edit Infection Options…', () => {

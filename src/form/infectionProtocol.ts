@@ -8,6 +8,8 @@ export interface InfectionOptionsView {
   /** The URI of the folder shown. */
   readonly folder: string;
   readonly rows: readonly InfectionOptionRow[];
+  /** Above the rows while the folder's active preset is not «Default» (criterion 8). */
+  readonly note?: string;
 }
 
 /** A message from the extension to the view's webview. */
