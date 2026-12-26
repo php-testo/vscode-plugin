@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { newNonce, panelHtml } from '../panel/html';
 import { defaultFolder, folderTarget } from './configForm';
@@ -50,5 +51,15 @@ export function dropChangedProblems(problems: ReadonlyMap<string, Partial<Record
         Reflect.deleteProperty(each, key);
       }
     }
+  }
+}
+
+/** Opens the run file of [folder]'s preset at [relativePath], as «All options…» does (S14, criterion 24). */
+export async function openPresetFile(folder: vscode.WorkspaceFolder, relativePath: string): Promise<void> {
+  try {
+    await vscode.window.showTextDocument(vscode.Uri.file(path.join(folder.uri.fsPath, relativePath)));
+  } catch (error) {
+    // The file may be gone a moment before the watcher reports it.
+    void vscode.window.showErrorMessage(`Testo: ${relativePath} could not be opened: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
