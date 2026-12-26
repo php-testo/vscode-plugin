@@ -46,6 +46,8 @@ npm run test:extension   # a real VS Code on test/fixtures/workspace, then on te
   (`testo-plugin/src/test/testData/baseline/`). Never recompute them the way the code does.
 - Every npm package whose code or files ship in `dist/` has a section in `THIRD-PARTY-NOTICES.md`, naming it as «npm
   package [`name`](url)», with its licence text. `test/unit/thirdPartyNotices.test.ts` fails on a missing or stale one.
+  Code copied from a package that does not ship says «adapted from the npm package `name`» in a comment, and its section
+  says «code adapted from the npm package [`name`](url)»; the same test pairs the two.
 - Repository text (code, comments, docs, commit messages) is in English.
 - The feature map, with every IDEA feature, its VS Code counterpart and the build order, is in
   `docs/feature-map.md`.

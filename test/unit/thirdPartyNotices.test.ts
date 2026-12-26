@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
@@ -74,10 +74,28 @@ async function shippedPackages(): Promise<Set<string>> {
   return shipped;
 }
 
-/** The packages THIRD-PARTY-NOTICES.md covers, each named as «npm package [`name`](url)». */
+const NOTICES = (): string => readFileSync(join(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+
+/** The packages whose code ships in dist/, each named as «npm package [`name`](url)». */
 function noticedPackages(): Set<string> {
-  const text = readFileSync(join(root, 'THIRD-PARTY-NOTICES.md'), 'utf8');
-  return new Set([...text.matchAll(/npm package\s+\[`([^`]+)`\]/g)].map((match) => match[1] ?? ''));
+  return new Set([...NOTICES().matchAll(/(?<!adapted from the\s+)npm package\s+\[`([^`]+)`\]/g)].map((match) => match[1] ?? ''));
+}
+
+/** The packages whose code the project copied and changed, each named as «code adapted from the npm package [`name`](url)». */
+function adaptedInNotices(): Set<string> {
+  return new Set([...NOTICES().matchAll(/adapted from the\s+npm package\s+\[`([^`]+)`\]/g)].map((match) => match[1] ?? ''));
+}
+
+/** The packages a source file under src/ says it adapted code from: «adapted from the npm package `name`». */
+function adaptedInSources(): Set<string> {
+  const found = new Set<string>();
+  const files = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts'));
+  for (const file of files) {
+    for (const match of readFileSync(join(root, 'src', file), 'utf8').matchAll(/adapted from the\s+(?:\/\/|\*)?\s*npm package `([^`]+)`/g)) {
+      found.add(match[1] ?? '');
+    }
+  }
+  return found;
 }
 
 describe('THIRD-PARTY-NOTICES.md', () => {
@@ -85,4 +103,8 @@ describe('THIRD-PARTY-NOTICES.md', () => {
     const shipped = [...(await shippedPackages())].sort();
     expect([...noticedPackages()].sort()).toEqual(shipped);
   }, 60_000);
+
+  it('carries a notice for each package whose code a source file adapted, as MIT and the like require of copied code', () => {
+    expect([...adaptedInNotices()].sort()).toEqual([...adaptedInSources()].sort());
+  });
 });

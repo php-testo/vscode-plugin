@@ -22,7 +22,10 @@ export interface CommandHost {
   readonly isFile: (path: string) => boolean;
 }
 
-/** The characters cmd.exe gives a meaning to, escaped with `^` (the escaping of the cross-spawn package). */
+/**
+ * The characters cmd.exe gives a meaning to, escaped with `^`. This escaping, and the quoting of {@link quoteForCmd},
+ * are adapted from the npm package `cross-spawn` 7.0 (MIT; see THIRD-PARTY-NOTICES.md).
+ */
 const CMD_SPECIAL = /([()\][%!^"`<>&|;, *?])/g;
 const BATCH_FILE = /\.(bat|cmd)$/i;
 const BARE_NAME = /^[^\\/:]+$/;
