@@ -83,11 +83,14 @@ export function enginePhpArguments(settings: Pick<CoverageSettings, 'engine' | '
   switch (settings.engine) {
     case 'pcov':
       return ['-dpcov.enabled=1'];
-    case 'turbocov':
+    case 'turbocov': {
+      // A blank entry would empty the php.ini value it overrides.
+      const paths = settings.turbocovPaths.filter((entry) => entry.trim() !== '');
       return [
-        ...(settings.turbocovPaths.length === 0 ? [] : [`-dturbocov.collect_paths=${settings.turbocovPaths.join(':')}`]),
+        ...(paths.length === 0 ? [] : [`-dturbocov.collect_paths=${paths.join(':')}`]),
         ...(level === 'branch' || level === 'path' ? ['-dturbocov.branches=1'] : []),
       ];
+    }
     default:
       return [];
   }

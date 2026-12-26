@@ -127,6 +127,17 @@ describe('setupChecks (S13 criterion 12)', () => {
     expect(checks[0]).toMatchObject({ passed: true, text: 'Coverage driver: turbocov is loaded in /usr/bin/php' });
   });
 
+  it('passes the driver row with the warning, and offers no install, when Xdebug is loaded next to turbocov (S16 criterion 6)', () => {
+    const modules = { kind: 'listed', output: '[PHP Modules]\nturbocov\nxdebug\n' } as const;
+    const checks = setupChecks(probe(EVERYTHING, { engine: 'turbocov', php: '/usr/bin/php', modules }));
+    expect(checks[0]).toEqual({
+      id: 'driver',
+      passed: true,
+      text: 'turbocov cannot collect while Xdebug is loaded in /usr/bin/php; Testo falls back to PCOV or Xdebug.',
+      fixes: [],
+    });
+  });
+
   it('does not check a driver when testo.coverage.engine is none', () => {
     const checks = setupChecks(probe(EVERYTHING, { engine: 'none', modules: undefined }));
     expect(checks[0]).toMatchObject({ passed: true, text: 'Coverage driver: not checked, testo.coverage.engine is none' });

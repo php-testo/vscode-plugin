@@ -104,6 +104,10 @@ function driverCheck(probe: SetupProbe): SetupCheck {
   if (verdict.kind === 'run') {
     return passed('driver', `Coverage driver: ${engineName(probe.engine)} is loaded in ${probe.php}`);
   }
+  if (verdict.kind === 'warn' && probe.modules.kind === 'listed') {
+    // The engine is loaded and only works badly, as turbocov next to Xdebug: nothing to install (S16 criterion 6).
+    return passed('driver', verdict.message);
+  }
   return failed('driver', verdict.message, ['openSettings', 'howToInstall']);
 }
 

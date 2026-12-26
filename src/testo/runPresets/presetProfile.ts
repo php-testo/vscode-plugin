@@ -72,7 +72,7 @@ export function presetRunRefusal(preset: Pick<FoundPreset, 'name' | 'values'>, k
     return `Testo: preset «${preset.name}» uses the PHP interpreter «${interpreterName}»; pick its path in the Settings view.`;
   }
   if ((kind === 'coverage' || kind === 'mutation') && typeof coverageEngine !== 'string') {
-    return `Testo: the coverage engine ${coverageEngine.unsupported} of preset «${preset.name}» is not supported; choose Xdebug or PCOV.`;
+    return `Testo: the coverage engine ${coverageEngine.unsupported} of preset «${preset.name}» is not supported; choose Xdebug, PCOV or Turbocov.`;
   }
   return undefined;
 }
