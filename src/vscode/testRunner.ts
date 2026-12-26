@@ -201,7 +201,9 @@ export class TestRunner {
   ): RunJob {
     const items = this.requests.itemsToRun(request);
     const byFolder = scopeFolder === undefined ? this.requests.targetsByFolder(items) : new Map([[scopeFolder, undefined]]);
-    const presets = profile === undefined ? presetProfiles(byFolder.keys(), kind, wholeFolderRun(request, scopeFolder !== undefined), (folder) => (presetOf ?? this.activePreset)?.(folder)) : undefined;
+    // A named profile's run records the preset only when it is a preset's own profile, which passes its [presetOf].
+    const of = presetOf ?? (profile === undefined ? this.activePreset : undefined);
+    const presets = of === undefined ? undefined : presetProfiles(byFolder.keys(), kind, wholeFolderRun(request, scopeFolder !== undefined), of, profile !== undefined);
     return {
       request,
       run: this.controller.createTestRun(request, name),
@@ -228,7 +230,7 @@ export class TestRunner {
     job.reports = this.reports?.startRun({
       profile: profileOf(job),
       ...(job.profile === undefined ? {} : { profileName: job.profile.name }),
-      ...(job.profile !== undefined || job.presetFiles === undefined ? {} : { presets: Object.fromEntries([...job.presetFiles].map(([folder, file]) => [folder.uri.fsPath, file])) }),
+      ...(job.presetFiles === undefined ? {} : { presets: Object.fromEntries([...job.presetFiles].map(([folder, file]) => [folder.uri.fsPath, file])) }),
       folders,
       ...this.requests.recordedRequest(job),
       versions: { extension: EXTENSION_VERSION, ...testoVersion([...job.byFolder.keys()], named?.settings) },

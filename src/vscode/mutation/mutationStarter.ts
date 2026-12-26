@@ -191,10 +191,6 @@ export class MutationStarter {
   ): Promise<PreparedProcess | string | undefined> {
     const folder = vscode.workspace.workspaceFolders?.find((each) => each.name === manifest?.processes?.[index]?.folder);
     const chosen = folder === undefined ? {} : values(folder);
-    if (chosen.refusal !== undefined) {
-      void vscode.window.showErrorMessage(chosen.refusal);
-      return chosen.refusal;
-    }
     const settings = folder === undefined ? undefined : readSettings(folder.uri, chosen.settings);
     const paths = folder === undefined || settings === undefined ? undefined : runPathsOf(folder, settings);
     const decision = mutationStart({
@@ -205,6 +201,7 @@ export class MutationStarter {
       cwd: paths?.cwd,
       busy,
       afterProfileRun,
+      ...(chosen.refusal === undefined ? {} : { refusal: chosen.refusal }),
     });
     switch (decision.kind) {
       case 'silent':

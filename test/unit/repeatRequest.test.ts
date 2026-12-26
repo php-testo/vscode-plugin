@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatNotice, repeatPreset, repeatProfile, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY, scopeRequest } from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatChoice, repeatNotice, repeatPreset, repeatProfile, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -137,6 +137,27 @@ describe('repeatPreset (S14 criteria 12, 12a)', () => {
   it('leaves a run that recorded no preset to repeatTarget', () => {
     expect(repeatPreset({ profile: 'run' })).toBeUndefined();
     expect(repeatPreset({ profile: 'run', presets: {} })).toBeUndefined();
+  });
+});
+
+// #646 a: a run of a preset's own profile records its label as profileName and its file in presets.
+describe('repeatChoice (S11 criterion 24; S14 criteria 12, 12a)', () => {
+  const presets = { '/app': '.run/Unit.run.xml' };
+  const registered = new Set(['run', 'coverage'] as const);
+  const has = (...names: string[]) => (name: string) => names.includes(name);
+
+  it('repeats with the named profile while it exists, also when the run recorded a preset file', () => {
+    expect(repeatChoice({ profile: 'run', profileName: 'Unit', presets }, registered, has('Unit'))).toEqual({ named: 'Unit', kind: 'run' });
+  });
+
+  it('repeats with the recorded preset once its label is gone, and a built-in run with its presets', () => {
+    expect(repeatChoice({ profile: 'run', profileName: 'Old label', presets }, registered, has())).toEqual({ presets, kind: 'run' });
+    expect(repeatChoice({ profile: 'coverage', presets }, registered, has(), 'run')).toEqual({ presets, kind: 'run' });
+  });
+
+  it('repeats with a built-in profile otherwise', () => {
+    expect(repeatChoice({ profile: 'coverage' }, registered, has())).toEqual({ builtIn: 'coverage' });
+    expect(repeatChoice({ profile: 'run', profileName: 'Gone' }, registered, has())).toEqual({ builtIn: 'run' });
   });
 });
 

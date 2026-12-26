@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { coalesce } from '../coalesce';
+import { debounce } from '../coalesce';
 import { normalizePath } from '../testo/locationHint';
 import { PROFILE_KINDS, profileLabel, type ProfileKind, type TestoProfile } from '../testo/profiles';
 import { activePreset, foreignTestsNotice, readActivePresets, recordedPreset, withActivePreset, type ActivePresetRun } from '../testo/runPresets/activePreset';
@@ -34,7 +34,7 @@ export class RunPresets implements vscode.Disposable {
   private readonly current = new Map<string, FoundPreset>();
   private readonly warned = new WarnedOnce();
   private readonly reads = new LatestReads();
-  /** A coalesced, settled read of each folder after a change of its files (criterion 1). */
+  /** A settled read, one for many changes in a row, of each folder after a change of its files (criterion 1). */
   private readonly changeReads = new Map<string, () => void>();
   private readonly subscriptions: vscode.Disposable[] = [];
 
@@ -80,6 +80,11 @@ export class RunPresets implements vscode.Disposable {
       }
     };
     const created = async (uri: vscode.Uri): Promise<void> => {
+      // composer install creates thousands of files under vendor/: no preset is read there, so no stat (#646).
+      const folder = vscode.workspace.getWorkspaceFolder(uri);
+      if (folder === undefined || skippedPresetPath(path.relative(folder.uri.fsPath, uri.fsPath))) {
+        return;
+      }
       const stat = await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(() => undefined);
       if (stat !== undefined && (stat.type & vscode.FileType.Directory) !== 0) {
         changed(uri);
@@ -113,17 +118,13 @@ export class RunPresets implements vscode.Disposable {
   private changeRead(path: string): () => void {
     let read = this.changeReads.get(path);
     if (read === undefined) {
-      read = coalesce(
-        () => {
-          const folder = vscode.workspace.workspaceFolders?.find((each) => each.uri.fsPath === path);
-          if (folder !== undefined) {
-            void this.refreshFolder(folder);
-          }
-        },
-        (task) => {
-          setTimeout(task, SETTLE_MS);
-        },
-      );
+      // Settled: a write still going keeps putting the read off (#646).
+      read = debounce(() => {
+        const folder = vscode.workspace.workspaceFolders?.find((each) => each.uri.fsPath === path);
+        if (folder !== undefined) {
+          void this.refreshFolder(folder);
+        }
+      }, SETTLE_MS);
       this.changeReads.set(path, read);
     }
     return read;
@@ -284,15 +285,17 @@ export class RunPresets implements vscode.Disposable {
     if (restricted === undefined) {
       return;
     }
+    // The run records the preset's file too, so its Mutate keeps the preset under a new label (#646).
+    const recorded: PresetOf = (each) => (each.uri.fsPath === preset.folder ? runOf(preset) : undefined);
     switch (kind) {
       case 'debug':
-        return this.runner.debug(restricted, token, profile);
+        return this.runner.debug(restricted, token, profile, recorded);
       case 'coverage':
-        return this.runner.coverage(restricted, token, profile);
+        return this.runner.coverage(restricted, token, profile, recorded);
       case 'mutation':
-        return this.runner.mutation(restricted, token, profile);
+        return this.runner.mutation(restricted, token, profile, recorded);
       default:
-        return this.runner.run(restricted, token, profile);
+        return this.runner.run(restricted, token, profile, recorded);
     }
   }
 

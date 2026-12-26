@@ -19,22 +19,27 @@ export interface ActivePresetRun {
 
 /**
  * The profile of each of [folders] that has an active preset by [presetOf] (criteria 12, 12a), with its filter only on a
- * [whole] run, and its file; and why the first such preset cannot run [kind] (criteria 5, 6).
+ * [whole] run, and its file; and why the first such preset cannot run [kind] (criteria 5, 6). A [named] profile's run (a
+ * preset's own, which checked the refusal before it started) takes only the files, to record (#646).
  */
 export function presetProfiles<F>(
   folders: Iterable<F>,
   kind: ProfileKind,
   whole: boolean,
   presetOf: (folder: F) => ActivePresetRun | undefined,
+  named = false,
 ): { readonly profiles: Map<F, TestoProfile>; readonly files: Map<F, string>; readonly refusal: string | undefined } {
   const profiles = new Map<F, TestoProfile>();
   const files = new Map<F, string>();
   let refusal: string | undefined;
   for (const folder of folders) {
     const active = presetOf(folder);
-    if (active !== undefined) {
+    if (active === undefined) {
+      continue;
+    }
+    files.set(folder, active.relativePath);
+    if (!named) {
       profiles.set(folder, builtInRunProfile(active.profile, whole));
-      files.set(folder, active.relativePath);
       refusal ??= active.refusal(kind);
     }
   }

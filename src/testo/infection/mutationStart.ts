@@ -18,6 +18,8 @@ export interface StartRequest {
   readonly busy: boolean;
   /** The start follows a run of the Mutation profile, whose cancelled end shows nothing. */
   readonly afterProfileRun: boolean;
+  /** Why the preset the run recorded cannot mutate now (spec S14, criteria 5, 6). */
+  readonly refusal?: string;
   readonly isFile?: (file: string) => boolean;
 }
 
@@ -33,6 +35,9 @@ export type StartDecision =
 export function mutationStart(request: StartRequest): StartDecision {
   if (request.busy) {
     return { kind: 'showLive' };
+  }
+  if (request.refusal !== undefined) {
+    return { kind: 'notice', severity: 'error', text: request.refusal, actions: [] };
   }
   const { manifest, processIndex } = request;
   const ready = readiness(manifest, processIndex, path.join(request.runFolder, `p${String(processIndex)}`), request.isFile);

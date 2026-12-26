@@ -75,6 +75,13 @@ describe('mutationStart (spec S9, criteria 3–5)', () => {
     expect(mutationStart(request({ busy: true }))).toEqual({ kind: 'showLive' });
   });
 
+  // #646 c: the recorded preset's refusal (S14 criteria 5, 6) comes after the run in progress, before the readiness.
+  it('shows the run in progress also when the recorded preset now refuses, and the refusal otherwise', () => {
+    const refusal = 'Testo: preset «Docker» runs PHP in Docker, which mutation testing does not support.';
+    expect(mutationStart(request({ busy: true, refusal }))).toEqual({ kind: 'showLive' });
+    expect(mutationStart(request({ refusal }))).toEqual({ kind: 'notice', severity: 'error', text: refusal, actions: [] });
+  });
+
   it('warns why a failed run is not mutated, titled with its label, and offers a rerun and the setup (criterion 3, B:175-178; S13 criterion 16)', () => {
     const failed = manifest({ processes: [{ folder: 'ws', cwd: '/ws', command: [], exitCode: 1 }] });
     expect(mutationStart(request({ manifest: failed }))).toEqual({

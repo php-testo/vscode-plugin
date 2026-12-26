@@ -132,6 +132,34 @@ describe('Testo run presets (S14.2)', () => {
     assert.deepEqual(groupsOf(record), ['arithmetic']);
     assert.ok(!record.processes[0]?.command.includes('-n'), 'the preset runner options replace the folder ones');
     assert.equal(record.profileName, 'Arithmetic preset');
+    // #646 a: the file too, so its Mutate keeps the preset under a new label and refuses it as criteria 5, 6 say.
+    assert.deepEqual(record.presets, { [root]: '.run/Arithmetic.run.xml' });
+  });
+
+  // Criterion 7 (#646 d): Run All «Run with Configuration…» offers the presets beside the named profiles.
+  it('offers the presets in Run with Configuration of Run All and runs the one picked', async function () {
+    this.timeout(120000);
+    const before = latestRunFolder();
+    const window = vscode.window as { showQuickPick: unknown };
+    const original = window.showQuickPick;
+    let offered: string[] = [];
+    window.showQuickPick = (items: readonly vscode.QuickPickItem[]) => {
+      offered = items.map((item) => item.label);
+      return Promise.resolve(items.find((item) => item.label === 'Arithmetic preset · Run'));
+    };
+    try {
+      await vscode.commands.executeCommand('testo.runAll.withConfiguration');
+    } finally {
+      window.showQuickPick = original;
+    }
+
+    for (const label of ['Arithmetic preset · Run', 'Arithmetic preset · Debug', 'Arithmetic preset · Coverage', 'Arithmetic preset · Mutation', 'Docker preset · Run']) {
+      assert.ok(offered.includes(label), `«${label}» is offered in ${JSON.stringify(offered)}`);
+    }
+    assert.notEqual(latestRunFolder(), before, 'the picked preset ran');
+    const record = latestRecord();
+    assert.equal(record.profileName, 'Arithmetic preset');
+    assert.deepEqual(groupsOf(record), ['arithmetic']);
   });
 
   // Criterion 5: a preset whose interpreter name has no path does not start.

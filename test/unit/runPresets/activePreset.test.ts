@@ -42,6 +42,11 @@ describe('presetProfiles (S14 criteria 5, 6, 12, 12a)', () => {
     expect(presetProfiles(['web', 'app', 'lib'], 'coverage', true, presetOf).refusal).toBe('PHPDBG');
     expect(presetProfiles(['app', 'lib'], 'run', true, presetOf).refusal).toBeUndefined();
   });
+
+  // #646 a: the run of a preset's own profile, which checked the refusal before it started, records the file only.
+  it('gives a run of a named profile only the files, to record, with no profile and no refusal', () => {
+    expect(presetProfiles(['app', 'web'], 'coverage', false, presetOf, true)).toEqual({ profiles: new Map(), files: new Map([['app', '.run/Unit.run.xml']]), refusal: undefined });
+  });
 });
 
 describe('recordedPreset (S14 criterion 12)', () => {

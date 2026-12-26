@@ -15,3 +15,17 @@ export function coalesce(work: () => void, schedule: (task: () => void) => void)
     });
   };
 }
+
+/** Returns a request for [work]: one run, [ms] after the last of the requests made in a row. */
+export function debounce(work: () => void, ms: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    timer = setTimeout(() => {
+      timer = undefined;
+      work();
+    }, ms);
+  };
+}

@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 import { historyRow, isMutableRun, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
-import { NO_RUN_SHOWN, repeatNotice, repeatPreset, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
+import { NO_RUN_SHOWN, repeatChoice, repeatNotice, repeatRequest, repeatsIn, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
@@ -241,10 +241,9 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
       }
       return;
     }
-    const preset = this.presetRunner === undefined ? undefined : repeatPreset(manifest.manifest, kind);
-    const target = repeatTarget(manifest.manifest, new Set(this.profiles.keys()), (name, named) => this.namedRunner(name, named) !== undefined, kind);
+    const choice = repeatChoice(manifest.manifest, new Set(this.profiles.keys()), (name, named) => this.namedRunner(name, named) !== undefined, kind);
     const start =
-      preset !== undefined ? this.presetRunner?.(preset.presets, preset.kind) : 'named' in target ? this.namedRunner(target.named, target.kind) : this.profiles.get(target.builtIn);
+      'named' in choice ? this.namedRunner(choice.named, choice.kind) : 'presets' in choice ? this.presetRunner?.(choice.presets, choice.kind) : this.profiles.get(choice.builtIn);
     if (start === undefined) {
       return;
     }

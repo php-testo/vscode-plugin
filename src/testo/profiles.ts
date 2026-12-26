@@ -224,8 +224,9 @@ export function recordedProfile(name: string | undefined, profiles: readonly Tes
 
 /**
  * The run-time keys a later step of a run [recorded] takes in [folder] (spec S11, criterion 23; spec S14, criterion 12):
- * those of its named profile among [named], else of the preset it recorded there as [presetRun] finds it, with why that
- * preset cannot run [kind] (spec S14, criteria 5, 6); none once the profile or the preset file is gone.
+ * those of the preset it recorded there as [presetRun] finds it, with why that preset cannot run [kind] (spec S14,
+ * criteria 5, 6), else of its named profile among [named]; none once both are gone. A run of a preset's own profile
+ * records both: the file keeps the preset when its label changes.
  */
 export function recordedRunValues(
   recorded: { readonly profileName?: string; readonly presets?: Readonly<Record<string, string>> },
@@ -234,17 +235,14 @@ export function recordedRunValues(
   presetRun: (folder: string, relativePath: string) => { readonly profile: TestoProfile; refusal(kind: ProfileKind): string | undefined } | undefined,
   kind: ProfileKind,
 ): { readonly settings?: Readonly<Record<string, unknown>>; readonly refusal?: string } {
-  if (recorded.profileName !== undefined) {
-    const profile = recordedProfile(recorded.profileName, named);
-    return profile === undefined ? {} : { settings: profile.settings };
-  }
   const file = recorded.presets?.[folder];
   const preset = file === undefined ? undefined : presetRun(folder, file);
-  if (preset === undefined) {
-    return {};
+  if (preset !== undefined) {
+    const refusal = preset.refusal(kind);
+    return refusal === undefined ? { settings: preset.profile.settings } : { refusal };
   }
-  const refusal = preset.refusal(kind);
-  return refusal === undefined ? { settings: preset.profile.settings } : { refusal };
+  const profile = recordedProfile(recorded.profileName, named);
+  return profile === undefined ? {} : { settings: profile.settings };
 }
 
 /** The label of the test run profile of [name] for [kind] (criterion 5). */

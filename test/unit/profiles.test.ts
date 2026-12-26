@@ -275,6 +275,18 @@ describe('recordedRunValues (S11 criterion 23; S14 criteria 5, 6, 12)', () => {
   it('says why the recorded preset cannot run the kind (criteria 5, 6)', () => {
     expect(recordedRunValues({ presets: { '/app': '.run/Docker.run.xml' } }, '/app', [], presetRun, 'mutation')).toEqual({ refusal: 'no PHP for «PHP in Docker»' });
   });
+
+  // #646 a: a run of a preset's own profile records its label as profileName and its file in presets.
+  it('takes the preset by its file before the profile by its label, so a relabelled preset is kept and refused', () => {
+    const relabelled = { profileName: 'Unit (old label)', presets: { '/app': '.run/Unit.run.xml' } };
+    expect(recordedRunValues(relabelled, '/app', [db], presetRun, 'mutation')).toEqual({ settings: unit.settings });
+    const refused = { profileName: 'Docker', presets: { '/app': '.run/Docker.run.xml' } };
+    expect(recordedRunValues(refused, '/app', [profile('Docker')], presetRun, 'mutation')).toEqual({ refusal: 'no PHP for «PHP in Docker»' });
+  });
+
+  it('falls back to the profile by its label when the recorded preset file is gone', () => {
+    expect(recordedRunValues({ profileName: 'Db', presets: { '/app': '.run/Gone.run.xml' } }, '/app', [db], presetRun, 'mutation')).toEqual({ settings: db.settings });
+  });
 });
 
 describe('configurationChoices (S12 criterion 13)', () => {

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { coalesce } from '../../src/coalesce';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { coalesce, debounce } from '../../src/coalesce';
 
 function manualScheduler(): { schedule: (task: () => void) => void; runAll: () => void; pending: () => number } {
   let tasks: (() => void)[] = [];
@@ -59,6 +59,41 @@ describe('coalesce', () => {
     request();
     scheduler.runAll();
     scheduler.runAll();
+    expect(runs).toBe(2);
+  });
+});
+
+// #646 b: a settled read waits for the changes to stop, not for a delay after the first one.
+describe('debounce', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('runs once, [ms] after the last of the requests in a row', () => {
+    vi.useFakeTimers();
+    let runs = 0;
+    const request = debounce(() => {
+      runs++;
+    }, 150);
+    request();
+    vi.advanceTimersByTime(100);
+    request();
+    vi.advanceTimersByTime(100);
+    expect(runs).toBe(0);
+    vi.advanceTimersByTime(50);
+    expect(runs).toBe(1);
+  });
+
+  it('runs again for a request after the run', () => {
+    vi.useFakeTimers();
+    let runs = 0;
+    const request = debounce(() => {
+      runs++;
+    }, 150);
+    request();
+    vi.advanceTimersByTime(150);
+    request();
+    vi.advanceTimersByTime(150);
     expect(runs).toBe(2);
   });
 });

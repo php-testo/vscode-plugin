@@ -112,6 +112,21 @@ export function repeatPreset(
   return presets === undefined || Object.keys(presets).length === 0 ? undefined : { presets, kind };
 }
 
+/**
+ * What Repeat Run starts: the named profile while it exists ({@link repeatTarget}), else the presets the run recorded
+ * ({@link repeatPreset}), else a built-in profile. A run of a preset's own profile records both its label and its file,
+ * so it repeats by its label and, once that label is gone, by its file.
+ */
+export function repeatChoice(
+  recorded: { readonly profile: HistoryProfile; readonly profileName?: string; readonly presets?: Readonly<Record<string, string>> },
+  registered: ReadonlySet<HistoryProfile>,
+  hasNamed: (name: string, kind: HistoryProfile) => boolean,
+  kind: HistoryProfile = recorded.profile,
+): RepeatTarget | { readonly presets: Readonly<Record<string, string>>; readonly kind: HistoryProfile } {
+  const target = repeatTarget(recorded, registered, hasNamed, kind);
+  return 'named' in target ? target : (repeatPreset(recorded, kind) ?? target);
+}
+
 /** The profile a repeated run takes: the recorded one when it is registered, else Run (criterion 17). */
 export function repeatProfile(recorded: HistoryProfile, registered: ReadonlySet<HistoryProfile>): HistoryProfile {
   return registered.has(recorded) ? recorded : 'run';

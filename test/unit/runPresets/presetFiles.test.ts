@@ -28,6 +28,14 @@ describe('skippedPresetPath (S14 criterion 1)', () => {
     expect(skippedPresetPath('.run/Unit.run.xml')).toBe(false);
     expect(skippedPresetPath('vendors/.run/Unit.run.xml')).toBe(false);
   });
+
+  // #646 e: a created folder is looked at only outside them; on Windows its relative path has backslashes.
+  it('skips a created folder under vendor or node_modules, or the folder itself, also with backslashes', () => {
+    expect(skippedPresetPath('vendor')).toBe(true);
+    expect(skippedPresetPath('vendor\\acme\\lib')).toBe(true);
+    expect(skippedPresetPath('tools\\node_modules\\x')).toBe(true);
+    expect(skippedPresetPath('config\\.run')).toBe(false);
+  });
 });
 
 describe('presetOfFile (S14 criteria 1, 2)', () => {
