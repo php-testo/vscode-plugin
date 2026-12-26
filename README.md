@@ -195,15 +195,17 @@ code --install-extension Testo.testo-vscode
 - **Settings.** The Settings section of the Testo sidebar, collapsed at first, edits the main options of a workspace
   folder in one row each: the PHP interpreter (the detected one, the paths already typed, or **Browse…**), the
   configuration file, the coverage engine and level; under «Editor», the three lens switches and the test file badge.
-  Under «Filter», Types, Suites, Groups and Exclude groups hold the filter of the shown preset, one entry each. On
-  «Default» a change is written when the field is left or Enter is pressed; an empty field falls back to the default.
+  Under «Filter», Types, Suites, Groups and Exclude groups hold the filter of the shown preset, one entry each; on
+  «Default» they hold the folder's `testo.filter.*`, which applies only when the whole folder runs and no preset is
+  active. On «Default» a change is written when the field is left or Enter is pressed; an empty field falls back to the
+  default.
   With several folders, a picker chooses the folder. The other options are in **All options…**, which opens the run
   configuration form at that folder's defaults.
 - **Preset dropdown.** Under the folder picker, **Preset** lists «Default» (the folder settings) and the folder's run
   presets. The chosen entry shows its values and becomes the folder's active preset, kept across restarts: Run All,
   Rerun, the Test Explorer, the gutter and the Tests view then run the folder's tests with it, its filter only on a run of
-  the whole folder; Repeat Run keeps the preset of the run it repeats. The filters belong to presets: on «Default»
-  they are disabled. While a preset is shown, **All options…** opens its `.run.xml` file.
+  the whole folder; Repeat Run keeps the preset of the run it repeats. While a preset is active, only its filter is
+  sent, none of the folder's. While a preset is shown, **All options…** opens its `.run.xml` file.
   For a preset that names a PHP interpreter, the PHP field reads «name → path»; picking a PHP maps that name in
   `testo.phpInterpreters` and leaves the file as it is.
 - **Saving presets.** An edit of a shown preset marks it «Edited» and waits for **Save**, which writes the file in
@@ -244,6 +246,7 @@ code --install-extension Testo.testo-vscode
 | `testo.cwd` | empty | The directory Testo runs in. Empty: the directory of `testo.config` when it is named `testo.php`, else the nearest folder above the Testo script that holds `testo.php` or `composer.json`, else the workspace folder. |
 | `testo.runnerOptions` | `["-q", "-n", "--teamcity"]` | Options after `run`. `--teamcity` is always added. |
 | `testo.phpOptions` | `[]` | PHP's own options, before the extension's `-d` options and the Testo script, such as `-dmemory_limit=1G` or `-dextension=pcov`. The coverage and Xdebug checks run PHP with them too. |
+| `testo.filter.types`, `testo.filter.suites`, `testo.filter.groups`, `testo.filter.excludeGroups` | `[]` | The folder's filter on «Default», one entry each: sent as `--type`, `--suite`, `--group` and `--group !name` only when the whole folder runs and no preset is active. A run of chosen tests, files, a lens or **Run with Arguments…** sends none. The Settings section and the folder defaults of the run configuration form edit them. |
 | `testo.env` | `{}` | Environment variables for every Testo process, over the inherited ones. The variables the extension sets for coverage and debug runs still win. |
 | `testo.include` | `**/*.php` | Files searched for tests. |
 | `testo.exclude` | `{**/vendor/**,**/node_modules/**,**/.git/**}` | Files never searched for tests. |

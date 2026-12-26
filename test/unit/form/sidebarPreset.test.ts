@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sidebarWriteTarget, type SidebarKey } from '../../../src/form/model/sidebarFields';
+import { sidebarSettingKey, sidebarWriteTarget, type SidebarKey } from '../../../src/form/model/sidebarFields';
 import { presetEntries, presetSidebarValues, withInterpreter } from '../../../src/form/model/sidebarPreset';
 import { DEFAULT_PRESET_VALUES } from '../../../src/testo/runPresets/values';
 
@@ -76,8 +76,22 @@ describe('withInterpreter (criterion 21)', () => {
   });
 });
 
+describe('sidebarSettingKey (S20 criterion 1)', () => {
+  it('names the testo.filter.* key of each filter and the key itself of every other field', () => {
+    expect(['types', 'suites', 'groups', 'excludeGroups', 'config', 'coverage.engine', 'codeLens.run'].map((key) => sidebarSettingKey(key as SidebarKey))).toEqual([
+      'filter.types',
+      'filter.suites',
+      'filter.groups',
+      'filter.excludeGroups',
+      'config',
+      'coverage.engine',
+      'codeLens.run',
+    ]);
+  });
+});
+
 describe('sidebarWriteTarget (criteria 21, 23)', () => {
-  it('writes every field but the filters to the folder settings while «Default» is shown', () => {
+  it('writes every field, the filters too, to the folder settings while «Default» is shown (S20 criterion 1)', () => {
     expect(['php', 'config', 'coverage.engine', 'coverage.level', 'codeLens.run'].map((key) => sidebarWriteTarget(key as SidebarKey, undefined))).toEqual([
       'setting',
       'setting',
@@ -85,7 +99,7 @@ describe('sidebarWriteTarget (criteria 21, 23)', () => {
       'setting',
       'setting',
     ]);
-    expect(['types', 'suites', 'groups', 'excludeGroups'].map((key) => sidebarWriteTarget(key as SidebarKey, undefined))).toEqual(['none', 'none', 'none', 'none']);
+    expect(['types', 'suites', 'groups', 'excludeGroups'].map((key) => sidebarWriteTarget(key as SidebarKey, undefined))).toEqual(['setting', 'setting', 'setting', 'setting']);
   });
 
   it('maps a picked PHP to the interpreter name of a shown preset, and writes the folder PHP for one without a name', () => {

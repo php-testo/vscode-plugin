@@ -2,10 +2,10 @@ import { PROFILE_KINDS, type ProfileSource } from '../../testo/profiles';
 import { toSettingValue, type Draft, type FieldValue, type FolderDraft, type ProfileDraft, type SettingsSnapshot } from './drafts';
 import { SETTING_KEYS, type FilterKey, type SettingKey } from './fields';
 
-/** One folder setting a save writes; undefined removes it from the level the save writes to. */
+/** One folder setting a save writes, a filter as `filter.<key>` (spec S20, Q2); undefined removes it from the level the save writes to. */
 export interface FolderWrite {
   readonly uri: string;
-  readonly key: SettingKey;
+  readonly key: SettingKey | `filter.${FilterKey}`;
   readonly value: unknown;
 }
 
@@ -28,11 +28,20 @@ export function writesOf(snapshot: SettingsSnapshot, original: readonly Draft[],
     .filter((draft): draft is FolderDraft => draft.kind === 'folder')
     .flatMap((draft) => {
       const old = before.get(draft.id);
-      return SETTING_KEYS.filter((key) => old?.kind === 'folder' && !same(old.values[key], draft.values[key])).map((key) => ({
+      if (old?.kind !== 'folder') {
+        return [];
+      }
+      const settings = SETTING_KEYS.filter((key) => !same(old.values[key], draft.values[key])).map((key): FolderWrite => ({
         uri: draft.uri,
         key,
         value: written(key, draft.values[key]),
       }));
+      const filters = FILTER_KEYS.filter((key) => !same(old.filters[key], draft.filters[key])).map((key): FolderWrite => ({
+        uri: draft.uri,
+        key: `filter.${key}`,
+        value: draft.filters[key].length === 0 ? undefined : draft.filters[key],
+      }));
+      return [...settings, ...filters];
     });
   const profiles: Partial<Record<ProfileSource, unknown[]>> = {};
   for (const source of ['user', 'workspace'] as const) {

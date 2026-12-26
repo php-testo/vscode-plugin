@@ -15,8 +15,12 @@ export function editOf(key: SidebarKey, raw: SidebarValue): { readonly value: un
     return typeof raw === 'boolean' ? { value: raw } : { reason: `${spec.label} takes on or off.` };
   }
   if (spec.control === 'list') {
-    // One entry per value: a group name may hold a comma (S14 criterion 22).
-    return typeof raw === 'object' ? { value: raw.map((entry) => entry.trim()).filter((entry) => entry !== '') } : { reason: `${spec.label} takes a list.` };
+    if (typeof raw !== 'object') {
+      return { reason: `${spec.label} takes a list.` };
+    }
+    // One entry per value: a group name may hold a comma (S14 criterion 22). No entry removes the key, as a cleared text.
+    const entries = raw.map((entry) => entry.trim()).filter((entry) => entry !== '');
+    return { value: entries.length === 0 ? undefined : entries };
   }
   if (typeof raw !== 'string') {
     return { reason: `${spec.label} takes a text.` };

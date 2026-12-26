@@ -60,6 +60,11 @@ describe('The values Save As… writes (S14 criterion 15)', () => {
     expect(values).toEqual({ ...DEFAULT_PRESET_VALUES, config: 'testo.php', coverageEngine: 'pcov', coverageLevel: 'line' });
   });
 
+  it('holds the folder filters the Default view shows, entry by entry, other values left out (S20 criterion 5)', () => {
+    const values = shownPresetValues(undefined, { types: ['!bench'], suites: ['Unit'], groups: ['db, write', 3], excludeGroups: 'slow' });
+    expect(values).toEqual({ ...DEFAULT_PRESET_VALUES, types: ['!bench'], suites: ['Unit'], groups: ['db, write'] });
+  });
+
   it('leaves out a folder value that is not one a preset can hold', () => {
     expect(shownPresetValues(undefined, { config: 7, 'coverage.engine': 'phpdbg', 'coverage.level': 'nope' })).toEqual(DEFAULT_PRESET_VALUES);
   });

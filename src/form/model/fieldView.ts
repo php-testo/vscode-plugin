@@ -50,7 +50,7 @@ export function fieldView(
     ...(error === undefined ? {} : { error }),
   };
   if (shown === undefined || shown.kind === 'folder') {
-    const own = shown === undefined || isFilterKey(field.key) ? emptyOf(field.kind) : shown.values[field.key];
+    const own = shown === undefined ? emptyOf(field.kind) : isFilterKey(field.key) ? shown.filters[field.key] : shown.values[field.key];
     return { ...base, value: own, inheritable: false, ...(field.kind === 'env' ? { inherited: wider } : {}) };
   }
   if (isFilterKey(field.key)) {

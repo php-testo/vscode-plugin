@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { activePreset, activeWithFiles, builtInRunProfile, recordedPreset, withActivePreset, foreignTestsNotice, presetProfiles, readActivePresets, wholeFolderRun, type ActivePresetRun } from '../../../src/testo/runPresets/activePreset';
+import {
+  activePreset,
+  activeWithFiles,
+  builtInRunProfile,
+  folderFiltersApply,
+  readFolderFilter,
+  recordedPreset,
+  runFilterProfile,
+  withActivePreset,
+  foreignTestsNotice,
+  presetProfiles,
+  readActivePresets,
+  wholeFolderRun,
+  type ActivePresetRun,
+} from '../../../src/testo/runPresets/activePreset';
+import { applyProfile } from '../../../src/testo/profileRun';
 import type { TestoProfile } from '../../../src/testo/profiles';
 
 const PROFILE: TestoProfile = {
@@ -116,5 +131,47 @@ describe('activeWithFiles (criterion 11, #634)', () => {
 
   it('keeps the active preset of a folder that still holds its file, and of a folder not read yet', () => {
     expect(activeWithFiles(stored, new Map([['/a', ['.run/A.run.xml']]]))).toBe(stored);
+  });
+});
+
+describe('folder filters on «Default» (S20 criteria 2-4)', () => {
+  const FILTER = { types: ['!bench'], suites: ['Unit'], groups: ['db, write'], excludeGroups: ['slow'] };
+  const BASE = ['run', '-q', '-n', '--teamcity'];
+  const processes = [{ leading: BASE, selectors: [] }];
+  const targets = [[]];
+
+  it('reads testo.filter.* as lists of strings, trimmed, empty entries and other values left out', () => {
+    const values: Record<string, unknown> = {
+      'filter.types': [' !bench ', '', 3],
+      'filter.suites': 'Unit',
+      'filter.groups': ['db, write'],
+      'filter.excludeGroups': undefined,
+    };
+    expect(readFolderFilter((key) => values[key])).toEqual({ types: ['!bench'], suites: [], groups: ['db, write'], excludeGroups: [] });
+  });
+
+  it('applies to a whole-folder run of a built-in profile only (criteria 2, 3)', () => {
+    expect(folderFiltersApply({ include: undefined }, false, false)).toBe(true);
+    expect(folderFiltersApply({ include: undefined, exclude: ['x'] }, false, false)).toBe(true);
+    // Chosen items or files, a CodeLens scope or «Run with Arguments…», a named profile's run.
+    expect(folderFiltersApply({ include: ['tests/ATest.php'] }, false, false)).toBe(false);
+    expect(folderFiltersApply({ include: undefined }, true, false)).toBe(false);
+    expect(folderFiltersApply({ include: undefined }, false, true)).toBe(false);
+  });
+
+  it('sends the folder filters on a whole-folder run with no active preset, as a preset sends its own (criterion 2)', () => {
+    const profile = runFilterProfile(undefined, true, FILTER);
+    expect(applyProfile(processes, targets, profile).processes).toEqual([
+      { parts: { leading: BASE, selectors: [], types: ['!bench'], filter: ['--suite', 'Unit', '--group', 'db, write', '--group', '!slow'] }, targets: [] },
+    ]);
+  });
+
+  it('sends no folder filter on a run that is not the whole folder (criterion 3)', () => {
+    expect(runFilterProfile(undefined, false, FILTER)).toBeUndefined();
+  });
+
+  it('sends only the active preset’s filter, none of the folder’s (criterion 4)', () => {
+    expect(runFilterProfile(PROFILE, true, FILTER)).toBe(PROFILE);
+    expect(runFilterProfile(PROFILE, false, FILTER)).toBe(PROFILE);
   });
 });
