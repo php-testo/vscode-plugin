@@ -1,4 +1,5 @@
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
@@ -34,6 +35,24 @@ describe('Testo run lenses (spec S2, criteria 29-31)', () => {
   it('shows «Run all» and one «Run suite» per suite in the config file', async () => {
     const titles = (await lensesIn('testo.php')).map((lens) => lens.command?.title);
     assert.deepEqual(titles, ['Run all', 'Run suite Unit', 'Run suite Sources']);
+  });
+
+  // S19 criteria 1, 2: a second config file the folder's testo.php does not reach runs as itself.
+  it('shows «Run all» in a second config file and runs it with that file as --config', async function () {
+    this.timeout(120000);
+    const lenses = await lensesIn('testo.ci.php');
+    assert.deepEqual(lenses.map((lens) => lens.command?.title), ['Run all', 'Run suite Ci']);
+    const runAll = lenses[0]?.command;
+    assert.ok(runAll, 'the config file has a «Run all» lens');
+    const earlier = api.latestReports().find((report) => report.format === 'html')?.path;
+    const args: unknown[] = runAll.arguments ?? [];
+    await vscode.commands.executeCommand(runAll.command, ...args);
+    const html = api.latestReports().find((report) => report.format === 'html');
+    assert.ok(html && html.path !== earlier, 'the run wrote its own reports');
+    const record = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(html.path)), 'run.json'), 'utf8')) as { processes: { command: string[] }[] };
+    const command = record.processes[0]?.command ?? [];
+    const config = command[command.indexOf('--config') + 1] ?? '';
+    assert.equal(path.basename(config), 'testo.ci.php', `--config in ${command.join(' ')}`);
   });
 
   // S2 exit check S2.4: a group lens runs the group alone.
