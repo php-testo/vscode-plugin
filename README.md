@@ -148,7 +148,9 @@ code --install-extension Testo.testo-vscode
   the run covers, the lines changed in git, or everything infection.json5 names), **Git base**, **Threads**, and under
   «Flags» `--only-covering-test-cases`, `--with-uncovered` and `--with-timeouts`. A change is written to the folder's
   `testo.infection.*` settings when the field is left or Enter is pressed; with several folders, a picker chooses the
-  folder; **Edit Infection Options…** opens the run configuration form at that folder's defaults. The **Mutation**
+  folder; **Edit Infection Options…** opens the run configuration form at that folder's defaults. While a run preset
+  other than «Default» is active, the section shows the preset's options read-only and **Edit Infection Options…**
+  opens its `.run.xml` file. A Threads value the run cannot use is marked on its row. The **Mutation**
   profile in the Test Explorer's
   coverage menu runs the tests with coverage, one Testo process per workspace folder, with coverage-xml and JUnit
   always written, then starts Infection over each process whose tests all passed. On a complete Coverage or Mutation

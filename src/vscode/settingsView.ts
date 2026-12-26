@@ -11,7 +11,7 @@ import { writeRunFile } from '../testo/runPresets/runFile';
 import type { PresetValues } from '../testo/runPresets/values';
 import { serial } from '../serial';
 import { folderTarget } from './configForm';
-import { dropChangedProblems, loadSettingsPage, shownFolderOf, workspaceFolders, writeFolderSetting } from './folderSettingsPage';
+import { dropChangedProblems, loadSettingsPage, openPresetFile, shownFolderOf, workspaceFolders, writeFolderSetting } from './folderSettingsPage';
 import type { PhpLocator } from './phpLocator';
 
 /** The run presets the view lists, makes active and saves (spec S14, criteria 9–11, 13–16); `RunPresets` is one. */
@@ -309,13 +309,7 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
       this.openOptions(folder?.uri.toString() ?? '');
       return;
     }
-    const file = path.join(folder.uri.fsPath, preset.relativePath);
-    try {
-      await vscode.window.showTextDocument(vscode.Uri.file(file));
-    } catch (error) {
-      // The file may be gone a moment before the watcher reports it.
-      void vscode.window.showErrorMessage(`Testo: ${preset.relativePath} could not be opened: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    await openPresetFile(folder, preset.relativePath);
   }
 
   /**
