@@ -281,6 +281,24 @@ describe('startMutationRun: an unconfirmed stop (spec S9, criterion 9)', () => {
     expect(launch.holdsProcess).toBe(false);
   });
 
+  it('settles released once the process of an unconfirmed stop closes, not before (#673)', async () => {
+    const child = new FakeChild();
+    const launch = startMutationRun(setup(child).spec);
+    if (launch.kind !== 'started') {
+      throw new Error(launch.message);
+    }
+    let released = false;
+    void launch.released.then(() => { released = true; });
+    await launch.stop();
+    await launch.finished;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(released).toBe(false);
+
+    child.close(143);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(released).toBe(true);
+  });
+
   it('writes B:300 into the run log on each stop that stays unconfirmed', async () => {
     const child = new FakeChild();
     const test = setup(child, new MutationArchive({ now: () => 5000 }));
