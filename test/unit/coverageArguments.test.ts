@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { coverageArguments, coverageLevel, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from '../../src/coverage/arguments';
+import { coverageArguments, coverageLevel, engineEnvironment, turbocovPathsProblem, enginePhpArguments, flagReports, isBenchTarget } from '../../src/coverage/arguments';
 import { coverageSettings, type CoverageSettings } from '../../src/coverage/settings';
 
 const P = path.join('/storage', 'runs', '1', 'p0');
@@ -131,6 +131,20 @@ describe('the engine turbocov', () => {
     expect(enginePhpArguments(turbocov([' ', 'src', '']), undefined)).toEqual(['-dturbocov.collect_paths=src']);
     expect(enginePhpArguments(turbocov(['']), undefined)).toEqual([]);
     expect(enginePhpArguments(turbocov(['', '  ']), 'branch')).toEqual(['-dturbocov.branches=1']);
+  });
+
+  it('passes a lone @file as is (S16 criterion 2)', () => {
+    expect(enginePhpArguments(turbocov(['@build/turbocov-paths.txt', ' ']), undefined)).toEqual(['-dturbocov.collect_paths=@build/turbocov-paths.txt']);
+  });
+
+  it('refuses an @file entry next to any other non-blank entry (S16 criterion 10)', () => {
+    const message = 'Cannot collect coverage: testo.coverage.turbocovPaths mixes an @file entry with other entries; turbocov reads either paths or one @file.';
+    expect(turbocovPathsProblem(turbocov(['@paths.txt', 'src']))).toBe(message);
+    expect(turbocovPathsProblem(turbocov(['src', '@a.txt', '@b.txt']))).toBe(message);
+    expect(turbocovPathsProblem(turbocov(['@a.txt', '@b.txt']))).toBe(message);
+    expect(turbocovPathsProblem(turbocov(['@paths.txt', '']))).toBeUndefined();
+    expect(turbocovPathsProblem(turbocov(['src', 'lib']))).toBeUndefined();
+    expect(turbocovPathsProblem({ ...turbocov(['@paths.txt', 'src']), engine: 'pcov' })).toBeUndefined();
   });
 
   it('turns branches on at level branch or path only', () => {

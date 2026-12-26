@@ -1,9 +1,10 @@
 import { stat, readFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
+import { turbocovPathsProblem } from '../coverage/arguments';
 import { coverageProcess, type CoverageProcessStart } from '../coverage/coverageProcess';
 import { collectCoverage, type ContainerSide, type CoverageFiles, type CoverageProcess } from '../coverage/coverageRun';
 import { fileSummary, statementsOf, type MergedFile } from '../coverage/merge';
-import { listPhpModules, probeVerdict } from '../coverage/moduleProbe';
+import { listPhpModules, probeVerdict, type ProbeVerdict } from '../coverage/moduleProbe';
 import { coverageSettings, type CoverageSettings } from '../coverage/settings';
 import { settingReader, type ProfileValues } from './settings';
 import { keyOfItem, linesOfTest, testsByLine } from '../coverage/perTest';
@@ -168,15 +169,21 @@ export class CoverageJob {
     cwd: string,
     token: StopToken,
   ): Promise<boolean> {
-    const { engine } = readCoverageSettings(folder.uri, this.valuesOf(folder));
+    const settings = readCoverageSettings(folder.uri, this.valuesOf(folder));
+    const { engine } = settings;
     if (engine === 'none') {
       return true;
     }
-    const modules = await listPhpModules(probe.file, cwd, probe.leading, token, probe.environment);
-    if (modules === undefined) {
-      return false;
+    const problem = turbocovPathsProblem(settings);
+    if (problem !== undefined) {
+      return this.admitted(folder, { kind: 'refuse', message: problem });
     }
-    const verdict = probeVerdict(modules, engine, php);
+    const modules = await listPhpModules(probe.file, cwd, probe.leading, token, probe.environment);
+    return modules !== undefined && this.admitted(folder, probeVerdict(modules, engine, php));
+  }
+
+  /** Whether [verdict] lets [folder] run; a refusal or a warning goes to the run output and the panel first. */
+  private admitted(folder: vscode.WorkspaceFolder, verdict: ProbeVerdict): boolean {
     if (verdict.kind === 'run') {
       return true;
     }
