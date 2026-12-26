@@ -1,4 +1,4 @@
-import { COVERAGE_ENGINES, COVERAGE_FORMATS, COVERAGE_LEVELS } from '../../coverage/settings';
+import { COVERAGE_ENGINE_LABELS, COVERAGE_ENGINES, COVERAGE_FORMATS, COVERAGE_LEVELS } from '../../coverage/settings';
 import { INFECTION_SCOPES } from '../../testo/infection/settings';
 
 /** A section of the form, in the order it shows them (spec S11, criterion 12). */
@@ -35,6 +35,8 @@ export interface FieldSpec {
   readonly offersGroups?: true;
   /** A choice's values, or the only values a list takes; as package.json lists them. */
   readonly options?: readonly string[];
+  /** What a choice shows for each of its [options]; an option without one shows its value. */
+  readonly optionLabels?: Readonly<Record<string, string>>;
 }
 
 /** Every field, in the order the form shows them; the hints of Filter, Reports, Coverage and Mutation are IDEA's (`ED:122-261`). */
@@ -126,6 +128,7 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Preferred engine',
     kind: 'choice',
     options: COVERAGE_ENGINES,
+    optionLabels: COVERAGE_ENGINE_LABELS,
     note: 'xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1, turbocov passes its paths as -dturbocov.collect_paths; Testo picks the driver',
   },
   {

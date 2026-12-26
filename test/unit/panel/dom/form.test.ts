@@ -110,13 +110,14 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     expect(select?.value).toBe('inherit');
   });
 
-  it("offers a choice key's values to the folder, and inherit (<folder's value>) first to a profile", () => {
+  it("offers a choice key's values to the folder, and inherit (<folder's value>) first to a profile, the engines by name (S16 criterion 1)", () => {
     const folderSelect = field('coverage.engine').querySelector('select');
-    expect([...(folderSelect?.options ?? [])].map((option) => option.textContent)).toEqual(['xdebug', 'pcov', 'turbocov', 'none']);
+    expect([...(folderSelect?.options ?? [])].map((option) => option.textContent)).toEqual(['Xdebug', 'PCOV', 'Turbocov', 'None']);
+    expect([...(folderSelect?.options ?? [])].map((option) => option.value)).toEqual(['xdebug', 'pcov', 'turbocov', 'none']);
     expect(folderSelect?.value).toBe('pcov');
     selectDb();
     const select = field('coverage.engine').querySelector('select');
-    expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(['inherit (pcov)', 'xdebug', 'pcov', 'turbocov', 'none']);
+    expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(['inherit (PCOV)', 'Xdebug', 'PCOV', 'Turbocov', 'None']);
     expect(select?.value).toBe('inherit');
     if (select === null) {
       throw new Error('no select');
