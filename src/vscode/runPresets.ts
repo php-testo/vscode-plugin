@@ -71,10 +71,17 @@ export class RunPresets implements vscode.Disposable {
         this.changeRead(folder.uri.fsPath)();
       }
     };
-    // A deleted folder reports only itself, never the `*.run.xml` files it held.
-    const deletions = vscode.workspace.createFileSystemWatcher('**', true, true, false);
+    // A deleted folder reports only itself, never the `*.run.xml` files it held; on Linux a new folder also reports only
+    // itself, not the files written into it at once, so it is searched after it settles.
+    const folders = vscode.workspace.createFileSystemWatcher('**', false, true, false);
     const deleted = (uri: vscode.Uri): void => {
       if (holdsPreset(uri.fsPath, this.presets)) {
+        changed(uri);
+      }
+    };
+    const created = async (uri: vscode.Uri): Promise<void> => {
+      const stat = await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(() => undefined);
+      if (stat !== undefined && (stat.type & vscode.FileType.Directory) !== 0) {
         changed(uri);
       }
     };
@@ -83,8 +90,9 @@ export class RunPresets implements vscode.Disposable {
       watcher.onDidCreate(changed),
       watcher.onDidChange(changed),
       watcher.onDidDelete(changed),
-      deletions,
-      deletions.onDidDelete(deleted),
+      folders,
+      folders.onDidDelete(deleted),
+      folders.onDidCreate((uri) => void created(uri)),
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.refreshAll()),
     );
     await this.refreshAll();
