@@ -245,6 +245,12 @@
           "when": "testo.enabled"
         },
         {
+          "id": "testo.mutantDiff",
+          "name": "Mutant Diff",
+          "type": "webview",
+          "when": "testo.enabled"
+        },
+        {
           "id": "testo.mutationRuns",
           "name": "Mutation Runs",
           "when": "testo.enabled"
@@ -748,6 +754,36 @@
         "title": "Edit Run Configurations",
         "category": "Testo",
         "icon": "$(gear)"
+      },
+      {
+        "command": "testo.mutantDiff.unified",
+        "title": "Unified",
+        "category": "Testo",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "testo.mutantDiff.sideBySide",
+        "title": "Side by Side",
+        "category": "Testo",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "testo.mutantDiff.apply",
+        "title": "Apply Mutation",
+        "category": "Testo",
+        "icon": "$(check)"
+      },
+      {
+        "command": "testo.mutantDiff.revert",
+        "title": "Revert Mutation",
+        "category": "Testo",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "testo.mutantDiff.openInEditor",
+        "title": "Open Diff in Editor",
+        "category": "Testo",
+        "icon": "$(go-to-file)"
       }
     ],
     "menus": {
@@ -963,6 +999,31 @@
           "command": "testo.mutations.options",
           "when": "testo.enabled && view == testo.mutations",
           "group": "3_options@1"
+        },
+        {
+          "command": "testo.mutantDiff.unified",
+          "when": "testo.enabled && view == testo.mutantDiff && testo.mutantDiff.mode == 'sideBySide'",
+          "group": "navigation@3"
+        },
+        {
+          "command": "testo.mutantDiff.sideBySide",
+          "when": "testo.enabled && view == testo.mutantDiff && testo.mutantDiff.mode != 'sideBySide'",
+          "group": "navigation@3"
+        },
+        {
+          "command": "testo.mutantDiff.apply",
+          "when": "testo.enabled && view == testo.mutantDiff && testo.mutantDiff.context =~ /^testoMutant\\.apply/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "testo.mutantDiff.revert",
+          "when": "testo.enabled && view == testo.mutantDiff && testo.mutantDiff.context == 'testoMutant.revert'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "testo.mutantDiff.openInEditor",
+          "when": "testo.enabled && view == testo.mutantDiff && testo.mutantDiff.shown",
+          "group": "navigation@2"
         }
       ],
       "editor/title": [
@@ -1364,6 +1425,26 @@
         },
         {
           "command": "testo.mutation.setup.runAllWithMutation",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutantDiff.unified",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutantDiff.sideBySide",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutantDiff.apply",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutantDiff.revert",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutantDiff.openInEditor",
           "when": "false"
         }
       ],
@@ -2031,7 +2112,7 @@
     "watch": "node esbuild.mjs --watch",
     "package": "node esbuild.mjs --production",
     "vsix": "vsce package --no-dependencies --out testo-vscode.vsix",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p media/panel && tsc --noEmit -p media/form && tsc --noEmit -p media/settings && tsc --noEmit -p test/unit/panel/dom",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p media/panel && tsc --noEmit -p media/form && tsc --noEmit -p media/settings && tsc --noEmit -p media/mutantDiff && tsc --noEmit -p test/unit/panel/dom",
     "lint": "eslint .",
     "test": "vitest run",
     "test:extension": "npm run build && tsc -p test/extension && vscode-test",
