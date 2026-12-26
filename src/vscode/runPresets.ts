@@ -4,8 +4,8 @@ import * as vscode from 'vscode';
 import { debounce } from '../coalesce';
 import { normalizePath } from '../testo/locationHint';
 import { PROFILE_KINDS, profileLabel, type ProfileKind, type TestoProfile } from '../testo/profiles';
-import { activePreset, foreignTestsNotice, readActivePresets, recordedPreset, withActivePreset, type ActivePresetRun } from '../testo/runPresets/activePreset';
-import { foreignItems, holdsPreset, LatestReads, presetOfFile, profileChanges, profileKey, skippedPresetPath, WarnedOnce, type ReadPreset } from '../testo/runPresets/presetFiles';
+import { activePreset, activeWithFiles, foreignTestsNotice, readActivePresets, recordedPreset, withActivePreset, type ActivePresetRun } from '../testo/runPresets/activePreset';
+import { foreignItems, holdsPreset, LatestReads, profileChanges, profileKey, readPresetFolder, skippedPresetPath, WarnedOnce, type ReadPreset } from '../testo/runPresets/presetFiles';
 import { presetLabels, presetProfile, presetRunRefusal, readInterpreters, type FoundPreset, type Interpreters } from '../testo/runPresets/presetProfile';
 import type { PresetOf, TestRunner } from './testRunner';
 import type { TestTree } from './testTree';
@@ -29,6 +29,8 @@ const SETTLE_MS = 150;
  */
 export class RunPresets implements vscode.Disposable {
   private readonly read = new Map<string, readonly ReadPreset[]>();
+  /** The preset files found in each folder, read or not: a preset goes «Default» only once its file is gone (criterion 11). */
+  private readonly found = new Map<string, readonly string[]>();
   private presets: readonly FoundPreset[] = [];
   private readonly created = new Map<string, vscode.TestRunProfile>();
   private readonly current = new Map<string, FoundPreset>();
@@ -112,6 +114,7 @@ export class RunPresets implements vscode.Disposable {
     const open = new Set(folders.map((folder) => folder.uri.fsPath));
     for (const folder of [...this.read.keys()].filter((each) => !open.has(each))) {
       this.read.delete(folder);
+      this.found.delete(folder);
     }
     await Promise.all(folders.map((folder) => this.readFolder(folder)));
     this.apply();
@@ -179,6 +182,11 @@ export class RunPresets implements vscode.Disposable {
     return activePreset(stored, this.presets.filter((preset) => preset.folder === folder.uri.fsPath));
   }
 
+  /** The file of [folder]'s active preset as stored, also while its preset is missing from the list for a moment. */
+  activeFileOf(folder: vscode.WorkspaceFolder): string | undefined {
+    return readActivePresets(this.state.get<unknown>(ACTIVE_KEY))[folder.uri.fsPath];
+  }
+
   /** Makes the preset of [relativePath] in [folder] active; undefined makes «Default» active (criterion 11). */
   async setActive(folder: vscode.WorkspaceFolder, relativePath: string | undefined): Promise<void> {
     await this.state.update(ACTIVE_KEY, withActivePreset(readActivePresets(this.state.get<unknown>(ACTIVE_KEY)), folder.uri.fsPath, relativePath));
@@ -199,35 +207,24 @@ export class RunPresets implements vscode.Disposable {
       return;
     }
     const context = { folder: folder.uri.fsPath, home: homedir() };
-    const presets: ReadPreset[] = [];
-    const warnings: { readonly file: string; readonly text: string; readonly warning: string }[] = [];
+    const texts: { readonly relativePath: string; readonly text: string | undefined }[] = [];
     for (const file of files.sort((a, b) => a.fsPath.localeCompare(b.fsPath))) {
       const relativePath = normalizePath(path.relative(folder.uri.fsPath, file.fsPath));
-      if (skippedPresetPath(relativePath)) {
-        continue;
-      }
-      let text: string;
-      try {
-        text = new TextDecoder().decode(await vscode.workspace.fs.readFile(file));
-      } catch {
-        continue;
-      }
-      const found = presetOfFile(relativePath, text, context);
-      if (found !== undefined && 'preset' in found) {
-        presets.push(found.preset);
-      } else if (found !== undefined) {
-        warnings.push({ file: file.fsPath, text, warning: found.warning });
+      if (!skippedPresetPath(relativePath)) {
+        texts.push({ relativePath, text: await Promise.resolve(vscode.workspace.fs.readFile(file)).then((bytes) => new TextDecoder().decode(bytes), () => undefined) });
       }
     }
+    const { presets, warnings, found } = readPresetFolder(texts, context);
     if (!this.reads.isLatest(folder.uri.fsPath, read)) {
       return;
     }
-    for (const { file, text, warning } of warnings) {
-      if (this.warned.first(file, text)) {
+    for (const { relativePath, text, warning } of warnings) {
+      if (this.warned.first(path.join(folder.uri.fsPath, relativePath), text)) {
         void vscode.window.showWarningMessage(warning);
       }
     }
     this.read.set(folder.uri.fsPath, presets);
+    this.found.set(folder.uri.fsPath, found);
   }
 
   /** Labels the read presets and brings the test run profiles in step with them. */
@@ -241,6 +238,16 @@ export class RunPresets implements vscode.Disposable {
       folders.length > 1,
     );
     this.presets = read.map((preset, index) => ({ ...preset, label: labels[index] ?? preset.name }));
+    // A gone file makes «Default» active, so the file coming back does not bring its preset back (criterion 11).
+    const stored = readActivePresets(this.state.get<unknown>(ACTIVE_KEY));
+    const files = new Map(folders.flatMap((folder) => {
+      const found = this.found.get(folder.uri.fsPath);
+      return found === undefined ? [] : [[folder.uri.fsPath, found] as const];
+    }));
+    const kept = activeWithFiles(stored, files);
+    if (kept !== stored) {
+      void this.state.update(ACTIVE_KEY, kept);
+    }
     const { stale, added } = profileChanges(this.created.keys(), this.presets.map((preset) => preset.label), PROFILE_KINDS);
     for (const key of stale) {
       this.created.get(key)?.dispose();

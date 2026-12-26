@@ -58,6 +58,22 @@ export function writeRunFile(name: string, values: PresetValues, context: Preset
   return `${writeXml(replace(document, original, renamed))}\n`;
 }
 
+/**
+ * What Save writes over a preset file whose [text] is as the disk holds it now (criteria 13, 14): [values] under the
+ * file's own preset name; or why it writes nothing, so the file stays as it is (criterion 19).
+ */
+export function savedRunFile(text: string, values: PresetValues, context: PresetContext): { readonly text: string } | { readonly reason: string } {
+  const read = readRunFile(text, context);
+  switch (read.kind) {
+    case 'preset':
+      return { text: writeRunFile(read.name, values, context, read.document) };
+    case 'broken':
+      return { reason: `it is not a run configuration: ${read.reason}` };
+    case 'other':
+      return { reason: 'it no longer holds a Testo run configuration' };
+  }
+}
+
 function testoConfiguration(document: XmlElement): XmlElement | undefined {
   const candidates = document.name === 'configuration' ? [document] : document.children;
   return candidates.find(

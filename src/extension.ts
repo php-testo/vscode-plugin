@@ -175,7 +175,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     find: (name: string, kind: ProfileKind) => namedProfiles.find(name, kind) ?? runPresets.find(name, kind),
   };
   const configForm = new ConfigForm(context.extensionUri, controller, tree, namedProfiles, runProfile);
-  const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); }, runPresets, () => groupNames(controller));
+  const settingsView = new SettingsView(context.extensionUri, phpLocator, (folder) => { configForm.open({ folder }); }, runPresets, () => groupNames(controller), tree.onDidChangeFiles);
   namedProfiles.configure = (name) => { configForm.open({ profile: name }); };
   for (const builtIn of [runProfile, debugProfile, coverageProfile, mutationProfile]) {
     builtIn.configureHandler = () => { configForm.open(); };

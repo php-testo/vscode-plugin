@@ -87,3 +87,13 @@ export function withActivePreset(stored: ActivePresets, folder: string, relative
   const others = Object.entries(stored).filter(([each]) => each !== folder);
   return Object.fromEntries(relativePath === undefined ? others : [...others, [folder, relativePath]]);
 }
+
+/**
+ * [stored] with «Default» active in each folder of [read] (its path to the relative paths of its preset files) that no
+ * longer holds its active preset's file (criterion 11); [stored] itself when nothing changes. A folder not read keeps its
+ * entry.
+ */
+export function activeWithFiles(stored: ActivePresets, read: ReadonlyMap<string, readonly string[]>): ActivePresets {
+  const kept = Object.entries(stored).filter(([folder, file]) => read.get(folder)?.includes(file) ?? true);
+  return kept.length === Object.keys(stored).length ? stored : Object.fromEntries(kept);
+}

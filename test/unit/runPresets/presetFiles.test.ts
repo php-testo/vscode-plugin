@@ -5,9 +5,11 @@ import {
   LatestReads,
   presetOfFile,
   profileChanges,
+  readPresetFolder,
   skippedPresetPath,
   WarnedOnce,
 } from '../../../src/testo/runPresets/presetFiles';
+import { activeWithFiles } from '../../../src/testo/runPresets/activePreset';
 
 const CONTEXT = { folder: '/app', home: '/home/me' };
 
@@ -120,5 +122,26 @@ describe('foreignItems (S14 criterion 8)', () => {
 
   it('keeps nothing when every item is of another folder', () => {
     expect(split([file('lib', 1)])).toEqual({ kept: [], foreignTests: 1 });
+  });
+});
+
+describe('readPresetFolder (S14 criteria 1, 2, 11; #634)', () => {
+  const PRESET = '<component name="ProjectRunConfigurationManager"><configuration default="false" name="Unit" type="TestoRunConfiguration"><method v="2" /></configuration></component>';
+
+  it('reads the presets and warns about a file that is no run configuration', () => {
+    const read = readPresetFolder([{ relativePath: '.run/Unit.run.xml', text: PRESET }, { relativePath: '.run/Half.run.xml', text: '<component><configuration' }], CONTEXT);
+    expect(read.presets.map((preset) => preset.name)).toEqual(['Unit']);
+    expect(read.warnings.map((each) => each.relativePath)).toEqual(['.run/Half.run.xml']);
+  });
+
+  it('counts a file as found while it is broken or cannot be read for a moment, so its active preset stays active (criterion 11)', () => {
+    const read = readPresetFolder(
+      [{ relativePath: '.run/Half.run.xml', text: '<component><configuration' }, { relativePath: '.run/Locked.run.xml', text: undefined }, { relativePath: 'vendor/x/.run/V.run.xml', text: PRESET }],
+      CONTEXT,
+    );
+    expect(read.presets).toEqual([]);
+    expect(read.found).toEqual(['.run/Half.run.xml', '.run/Locked.run.xml']);
+    const stored = { '/app': '.run/Half.run.xml' };
+    expect(activeWithFiles(stored, new Map([['/app', read.found]]))).toBe(stored);
   });
 });

@@ -205,3 +205,51 @@ input.tag-input:focus {
 .row.disabled select {
   cursor: default;
 }
+
+/* The buttons of the shown preset, its edited mark, a change on disk and a failed write (spec S14, criteria 13, 15–19). */
+.preset-actions {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 6px calc(16px + 6px);
+}
+
+button.action {
+  padding: 2px 8px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+  border: none;
+  border-radius: 2px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.action:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.edited {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
+.changed-on-disk,
+.preset-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px calc(16px + 6px);
+}
+
+.changed-on-disk {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.preset-error {
+  color: var(--vscode-errorForeground);
+}

@@ -39,7 +39,7 @@ export interface SidebarRow extends SidebarField {
   readonly value: SidebarValue;
   readonly choices?: readonly SidebarChoice[];
   readonly problem?: string;
-  /** Shown but not editable: a filter on «Default» (criterion 23), a preset's run value until it can be saved. */
+  /** Shown but not editable: a filter on «Default» (criterion 23). */
   readonly disabled?: true;
 }
 
@@ -73,8 +73,8 @@ export interface SidebarInput {
 /** The value of the combo box's «Browse…» entry: it asks for a file instead of setting a value. */
 export const BROWSE = '\u0000browse';
 
-/** What the Filter heading says while «Default» is shown (criterion 23); it names Save As… once S14.4 brings it. */
-export const FILTER_HINT = 'Filters belong to a preset.';
+/** What the Filter heading says while «Default» is shown (criterion 23). */
+export const FILTER_HINT = 'Filters belong to a preset: Save As… makes one.';
 
 const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', none: 'None' };
 
@@ -115,8 +115,8 @@ export const SIDEBAR_FIELDS: readonly SidebarField[] = [
 export function sidebarRows(input: SidebarInput): SidebarRow[] {
   return SIDEBAR_FIELDS.map((spec): SidebarRow => {
     const target = sidebarWriteTarget(spec.key, input.preset);
-    // A field that takes no edit shows its value, not an edit refused while «Default» was shown.
-    const problem = target === 'none' ? undefined : input.problems[spec.key];
+    // A field that takes no edit, or whose edit waits in the preset, shows its value, not an edit refused on «Default».
+    const problem = target === 'none' || target === 'preset' ? undefined : input.problems[spec.key];
     // A preset's interpreter name is shown by the «<name> → …» entry, whose value is empty (criterion 21).
     const shown = target === 'interpreter' ? '' : shownValue(spec, input.values[spec.key]);
     const choices = choicesOf(spec, input);
@@ -135,13 +135,13 @@ export function sidebarNotes(preset: ShownPreset | undefined): Partial<Record<Si
   return preset === undefined ? { Filter: FILTER_HINT } : {};
 }
 
-/** Where an edit of a field goes: the folder settings, the interpreter map of the shown preset, or nowhere. */
-export type SidebarWriteTarget = 'setting' | 'interpreter' | 'none';
+/** Where an edit of a field goes: the folder settings, the interpreter map or the edits of the shown preset, or nowhere. */
+export type SidebarWriteTarget = 'setting' | 'interpreter' | 'preset' | 'none';
 
 /**
  * Where an edit of [key] goes while [preset] is shown, or «Default» when undefined. Filters belong to presets
- * (criterion 23); a preset's PHP name is mapped, not written to the file (criterion 21); its other run values wait for
- * Save (S14.4); the editor switches are always the folder's.
+ * (criterion 23); a preset's PHP name is mapped, not written to the file (criterion 21); its other run values and its
+ * filters wait for Save (criterion 13); the editor switches are always the folder's.
  */
 export function sidebarWriteTarget(key: SidebarKey, preset: { readonly interpreterName: string | undefined } | undefined): SidebarWriteTarget {
   if (isEditorKey(key)) {
@@ -153,7 +153,7 @@ export function sidebarWriteTarget(key: SidebarKey, preset: { readonly interpret
   if (key === 'php') {
     return preset.interpreterName === undefined ? 'setting' : 'interpreter';
   }
-  return 'none';
+  return 'preset';
 }
 
 function shownValue(spec: SidebarField, value: unknown): SidebarValue {
@@ -170,7 +170,11 @@ function shownValue(spec: SidebarField, value: unknown): SidebarValue {
 function choicesOf(spec: SidebarField, input: SidebarInput): SidebarChoice[] | undefined {
   switch (spec.key) {
     case 'coverage.engine':
-      return withCurrent(COVERAGE_ENGINES.map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] ?? engine })), input.values[spec.key]);
+      // A preset holds Xdebug, PCOV or an engine of its own such as PHPDBG; PhpStorm has no «None» (criterion 6).
+      return withCurrent(
+        COVERAGE_ENGINES.filter((engine) => input.preset === undefined || engine !== 'none').map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] ?? engine })),
+        input.values[spec.key],
+      );
     case 'coverage.level':
       return COVERAGE_LEVELS.map((level) => ({ value: level, label: LEVEL_LABELS[level] ?? level }));
     case 'groups':

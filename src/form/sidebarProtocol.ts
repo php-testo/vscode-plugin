@@ -13,7 +13,7 @@ export interface SettingsPreset {
   readonly name: string;
 }
 
-/** Everything the Settings view draws (spec S12, criteria 19–24; S14, criteria 9, 10, 20–24). */
+/** Everything the Settings view draws (spec S12, criteria 19–24; S14, criteria 9, 10, 13, 15–24). */
 export interface SettingsView {
   /** Every workspace folder; the picker shows when there are two or more (`S12:` criterion 20). */
   readonly folders: readonly SettingsFolder[];
@@ -26,6 +26,12 @@ export interface SettingsView {
   readonly rows: readonly SidebarRow[];
   /** What a heading says under it, such as the Filter hint on «Default» (criterion 23). */
   readonly notes: Readonly<Partial<Record<SidebarSection, string>>>;
+  /** The shown preset differs from its file: «Save» is enabled (criterion 13). */
+  readonly edited: boolean;
+  /** The shown preset's file changed on disk while it was edited: «Reload» is offered (criterion 18). */
+  readonly changedOnDisk: boolean;
+  /** Why the last Save, Save As… or Delete failed (criterion 19). */
+  readonly error?: string;
 }
 
 /** A message from the extension to the Settings view's webview. */
@@ -37,9 +43,15 @@ export interface SettingsHostMessage {
 /** The fields whose row has «Browse…». */
 export type BrowseKey = Extract<SidebarKey, 'php' | 'config'>;
 
-/** A message from the Settings view's webview: `ready` to get the view, a folder, a preset, an edit, Browse… or «All options…». */
+/** The buttons of the shown preset (criteria 13, 15, 16, 18). */
+export type PresetAction = 'save' | 'saveAs' | 'delete' | 'reload';
+
+/**
+ * A message from the Settings view's webview: `ready` to get the view, a folder, a preset, an edit, Browse…, «All
+ * options…» or a button of the shown preset.
+ */
 export type SettingsWebviewMessage =
-  | { readonly type: 'ready' | 'allOptions' }
+  | { readonly type: 'ready' | 'allOptions' | PresetAction }
   | { readonly type: 'chooseFolder'; readonly uri: string }
   | { readonly type: 'choosePreset'; readonly preset: string }
   | { readonly type: 'set'; readonly key: SidebarKey; readonly value: SidebarValue }
@@ -54,6 +66,10 @@ export function parseSettingsMessage(value: unknown): SettingsWebviewMessage | u
   switch (message['type']) {
     case 'ready':
     case 'allOptions':
+    case 'save':
+    case 'saveAs':
+    case 'delete':
+    case 'reload':
       return { type: message['type'] };
     case 'chooseFolder': {
       const uri = message['uri'];

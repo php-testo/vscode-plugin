@@ -1,10 +1,10 @@
 // @vitest-environment testo-happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSettings, type Settings } from '../../../../media/settings/settings';
-import { FILTER_HINT, sidebarNotes, sidebarRows, type SidebarInput, type SidebarRow } from '../../../../src/form/model/sidebarFields';
+import { FILTER_HINT, sidebarNotes, sidebarRows, type SidebarInput } from '../../../../src/form/model/sidebarFields';
 import type { SettingsView, SettingsWebviewMessage } from '../../../../src/form/sidebarProtocol';
 
-// S12 criteria 19–24, S14 criteria 9, 10, 20–24: the Settings view's webview draws what the host posts and posts each
+// S12 criteria 19–24, S14 criteria 9, 10, 13, 15–24: the Settings view's webview draws what the host posts and posts each
 // committed edit.
 
 const input: SidebarInput = {
@@ -22,6 +22,8 @@ const one: SettingsView = {
   preset: '',
   rows: sidebarRows(input),
   notes: sidebarNotes(input.preset),
+  edited: false,
+  changedOnDisk: false,
 };
 
 const presetInput: SidebarInput = {
@@ -240,7 +242,7 @@ describe('the Settings view webview (S12 criteria 19–24, S14 criterion 20)', (
   });
 
   it('asks for a folder when the workspace has none', () => {
-    draw({ folders: [], folder: '', presets: [], preset: '', rows: [], notes: {} });
+    draw({ folders: [], folder: '', presets: [], preset: '', rows: [], notes: {}, edited: false, changedOnDisk: false });
     expect(container.textContent).toBe('Open a folder to edit its Testo settings.');
   });
 });
@@ -306,12 +308,8 @@ describe('the Filter fields (S14 criteria 22, 23)', () => {
     expect(control('types', 'input').getAttribute('list')).toBeNull();
   });
 
-  it('adds an entry on Enter and removes one with its button, each posted as the whole list', () => {
-    const editable: SettingsView = {
-      ...withPreset,
-      rows: withPreset.rows.map((each) => Object.fromEntries(Object.entries(each).filter(([key]) => key !== 'disabled')) as unknown as SidebarRow),
-    };
-    draw(editable);
+  it('adds an entry on Enter and removes one with its button on a preset, each posted as the whole list', () => {
+    draw(withPreset);
     const add = control('groups', 'input');
     add.value = ' api, v2 ';
     add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -323,17 +321,15 @@ describe('the Filter fields (S14 criteria 22, 23)', () => {
   });
 });
 
-describe('a shown preset (S14 criteria 10, 21)', () => {
-  it('keeps its run values read-only, and the PHP and the editor switches editable', () => {
+describe('a shown preset (S14 criteria 10, 13, 21, 22)', () => {
+  it('makes its run values and filters editable', () => {
     draw(withPreset);
-    expect(control('config', 'input').disabled).toBe(true);
-    expect(control('config', 'button').disabled).toBe(true);
-    expect(control('coverage.engine', 'select').disabled).toBe(true);
+    expect(control('config', 'input').disabled).toBe(false);
+    expect(control('coverage.engine', 'select').disabled).toBe(false);
     expect(control('coverage.engine', 'select').value).toBe('pcov');
-    expect(control('coverage.level', 'select').disabled).toBe(true);
-    expect(row('groups').querySelector<HTMLButtonElement>('.tag button')?.disabled).toBe(true);
+    expect(control('coverage.level', 'select').disabled).toBe(false);
+    expect(row('groups').querySelector<HTMLButtonElement>('.tag button')?.disabled).toBe(false);
     expect(control('php', 'select').disabled).toBe(false);
-    expect(control('codeLens.run', 'input').disabled).toBe(false);
   });
 
   it('reads «<name> → pick a PHP» in the PHP field and posts a picked path', () => {
@@ -343,5 +339,51 @@ describe('a shown preset (S14 criteria 10, 21)', () => {
     php.value = '/opt/php/bin/php';
     php.dispatchEvent(new Event('change'));
     expect(posted).toEqual([{ type: 'set', key: 'php', value: '/opt/php/bin/php' }]);
+  });
+});
+
+describe('Save, Save As… and Delete (S14 criteria 13, 15, 16, 18, 19)', () => {
+  function button(name: string): HTMLButtonElement {
+    const found = [...container.querySelectorAll<HTMLButtonElement>('button.action')].find((each) => each.textContent === name);
+    if (found === undefined) {
+      throw new Error(`no button ${name}`);
+    }
+    return found;
+  }
+
+  it('offers Save As… on «Default», with Save and Delete disabled', () => {
+    expect(button('Save').disabled).toBe(true);
+    expect(button('Save As…').disabled).toBe(false);
+    expect(button('Delete').disabled).toBe(true);
+  });
+
+  it('enables Delete on a preset, and Save once it is edited, marked in the dropdown', () => {
+    draw(withPreset);
+    expect(button('Save').disabled).toBe(true);
+    expect(button('Delete').disabled).toBe(false);
+    expect(container.querySelector('.edited')).toBeNull();
+    draw({ ...withPreset, edited: true });
+    expect(button('Save').disabled).toBe(false);
+    expect(container.querySelector('.edited')?.textContent).toBe('Edited');
+  });
+
+  it('posts each button', () => {
+    draw({ ...withPreset, edited: true });
+    button('Save').click();
+    button('Save As…').click();
+    button('Delete').click();
+    expect(posted).toEqual([{ type: 'save' }, { type: 'saveAs' }, { type: 'delete' }]);
+  });
+
+  it('says the file changed on disk, with Reload, while the preset is edited', () => {
+    draw({ ...withPreset, edited: true, changedOnDisk: true });
+    expect(container.querySelector('.changed-on-disk')?.textContent).toContain('The file changed on disk');
+    button('Reload').click();
+    expect(posted).toEqual([{ type: 'reload' }]);
+  });
+
+  it('shows why a write failed', () => {
+    draw({ ...withPreset, edited: true, error: 'Testo: «Unit» could not be saved to .run/Unit.run.xml: EACCES' });
+    expect(container.querySelector('.preset-error')?.textContent).toBe('Testo: «Unit» could not be saved to .run/Unit.run.xml: EACCES');
   });
 });

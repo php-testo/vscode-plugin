@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readConfiguration, writeConfiguration } from '../../../src/testo/runPresets/configuration';
-import { readRunFile, writeRunFile } from '../../../src/testo/runPresets/runFile';
+import { readRunFile, savedRunFile, writeRunFile } from '../../../src/testo/runPresets/runFile';
 import { DEFAULT_PRESET_VALUES, type PresetValues } from '../../../src/testo/runPresets/values';
 import { parseXml, writeXml } from '../../../src/testo/runPresets/xmlTree';
 import { configurationOf, fixture } from './baselines';
@@ -385,5 +385,29 @@ describe('readRunFile and writeRunFile (S14 criteria 1, 2, 14)', () => {
         '    <CommandLine workingDirectory="$PROJECT_DIR$/app" />\n    <TestoRunnerSettings',
       ),
     );
+  });
+});
+
+describe('savedRunFile (S14 criteria 13, 14, 19)', () => {
+  const PRESET = [
+    '<component name="ProjectRunConfigurationManager">',
+    '  <configuration default="false" name="Unit" type="TestoRunConfiguration" folderName="Testo">',
+    '    <TestoRunnerSettings options="-q" />',
+    '    <method v="2" />',
+    '  </configuration>',
+    '</component>',
+    '',
+  ].join('\n');
+
+  it('writes the edited values over the file as it is now, its name and the rest kept', () => {
+    const saved = savedRunFile(PRESET, { ...DEFAULT_PRESET_VALUES, runnerOptions: ['-q'], groups: ['db'] }, CONTEXT);
+    expect(saved).toEqual({
+      text: PRESET.replace('    <TestoRunnerSettings options="-q" />', '    <TestoRunnerSettings options="-q">\n      <groups>\n        <option value="db" />\n      </groups>\n    </TestoRunnerSettings>'),
+    });
+  });
+
+  it('refuses a file that is no longer a Testo preset, so it stays as it is', () => {
+    expect(savedRunFile('<component><configuration', DEFAULT_PRESET_VALUES, CONTEXT)).toHaveProperty('reason');
+    expect(savedRunFile(fixture('gradle.run.xml'), DEFAULT_PRESET_VALUES, CONTEXT)).toEqual({ reason: 'it no longer holds a Testo run configuration' });
   });
 });

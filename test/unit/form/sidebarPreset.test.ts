@@ -93,13 +93,10 @@ describe('sidebarWriteTarget (criteria 21, 23)', () => {
     expect(sidebarWriteTarget('php', { interpreterName: undefined })).toBe('setting');
   });
 
-  it('writes the editor switches of a shown preset’s folder, and none of its run values until it can be saved', () => {
+  it('writes the editor switches of a shown preset’s folder, and its run values and filters into the preset, to wait for Save (S14 criterion 13)', () => {
     expect(sidebarWriteTarget('decorations.testFiles', { interpreterName: 'PHP 8.4' })).toBe('setting');
-    expect(['config', 'coverage.engine', 'coverage.level', 'groups'].map((key) => sidebarWriteTarget(key as SidebarKey, { interpreterName: undefined }))).toEqual([
-      'none',
-      'none',
-      'none',
-      'none',
-    ]);
+    expect(
+      ['config', 'coverage.engine', 'coverage.level', 'types', 'suites', 'groups', 'excludeGroups'].map((key) => sidebarWriteTarget(key as SidebarKey, { interpreterName: undefined })),
+    ).toEqual(['preset', 'preset', 'preset', 'preset', 'preset', 'preset', 'preset']);
   });
 });

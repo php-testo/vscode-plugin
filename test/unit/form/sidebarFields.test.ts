@@ -178,15 +178,9 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
     });
   });
 
-  it('keeps its run values read-only until edits can be saved, the PHP and the editor switches editable', () => {
+  it('makes every field of a shown preset editable, its filters included (S14 criteria 13, 22)', () => {
     const rows = sidebarRows({ ...preset, preset: { interpreterName: undefined, interpreterPath: undefined } });
-    expect(rows.filter((row) => row.disabled !== true).map((row) => row.key)).toEqual([
-      'php',
-      'codeLens.run',
-      'codeLens.history',
-      'codeLens.coveringTests',
-      'decorations.testFiles',
-    ]);
+    expect(rows.filter((row) => row.disabled === true)).toEqual([]);
   });
 
   it('shows the folder PHP for a preset that names no interpreter', () => {
@@ -211,6 +205,7 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
     expect(php?.choices?.map((choice) => choice.value)).toEqual(['', '/opt/php/bin/php', '/usr/bin/php', BROWSE]);
   });
 
+
   it('shows a preset value over an edit refused while «Default» was shown, and that edit again on «Default»', () => {
     const problems = { config: { typed: 'missing.php', reason: 'No folder is open.' } };
     const shown = sidebarRows({ ...preset, problems, preset: { interpreterName: undefined, interpreterPath: undefined } });
@@ -228,13 +223,21 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
     const rows = sidebarRows({ ...preset, values: { ...preset.values, 'coverage.engine': 'PHPDBG' }, preset: { interpreterName: undefined, interpreterPath: undefined } });
     const engine = rows.find((row) => row.key === 'coverage.engine');
     expect(engine?.value).toBe('PHPDBG');
-    expect(engine?.choices?.map((choice) => choice.value)).toEqual(['xdebug', 'pcov', 'none', 'PHPDBG']);
+    expect(engine?.choices?.map((choice) => choice.value)).toEqual(['xdebug', 'pcov', 'PHPDBG']);
+  });
+
+  it('offers no «None» engine on a preset: PhpStorm has none, and a preset with it could not run Coverage (S14 criteria 6, 14)', () => {
+    const rows = sidebarRows({ ...preset, values: { ...preset.values, 'coverage.engine': 'pcov' }, preset: { interpreterName: undefined, interpreterPath: undefined } });
+    expect(rows.find((row) => row.key === 'coverage.engine')?.choices).toEqual([
+      { value: 'xdebug', label: 'Xdebug' },
+      { value: 'pcov', label: 'PCOV' },
+    ]);
   });
 });
 
 describe('sidebarNotes', () => {
-  it('says under Filter that filters belong to a preset while «Default» is shown, and nothing for a preset (S14 criterion 23; Save As… comes with S14.4)', () => {
-    expect(sidebarNotes(undefined)).toEqual({ Filter: 'Filters belong to a preset.' });
+  it('says under Filter that filters belong to a preset and Save As… makes one while «Default» is shown, and nothing for a preset (S14 criterion 23)', () => {
+    expect(sidebarNotes(undefined)).toEqual({ Filter: 'Filters belong to a preset: Save As… makes one.' });
     expect(sidebarNotes({ interpreterName: undefined, interpreterPath: undefined })).toEqual({});
   });
 });

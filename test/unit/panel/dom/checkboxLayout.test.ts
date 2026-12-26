@@ -39,7 +39,7 @@ describe('checkbox layout (#618)', () => {
     const container = document.getElementById('settings') as HTMLElement;
     const settings = createSettings(container, () => undefined);
     const rows = sidebarRows({ values: {}, detectedPhp: undefined, typedPhp: [], problems: {}, groups: [] });
-    settings.receive({ type: 'view', view: { folders: [{ uri: 'file:///app', name: 'app' }], folder: 'file:///app', presets: [], preset: '', rows, notes: {} } });
+    settings.receive({ type: 'view', view: { folders: [{ uri: 'file:///app', name: 'app' }], folder: 'file:///app', presets: [], preset: '', rows, notes: {}, edited: false, changedOnDisk: false } });
     const box = container.querySelector<HTMLInputElement>('input.check');
     expect(box).not.toBeNull();
     if (box !== null) {

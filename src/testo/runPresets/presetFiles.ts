@@ -31,6 +31,37 @@ export function presetOfFile(relativePath: string, text: string, context: Preset
   }
 }
 
+/** What a read of a folder's preset files gave (criteria 1, 2, 11). */
+export interface PresetFolderRead {
+  readonly presets: readonly ReadPreset[];
+  readonly warnings: readonly { readonly relativePath: string; readonly text: string; readonly warning: string }[];
+  /**
+   * Every preset file found outside the skipped folders, also one that is not well formed or could not be read for a
+   * moment (a sharing lock, a half-written save): a preset goes «Default» only once its file is gone (criterion 11).
+   */
+  readonly found: readonly string[];
+}
+
+/** The read of a folder's `*.run.xml` [files] in [context], each with its text, or none when it could not be read. */
+export function readPresetFolder(files: readonly { readonly relativePath: string; readonly text: string | undefined }[], context: PresetContext): PresetFolderRead {
+  const presets: ReadPreset[] = [];
+  const warnings: { relativePath: string; text: string; warning: string }[] = [];
+  const found: string[] = [];
+  for (const { relativePath, text } of files) {
+    if (skippedPresetPath(relativePath)) {
+      continue;
+    }
+    found.push(relativePath);
+    const read = text === undefined ? undefined : presetOfFile(relativePath, text, context);
+    if (read !== undefined && 'preset' in read) {
+      presets.push(read.preset);
+    } else if (read !== undefined && text !== undefined) {
+      warnings.push({ relativePath, text, warning: read.warning });
+    }
+  }
+  return { presets, warnings, found };
+}
+
 /** The files and contents warned about, so a file warns once per content (criterion 2). */
 export class WarnedOnce {
   private readonly warned = new Set<string>();

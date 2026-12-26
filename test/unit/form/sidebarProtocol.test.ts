@@ -9,6 +9,12 @@ describe('parseSettingsMessage', () => {
     expect(parseSettingsMessage({ type: 'allOptions' })).toEqual({ type: 'allOptions' });
   });
 
+  it('takes Save, Save As…, Delete and Reload of the shown preset (S14 criteria 13, 15, 16, 18)', () => {
+    for (const type of ['save', 'saveAs', 'delete', 'reload']) {
+      expect(parseSettingsMessage({ type, extra: 1 })).toEqual({ type });
+    }
+  });
+
   it('takes a folder choice with its URI', () => {
     expect(parseSettingsMessage({ type: 'chooseFolder', uri: 'file:///b' })).toEqual({ type: 'chooseFolder', uri: 'file:///b' });
     expect(parseSettingsMessage({ type: 'chooseFolder' })).toBeUndefined();
@@ -37,7 +43,7 @@ describe('parseSettingsMessage', () => {
 
   it('refuses what it does not know', () => {
     expect(parseSettingsMessage(null)).toBeUndefined();
-    expect(parseSettingsMessage({ type: 'save' })).toBeUndefined();
+    expect(parseSettingsMessage({ type: 'publish' })).toBeUndefined();
     expect(parseSettingsMessage('ready')).toBeUndefined();
   });
 });

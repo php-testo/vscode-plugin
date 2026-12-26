@@ -1,8 +1,8 @@
 import { BROWSE, type SidebarRow, type SidebarSection } from '../../src/form/model/sidebarFields';
-import type { SettingsHostMessage, SettingsView, SettingsWebviewMessage } from '../../src/form/sidebarProtocol';
+import type { PresetAction, SettingsHostMessage, SettingsView, SettingsWebviewMessage } from '../../src/form/sidebarProtocol';
 import { element } from '../panel/dom';
 
-/** The Settings view's webview side: it draws what the host posts and posts each committed edit (spec S12, 19–24; S14, 9, 10, 20–24). */
+/** The Settings view's webview side: it draws what the host posts and posts each committed edit (spec S12, 19–24; S14, 9, 10, 13, 15–24). */
 export interface Settings {
   receive(message: SettingsHostMessage): void;
 }
@@ -70,7 +70,13 @@ function page(view: SettingsView, post: Post): HTMLElement {
   if (view.folders.length > 1) {
     root.append(folderPicker(view, post));
   }
-  root.append(presetPicker(view, post));
+  root.append(presetPicker(view, post), presetActions(view, post));
+  if (view.changedOnDisk) {
+    root.append(element('div', 'changed-on-disk', 'The file changed on disk.', actionButton('Reload', 'reload', false, post)));
+  }
+  if (view.error !== undefined) {
+    root.append(element('div', 'preset-error', view.error));
+  }
   // The filters and the editor switches each come under a heading (spec S14, criterion 20; S13, criterion 3).
   let section: SidebarSection | undefined;
   for (const row of view.rows) {
@@ -130,7 +136,33 @@ function presetPicker(view: SettingsView, post: Post): HTMLElement {
   icon.setAttribute('aria-hidden', 'true');
   const label = element('label', 'label', 'Preset');
   label.htmlFor = 'preset';
-  return element('div', 'line preset-line', icon, label, picker);
+  const line = element('div', 'line preset-line', icon, label, picker);
+  if (view.edited) {
+    line.append(element('span', 'edited', 'Edited'));
+  }
+  return line;
+}
+
+/** Save while the shown preset is edited, Save As…, and Delete on a preset (spec S14, criteria 13, 15, 16). */
+function presetActions(view: SettingsView, post: Post): HTMLElement {
+  return element(
+    'div',
+    'preset-actions',
+    actionButton('Save', 'save', !view.edited, post),
+    actionButton('Save As…', 'saveAs', false, post),
+    actionButton('Delete', 'delete', view.preset === '', post),
+  );
+}
+
+function actionButton(name: string, action: PresetAction, disabled: boolean, post: Post): HTMLButtonElement {
+  const button = element('button', 'action', name);
+  button.type = 'button';
+  button.disabled = disabled;
+  button.dataset['focus'] = `action:${action}`;
+  button.addEventListener('click', () => {
+    post({ type: action });
+  });
+  return button;
 }
 
 function rowOf(row: SidebarRow, post: Post): HTMLElement {

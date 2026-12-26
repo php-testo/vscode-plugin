@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activePreset, builtInRunProfile, recordedPreset, withActivePreset, foreignTestsNotice, presetProfiles, readActivePresets, wholeFolderRun, type ActivePresetRun } from '../../../src/testo/runPresets/activePreset';
+import { activePreset, activeWithFiles, builtInRunProfile, recordedPreset, withActivePreset, foreignTestsNotice, presetProfiles, readActivePresets, wholeFolderRun, type ActivePresetRun } from '../../../src/testo/runPresets/activePreset';
 import type { TestoProfile } from '../../../src/testo/profiles';
 
 const PROFILE: TestoProfile = {
@@ -104,5 +104,17 @@ describe('the active preset of a folder (S14 criterion 11)', () => {
   it('falls back to Default when nothing is stored or the file is gone', () => {
     expect(activePreset(undefined, [{ relativePath: '.run/A.run.xml' }])).toBeUndefined();
     expect(activePreset('.run/Gone.run.xml', [{ relativePath: '.run/A.run.xml' }])).toBeUndefined();
+  });
+});
+
+describe('activeWithFiles (criterion 11, #634)', () => {
+  const stored = { '/a': '.run/A.run.xml', '/b': '.run/B.run.xml' };
+
+  it('makes «Default» active in a folder read without the active preset’s file, so a file put back stays inactive', () => {
+    expect(activeWithFiles(stored, new Map([['/a', ['.run/Other.run.xml']]]))).toEqual({ '/b': '.run/B.run.xml' });
+  });
+
+  it('keeps the active preset of a folder that still holds its file, and of a folder not read yet', () => {
+    expect(activeWithFiles(stored, new Map([['/a', ['.run/A.run.xml']]]))).toBe(stored);
   });
 });
