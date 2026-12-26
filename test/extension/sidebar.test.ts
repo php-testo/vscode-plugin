@@ -1,11 +1,10 @@
 import * as assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
 import { TOOLBAR_COMMANDS } from '../../src/panel/protocol';
-import { activateTesto, child, testPhp } from './testItems';
+import { activateTesto, child, hasXdebug, testPhp } from './testItems';
 
 /** The arguments of the latest run's first Testo process without its report options, whose paths name the run. */
 function latestCommand(api: TestoExtensionApi): string[] {
@@ -23,11 +22,6 @@ function latestRun(api: TestoExtensionApi): { profile: string; command: string[]
   assert.ok(html !== undefined, 'the run wrote its HTML report');
   const record = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(html.path)), 'run.json'), 'utf8')) as { profile: string };
   return { profile: record.profile, command: latestCommand(api) };
-}
-
-/** Whether the PHP of the tests has Xdebug: without it, a Coverage run refuses and starts no Testo process (CI). */
-function xdebugLoaded(): boolean {
-  return /^xdebug$/im.test(spawnSync(testPhp(), ['-m'], { encoding: 'utf8' }).stdout);
 }
 
 /** Whether the latest run wrote no HTML report: a Coverage run without Xdebug started no Testo process. */
@@ -131,7 +125,8 @@ describe('Run All and Rerun in every mode (S13.2)', () => {
     assert.deepEqual(latestRun(api), all);
 
     await vscode.commands.executeCommand('testo.runAll.coverage');
-    if (!xdebugLoaded()) {
+    // Without Xdebug (CI) a Coverage run refuses and starts no Testo process.
+    if (!(await hasXdebug(testPhp()))) {
       assert.ok(wroteNoReport(api), 'the Coverage run refused without Xdebug');
       return;
     }
@@ -152,7 +147,8 @@ describe('Run All and Rerun in every mode (S13.2)', () => {
     assert.deepEqual(latestRun(api), shown);
 
     await vscode.commands.executeCommand('testo.rerun.coverage');
-    if (!xdebugLoaded()) {
+    // Without Xdebug (CI) a Coverage run refuses and starts no Testo process.
+    if (!(await hasXdebug(testPhp()))) {
       assert.ok(wroteNoReport(api), 'the Coverage run refused without Xdebug');
       return;
     }

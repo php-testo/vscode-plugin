@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnFile } from '../spawnFile';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { TEXT_LOG } from './archive';
@@ -204,7 +204,7 @@ function stopper(input: InfectionContainerInput): StopMutationInContainer {
 
 function nodeSpawnKill(file: string, args: readonly string[], cwd: string): void {
   try {
-    spawn(file, [...args], { cwd, stdio: 'ignore' }).on('error', () => undefined);
+    spawnFile(file, args, { cwd, stdio: 'ignore' }).on('error', () => undefined);
   } catch {
     // The client cannot start: the local process tree is still ended by the caller.
   }

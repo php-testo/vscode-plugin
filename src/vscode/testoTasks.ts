@@ -1,4 +1,5 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawnFile } from '../testo/spawnFile';
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { killProcessTree } from '../testo/infection/treeKill';
@@ -111,9 +112,9 @@ class TestoTaskTerminal implements vscode.Pseudoterminal {
     try {
       php = await this.phpLocator.binaryOf(this.folder, settings);
       // detached elsewhere than Windows: the process leads a group, which the tree kill of close() signals.
-      child = spawn(php, taskArguments(executable, this.definition.args, config), { cwd, detached: process.platform !== 'win32' });
+      child = spawnFile(php, taskArguments(executable, this.definition.args, config), { cwd, detached: process.platform !== 'win32' });
     } catch (error) {
-      // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
+      // spawn throws at once instead of emitting 'error' for some files.
       this.fail(cannotStart(php, error instanceof Error ? error.message : String(error)));
       return;
     }

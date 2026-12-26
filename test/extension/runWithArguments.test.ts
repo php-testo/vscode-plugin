@@ -110,10 +110,9 @@ describe('the testo task (spec S8, criteria 17, 18)', () => {
     assert.equal(await exitCodeOf(await testoTask('own config', { args: ['run', '--group', 'arithmetic', '--config', 'testo.php'] })), 0);
   });
 
-  it('ends with exit code 1 when PHP cannot be started, even when spawn throws at once', async function () {
+  it('ends with exit code 1 when PHP cannot be started', async function () {
     this.timeout(60000);
-    // Node refuses to spawn a .bat directly on Windows with EINVAL, thrown, not emitted.
-    await vscode.workspace.getConfiguration('testo').update('php', path.join(fixtureFolder().uri.fsPath, 'scripts', 'testo.bat'), vscode.ConfigurationTarget.Global);
+    await vscode.workspace.getConfiguration('testo').update('php', path.join(fixtureFolder().uri.fsPath, 'scripts', 'no-php.exe'), vscode.ConfigurationTarget.Global);
     try {
       assert.equal(await exitCodeOf(await testoTask('no php', { args: ['run'] })), 1);
     } finally {

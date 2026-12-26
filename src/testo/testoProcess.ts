@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { killProcessTree, type KillTree } from './infection/treeKill';
+import { spawnFile } from './spawnFile';
 import * as readline from 'node:readline';
 import type { ProcessCommand } from './containerCommand';
 import { CANCEL_TIMEOUT_MS, closeOrTimeout, killCommand, stillRunningMessage, waitForPid } from './containerStop';
@@ -11,6 +12,8 @@ import type { RunStaging } from './staging';
 export interface ChildProcessLike {
   readonly stdout: NodeJS.ReadableStream;
   readonly stderr: NodeJS.ReadableStream;
+  /** Undefined until the process started, and for one that could not. */
+  readonly pid?: number | undefined;
   kill(): void;
   on(event: 'close', listener: (code: number | null) => void): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
@@ -59,8 +62,12 @@ export interface ProcessSpec {
   readonly listener: ProcessListener;
   /** Shows a warning outside the run's output, as a notification. */
   readonly warn: (message: string) => void;
+  /** Shows an error outside the run's output, as a notification: a command that cannot start (#628). */
+  readonly error: (message: string) => void;
   /** Node's `spawn` unless a test gives another. */
   readonly spawn?: SpawnProcess;
+  /** Ends a process and its children on Windows; {@link killProcessTree} unless a test gives another. */
+  readonly killTree?: KillTree;
 }
 
 /**
@@ -90,11 +97,12 @@ export function runProcess(spec: ProcessSpec, token: StopToken): Promise<Process
     failed = true;
     const reason = error instanceof Error ? error.message : String(error);
     sink.output(spec.startError(reason));
+    spec.error(spec.startError(reason));
     listener.processFailed(index, reason);
   };
   let child: ChildProcessLike;
   try {
-    // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
+    // spawn throws at once instead of emitting 'error' for some files.
     child = (spec.spawn ?? nodeSpawn)(command.file, command.args, {
       cwd: spec.cwd,
       ...(spec.environment === undefined ? {} : { env: spec.environment }),
@@ -130,14 +138,28 @@ export function runProcess(spec: ProcessSpec, token: StopToken): Promise<Process
         resolveClosed();
       });
     });
-    const cancel = token.onCancellationRequested(() => {
-      const stopInContainer = spec.stopInContainer;
-      if (stopInContainer === undefined) {
+    // On Windows a .bat or .cmd PHP runs as a cmd.exe whose PHP outlives a kill of cmd.exe alone (#628), so the whole
+    // tree ends; the child alone when that fails.
+    const killChild = (): void => {
+      const pid = child.pid;
+      if (process.platform !== 'win32' || pid === undefined) {
         child.kill();
         return;
       }
+      void (spec.killTree ?? killProcessTree)(pid, closed).then((failure) => {
+        if (failure !== undefined) {
+          child.kill();
+        }
+      });
+    };
+    const cancel = token.onCancellationRequested(() => {
+      const stopInContainer = spec.stopInContainer;
+      if (stopInContainer === undefined) {
+        killChild();
+        return;
+      }
       void stopInContainer(closed).then(async (pid) => {
-        child.kill();
+        killChild();
         const result = await closeOrTimeout(closed, CANCEL_TIMEOUT_MS);
         if (result === 'timeout' && reading) {
           const message = stillRunningMessage(pid);
@@ -173,7 +195,7 @@ export async function stopInContainer(
   if (pid !== undefined) {
     const kill = killCommand(prefix, mapper.toContainer(cwd), pid);
     try {
-      spawn(kill.file, kill.args, { cwd, stdio: 'ignore' }).on('error', () => undefined);
+      spawnFile(kill.file, kill.args, { cwd, stdio: 'ignore' }).on('error', () => undefined);
     } catch {
       // The client already failed to start for the process itself; ending it below is all that is left.
     }
@@ -182,4 +204,4 @@ export async function stopInContainer(
 }
 
 const nodeSpawn: SpawnProcess = (file, args, options) =>
-  spawn(file, [...args], { cwd: options.cwd, ...(options.env === undefined ? {} : { env: options.env }) });
+  spawnFile(file, args, { cwd: options.cwd, ...(options.env === undefined ? {} : { env: options.env }) });

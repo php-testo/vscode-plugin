@@ -419,12 +419,13 @@ describe('Testo in the Test Explorer', () => {
     assert.equal(editor()?.selection.start.line, yieldLine);
   });
 
-  it('says it cannot start a testo.php that Node cannot spawn', async function () {
+  it('runs the tests when testo.php is a .bat wrapper of PHP (#628)', async function () {
     if (process.platform !== 'win32') {
       this.skip();
     }
-    const batch = path.join(os.tmpdir(), 'testo-php-shim.bat');
-    fs.writeFileSync(batch, '@php %*\r\n');
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'testo php & wrapper '));
+    const batch = path.join(folder, 'php84.bat');
+    fs.writeFileSync(batch, `@"${testPhp()}" %*\r\n`);
     const testo = vscode.workspace.getConfiguration('testo');
     const php = testo.inspect<string>('php')?.globalValue;
     await testo.update('php', batch, vscode.ConfigurationTarget.Global);
@@ -432,10 +433,10 @@ describe('Testo in the Test Explorer', () => {
       const reported = recordRuns(api.controller);
       const calculator = child(child(api.controller.items, 'tests/CalculatorTest.php').children, 'CalculatorTest');
       await api.run(new vscode.TestRunRequest([child(calculator.children, 'adds')]));
-      assert.match(reported.output.join(''), /Could not start .*testo-php-shim\.bat/);
+      assert.deepEqual([...reported.outcomes.entries()], [['adds', 'passed']], reported.output.join('').slice(-2000));
     } finally {
       await testo.update('php', php, vscode.ConfigurationTarget.Global);
-      fs.rmSync(batch, { force: true });
+      fs.rmSync(folder, { recursive: true, force: true });
     }
   });
 

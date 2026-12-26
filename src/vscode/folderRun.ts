@@ -157,6 +157,9 @@ export class FolderRunner {
         warn: (message) => {
           void vscode.window.showWarningMessage(message);
         },
+        error: (message) => {
+          void vscode.window.showErrorMessage(message);
+        },
       };
       const end = await runProcess(spec, token);
       // A process still running in the container keeps its staging folder and pid file (S10 criterion 19).

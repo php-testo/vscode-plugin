@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnFile } from '../spawnFile';
 import { rmSync } from 'node:fs';
 import type { ProcessCommand } from '../containerCommand';
 import { closeOrTimeout } from '../containerStop';
@@ -268,7 +268,7 @@ function messageOf(error: unknown): string {
 }
 
 const nodeSpawn: SpawnTool = (file, args, options) =>
-  spawn(file, [...args], {
+  spawnFile(file, args, {
     cwd: options.cwd,
     ...(options.env === undefined ? {} : { env: options.env }),
     // A group of its own on Unix, so a stop reaches Infection's test processes too.

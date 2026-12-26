@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path';
+import { commandOnPath, type PathLookup } from './pathLookup';
 
 /** Where the PHP binary of a run came from, in the order they are tried. */
 export type PhpSource =
@@ -93,31 +93,7 @@ function pathOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
-/** What [phpOnPath] reads of the process and the file system. */
-export interface PathLookup {
-  /** The `PATH` variable. */
-  readonly path: string | undefined;
-  /** The `PATHEXT` variable; Windows only. */
-  readonly pathExt?: string | undefined;
-  readonly platform: NodeJS.Platform;
-  readonly isFile: (path: string) => boolean;
-}
-
 /** The file `php` from the `PATH` names, as a shell would find it; undefined when no directory of the `PATH` holds it. */
 export function phpOnPath(lookup: PathLookup): string | undefined {
-  const windows = lookup.platform === 'win32';
-  const paths = windows ? win32 : posix;
-  const extensions = windows ? (lookup.pathExt ?? '.COM;.EXE;.BAT;.CMD').split(';').filter((each) => each !== '') : [''];
-  for (const directory of (lookup.path ?? '').split(paths.delimiter)) {
-    if (directory === '') {
-      continue;
-    }
-    for (const extension of extensions) {
-      const candidate = paths.join(directory, `php${extension.toLowerCase()}`);
-      if (lookup.isFile(candidate)) {
-        return candidate;
-      }
-    }
-  }
-  return undefined;
+  return commandOnPath('php', lookup);
 }

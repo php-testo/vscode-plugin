@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
+import { spawnFile } from '../../src/testo/spawnFile';
 
 /** The labels of [collection], sorted. */
 export function labels(collection: vscode.TestItemCollection): string[] {
@@ -51,6 +52,20 @@ export function recordOutcomes(controller: vscode.TestController): Map<string, s
 export function testPhp(): string {
   const php = process.env['TESTO_PHP'];
   return php !== undefined && php !== '' ? php : 'php';
+}
+
+/** Whether [php] loads Xdebug, with [php] started as the extension starts it: `php` on the PATH as a .bat too (#628). */
+export function hasXdebug(php: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let modules = '';
+    const child = spawnFile(php, ['-m']);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      modules += chunk;
+    });
+    child.on('error', () => { resolve(false); });
+    child.on('close', () => { resolve(/^xdebug$/im.test(modules)); });
+  });
 }
 
 /**

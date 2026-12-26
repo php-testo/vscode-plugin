@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnFile } from './spawnFile';
 import type { XdebugCheck } from './debugRun';
 
 /**
@@ -14,8 +14,8 @@ export function checkXdebug(
   return new Promise((resolve) => {
     let child;
     try {
-      // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
-      child = spawn(php, [...leading, '--ri', 'xdebug'], { stdio: 'ignore', ...(environment === undefined ? {} : { env: environment }) });
+      // spawn throws at once instead of emitting 'error' for some files.
+      child = spawnFile(php, [...leading, '--ri', 'xdebug'], { stdio: 'ignore', ...(environment === undefined ? {} : { env: environment }) });
     } catch {
       resolve('cannotStart');
       return;

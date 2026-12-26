@@ -1,10 +1,9 @@
 import * as assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExports, TestoExtensionApi } from '../../src/extension';
-import { testPhp, updateWorkspaceSetting, useTestPhp } from './testItems';
+import { hasXdebug, testPhp, updateWorkspaceSetting, useTestPhp } from './testItems';
 
 /** What a run of the Coverage profile added and wrote. */
 interface Recorded {
@@ -80,7 +79,7 @@ describe('Testo coverage', () => {
 
   it('fills the coverage of src/math.php from a run of the test that calls sum, or refuses without Xdebug', async function () {
     this.timeout(180000);
-    const xdebug = /^xdebug$/im.test(spawnSync(php, ['-m'], { encoding: 'utf8' }).stdout);
+    const xdebug = await hasXdebug(php);
     const test = child(child(api.controller.items, 'tests/MathTest.php').children, 'MathTest');
     const recorded = recordCoverage(api.controller);
     const cancellation = new vscode.CancellationTokenSource();
@@ -214,7 +213,7 @@ describe('the Mutation profile (S9.3)', () => {
 
   it('writes coverage-xml and JUnit into p0 and records profile mutation, or refuses without Xdebug (criterion 1)', async function () {
     this.timeout(180000);
-    const xdebug = /^xdebug$/im.test(spawnSync(php, ['-m'], { encoding: 'utf8' }).stdout);
+    const xdebug = await hasXdebug(php);
     const test = child(child(api.controller.items, 'tests/MathTest.php').children, 'MathTest');
     const recorded = recordCoverage(api.controller);
     const cancellation = new vscode.CancellationTokenSource();

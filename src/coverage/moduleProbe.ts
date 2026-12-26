@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnFile } from '../testo/spawnFile';
 import type { StopToken } from '../testo/debugRun';
 import type { CoverageEngine } from './settings';
 
@@ -65,8 +65,8 @@ export function listPhpModules(
   return new Promise<ProbeResult | undefined>((resolve) => {
     let child;
     try {
-      // spawn throws at once instead of emitting 'error' for some files, such as a .bat on Windows.
-      child = spawn(php, [...leading, '-m'], { cwd, stdio: ['ignore', 'pipe', 'ignore'], ...(environment === undefined ? {} : { env: environment }) });
+      // spawn throws at once instead of emitting 'error' for some files.
+      child = spawnFile(php, [...leading, '-m'], { cwd, stdio: ['ignore', 'pipe', 'ignore'], ...(environment === undefined ? {} : { env: environment }) });
     } catch (error) {
       resolve({ kind: 'cannotStart', reason: error instanceof Error ? error.message : String(error) });
       return;
@@ -80,8 +80,8 @@ export function listPhpModules(
       child.kill();
       resolve({ kind: 'failed', reason: `no answer in ${String(PROBE_TIMEOUT / 1000)} s` });
     }, PROBE_TIMEOUT);
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
       output += chunk;
     });
     child.on('error', (error) => {
