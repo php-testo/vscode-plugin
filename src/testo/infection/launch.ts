@@ -87,6 +87,8 @@ export type MutationLaunch =
       /** Why an earlier Infection process of this Testo process may still run: the reason for `B:302`. */
       readonly lingering?: string;
       readonly finished: Promise<MutationRunResult>;
+      /** Settles once the Infection process is gone; after [finished] when a stop went unconfirmed. */
+      readonly released: Promise<void>;
       stop(): Promise<ToolOutcome>;
       /** Whether a stop went unconfirmed and Infection has not closed since (criterion 9). */
       readonly holdsProcess: boolean;
@@ -169,6 +171,10 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     fingerprints,
   };
   let ended = false;
+  let gone: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    gone = resolve;
+  });
 
   const onReleased = (): void => {
     // The process is gone: staged outputs come back before the text log is read, for kept and unconfirmed runs alike.
@@ -176,6 +182,7 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
       run.appendLog(problem);
     }
     release();
+    gone();
     if (!ended || info.unconfirmedReason === undefined) {
       return;
     }
@@ -240,6 +247,7 @@ function launched(spec: MutationLaunchSpec, release: () => void, context: Launch
     run,
     ...(lingering === undefined ? {} : { lingering }),
     finished,
+    released,
     stop: () => infection.stop(),
     get holdsProcess() {
       return infection.holdsProcess;

@@ -175,7 +175,7 @@ export class MutationStarter {
       void vscode.window.showErrorMessage(launch.message);
       return launch.message;
     }
-    this.live.add(runFolder, index, launch, launch.finished);
+    this.live.add(runFolder, index, launch, launch.finished, launch.released);
     void this.commands.follow(launch, title, ready.toHost);
     return undefined;
   }
@@ -193,6 +193,8 @@ export class MutationStarter {
     const chosen = folder === undefined ? {} : values(folder);
     const settings = folder === undefined ? undefined : readSettings(folder.uri, chosen.settings);
     const paths = folder === undefined || settings === undefined ? undefined : runPathsOf(folder, settings);
+    // Claimed with no await before the decision, so a second start meanwhile sees the folder held (#673).
+    const holder = busy || paths === undefined ? undefined : this.live.claimFolder(runFolder, index, paths.cwd);
     const decision = mutationStart({
       manifest,
       runFolder,
@@ -200,6 +202,7 @@ export class MutationStarter {
       testoExecutable: paths?.executable ?? '',
       cwd: paths?.cwd,
       busy,
+      folderBusy: holder !== undefined,
       afterProfileRun,
       ...(chosen.refusal === undefined ? {} : { refusal: chosen.refusal }),
     });
@@ -212,6 +215,14 @@ export class MutationStarter {
           await this.commands.showFollowed(live.dir);
         }
         return undefined;
+      }
+      case 'folderBusy': {
+        void vscode.window.showErrorMessage(decision.text);
+        const live = holder === undefined ? undefined : this.live.get(holder.runFolder, holder.index);
+        if (live !== undefined) {
+          await this.commands.showFollowed(live.dir);
+        }
+        return decision.text;
       }
       case 'notice': {
         const row = manifest === undefined ? undefined : { id: path.basename(runFolder), path: runFolder, manifest };
