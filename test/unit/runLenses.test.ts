@@ -30,10 +30,10 @@ function readFile(path: string): string | undefined {
 function lensesOf(file: string, configFile: string | null = `${ROOT}/testo.php`): RunLens[] {
   const source = readFile(file) ?? '';
   if (configFile === null) {
-    return runLenses({ file, source, parser, config: undefined });
+    return runLenses({ file, source, parser, runDirectory: ROOT, config: undefined });
   }
   const reached = readTestoConfig({ runDirectory: ROOT, configFile, readFile, parser }).files;
-  return runLenses({ file, source, parser, config: { configFile, reached } });
+  return runLenses({ file, source, parser, runDirectory: ROOT, config: { configFile, reached } });
 }
 
 describe('runLenses: #[Group] (spec S2, criterion 29)', () => {
@@ -68,15 +68,50 @@ describe('runLenses: the config file (spec S2, criteria 30 and 31)', () => {
     ]);
   });
 
-  it('shows nothing in a config the root config does not reach', () => {
-    expect(lensesOf(`${ROOT}/unreached.php`)).toEqual([]);
+  it('shows no lens for a suite without a literal name', () => {
+    expect(lensesOf(config).map((lens) => lens.line)).not.toContain(9);
+  });
+});
+
+// Spec S19, criteria 1-4: IDEA runs every config file as itself (K:launch/TestoRunContexts.kt:62-75).
+describe('runLenses: every Testo config file (spec S19)', () => {
+  it('runs a config the root config does not reach, and its suites, with that file as --config', () => {
+    const unreached = `${ROOT}/unreached.php`;
+    expect(lensesOf(unreached)).toEqual([
+      { line: 5, title: 'Run all', scope: { kind: 'config', config: unreached } },
+      { line: 6, title: 'Run suite Unreached', scope: { kind: 'suite', config: unreached, suite: 'Unreached' } },
+    ]);
   });
 
-  it('runs no required module as a whole, only its suites through the root config', () => {
+  it('runs a config file in a folder with no config file of its own', () => {
+    const unreached = `${ROOT}/unreached.php`;
+    expect(lensesOf(unreached, null).map((lens) => lens.title)).toEqual(['Run all', 'Run suite Unreached']);
+  });
+
+  it('runs a required module as a whole and its suites with its own file, and the root config as before', () => {
     const app = `${ROOT}/module/app.php`;
-    expect(lensesOf(`${ROOT}/module/testo.php`, app)).toEqual([
-      { line: 6, title: 'Run suite Module', scope: { kind: 'suite', config: app, suite: 'Module' } },
+    const module = `${ROOT}/module/testo.php`;
+    expect(lensesOf(module, app)).toEqual([
+      { line: 5, title: 'Run all', scope: { kind: 'config', config: module } },
+      { line: 6, title: 'Run suite Module', scope: { kind: 'suite', config: module, suite: 'Module' } },
     ]);
     expect(lensesOf(app, app)).toEqual([{ line: 4, title: 'Run all', scope: { kind: 'config', config: app } }]);
+  });
+
+  it('runs no file under the vendor/ of the run directory as itself, such as a test that builds a config', () => {
+    expect(lensesOf(`${ROOT}/vendor/acme/tests/ConfigTest.php`)).toEqual([]);
+    expect(lensesOf(`${ROOT}/vendor/acme/tests/ConfigTest.php`, null)).toEqual([]);
+  });
+
+  it('runs the suites of a vendor/ file the folder config reaches through that config, with no «Run all»', () => {
+    const vendored = `${ROOT}/vendored.php`;
+    expect(lensesOf(`${ROOT}/vendor/acme/suites.php`, vendored)).toEqual([
+      { line: 8, title: 'Run suite Acme', scope: { kind: 'suite', config: vendored, suite: 'Acme' } },
+    ]);
+  });
+
+  it('shows no lens in a list of suites the folder config does not reach', () => {
+    expect(lensesOf(`${ROOT}/orphan.php`)).toEqual([]);
+    expect(lensesOf(`${ROOT}/orphan.php`, null)).toEqual([]);
   });
 });
