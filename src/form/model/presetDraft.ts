@@ -44,7 +44,7 @@ export function draftEdited(file: PresetValues, draft: PresetValues): boolean {
 
 /**
  * What Save As… writes (criterion 15): the shown preset's values, or, while «Default» is shown, IDEA's defaults with the
- * folder's [shown] run fields over them; a folder value a preset cannot hold is left out.
+ * folder's [shown] run fields and filters (spec S20, criterion 5) over them; a folder value a preset cannot hold is left out.
  */
 export function shownPresetValues(preset: PresetValues | undefined, shown: Readonly<Partial<Record<SidebarKey, unknown>>>): PresetValues {
   if (preset !== undefined) {
@@ -58,7 +58,21 @@ export function shownPresetValues(preset: PresetValues | undefined, shown: Reado
     ...(typeof config === 'string' ? { config } : {}),
     ...(engine === 'xdebug' || engine === 'pcov' || engine === 'turbocov' ? { coverageEngine: engine } : {}),
     ...(typeof level === 'string' && isLevel(level) ? { coverageLevel: level } : {}),
+    ...filtersOf(shown),
   };
+}
+
+const FILTER_KEYS = ['types', 'suites', 'groups', 'excludeGroups'] as const;
+
+/** The filters of [shown] that hold an entry, strings only. */
+function filtersOf(shown: Readonly<Partial<Record<SidebarKey, unknown>>>): Partial<Pick<PresetValues, (typeof FILTER_KEYS)[number]>> {
+  return Object.fromEntries(
+    FILTER_KEYS.flatMap((key) => {
+      const value = shown[key];
+      const entries = Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+      return entries.length === 0 ? [] : [[key, entries]];
+    }),
+  );
 }
 
 /**

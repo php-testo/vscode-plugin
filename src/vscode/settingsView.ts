@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { draftState, isDraftKey, presetFilePath, savedDraftFile, saveAsNameProblem, shownPresetValues, withDraftEdit, type PresetDraft } from '../form/model/presetDraft';
 import { browsedValue, editOf } from '../form/model/sidebarEdits';
-import { isEditorKey, sidebarNotes, sidebarRows, sidebarWriteTarget, SIDEBAR_FIELDS, typedPhpPaths, type ShownPreset, type SidebarKey, type SidebarProblem, type SidebarValue } from '../form/model/sidebarFields';
+import { isEditorKey, sidebarNotes, sidebarRows, sidebarSettingKey, sidebarWriteTarget, SIDEBAR_FIELDS, typedPhpPaths, type ShownPreset, type SidebarKey, type SidebarProblem, type SidebarValue } from '../form/model/sidebarFields';
 import { presetEntries, presetSidebarValues, withInterpreter } from '../form/model/sidebarPreset';
 import { parseSettingsMessage, type BrowseKey, type PresetAction, type SettingsHostMessage, type SettingsView as SettingsViewData, type SettingsWebviewMessage } from '../form/sidebarProtocol';
 import { readInterpreters, type FoundPreset } from '../testo/runPresets/presetProfile';
@@ -264,11 +264,10 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
     const name = typed.trim();
     const problem = saveAsNameProblem(name, names, await exists(name));
     const configuration = vscode.workspace.getConfiguration('testo', folder.uri);
-    const shown = shownPresetValues(values, {
-      config: configuration.get<unknown>('config'),
-      'coverage.engine': configuration.get<unknown>('coverage.engine'),
-      'coverage.level': configuration.get<unknown>('coverage.level'),
-    });
+    const shown = shownPresetValues(
+      values,
+      Object.fromEntries((['config', 'coverage.engine', 'coverage.level', 'types', 'suites', 'groups', 'excludeGroups'] as const).map((key) => [key, configuration.get<unknown>(sidebarSettingKey(key))])),
+    );
     try {
       if (problem !== undefined) {
         throw new Error(problem);
@@ -329,9 +328,6 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
     }
     const preset = this.presets.activeOf(folder);
     const target = sidebarWriteTarget(key, preset?.values);
-    if (target === 'none') {
-      return;
-    }
     if (target === 'preset') {
       // A preset's edit waits for Save (criterion 13).
       if (preset !== undefined && isDraftKey(key)) {
@@ -356,7 +352,7 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
         failure = await writeFolderSetting(folder, 'phpInterpreters', withInterpreter(atTarget(configuration.inspect<unknown>('phpInterpreters')), name, edit.value));
       }
     } else {
-      failure = await writeFolderSetting(folder, key, edit.value);
+      failure = await writeFolderSetting(folder, sidebarSettingKey(key), edit.value);
     }
     if (failure === undefined) {
       Reflect.deleteProperty(problems, key);
@@ -413,7 +409,7 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
     });
     // The PHP and the editor switches are the folder's also while a preset is shown (S14, criteria 10, 21).
     const folderValues = Object.fromEntries(
-      SIDEBAR_FIELDS.filter((field) => preset === undefined || field.key === 'php' || isEditorKey(field.key)).map((field) => [field.key, configuration.get<unknown>(field.key)]),
+      SIDEBAR_FIELDS.filter((field) => preset === undefined || field.key === 'php' || isEditorKey(field.key)).map((field) => [field.key, configuration.get<unknown>(sidebarSettingKey(field.key))]),
     );
     const shown: ShownPreset | undefined =
       preset === undefined

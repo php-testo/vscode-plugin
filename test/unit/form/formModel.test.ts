@@ -65,9 +65,9 @@ describe('the left list and the sections (criterion 12)', () => {
     ]);
   });
 
-  it('shows Filter and the header for a named profile only, the folder choice in a multi-root workspace only', () => {
+  it('shows Filter for the folder defaults and a named profile, the header for a named profile only, the folder choice in a multi-root workspace only (S20 Q2)', () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }], [app, lib]));
-    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Reports', 'Coverage', 'Mutation']);
+    expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation']);
     expect(model.view().header).toBeUndefined();
     selectProfile(model, 'Db');
     expect(model.view().sections.map((section) => section.title)).toEqual(['Test runner', 'Command line', 'Filter', 'Reports', 'Coverage', 'Mutation']);
@@ -450,5 +450,34 @@ describe('saving, outside changes and closing (criteria 20–22)', () => {
     expect(model.view().header?.name).toBe('Db');
     model.show({ folder: 'file:///lib' });
     expect(model.view().selected).toBe('folder:file:///lib');
+  });
+});
+
+describe('the Filter of the folder defaults (S20 Q2, criterion 1)', () => {
+  const filtered: FolderSnapshot = { ...app, filters: { types: ['!bench'], suites: [], groups: ['db, write'], excludeGroups: [] } };
+
+  it('shows testo.filter.* of the folder, entry by entry', () => {
+    const model = new FormModel(snapshot([], [], [filtered]));
+    expect(['types', 'suites', 'groups', 'excludeGroups'].map((key) => field(model, key).value)).toEqual([['!bench'], [], ['db, write'], []]);
+    expect(field(model, 'groups').inheritable).toBe(false);
+  });
+
+  it('writes a changed filter to its testo.filter.* key, and removes the key of one left empty', () => {
+    const model = new FormModel(snapshot([], [], [filtered]));
+    model.setField('folder:file:///app', 'suites', ['Unit']);
+    model.setField('folder:file:///app', 'types', []);
+    expect(model.writes()).toEqual({
+      folders: [
+        { uri: 'file:///app', key: 'filter.types', value: undefined },
+        { uri: 'file:///app', key: 'filter.suites', value: ['Unit'] },
+      ],
+      profiles: {},
+    });
+  });
+
+  it('shows no filter for a folder whose snapshot holds none', () => {
+    const model = new FormModel(snapshot([], [], [app]));
+    expect(field(model, 'types').value).toEqual([]);
+    expect(model.writes()).toEqual({ folders: [], profiles: {} });
   });
 });

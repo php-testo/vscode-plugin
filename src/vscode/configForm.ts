@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { runWithProfile } from './profileRuns';
 import { folderEnv, folderWriteLevel, type FolderSnapshot, type SettingsSnapshot } from '../form/model/drafts';
 import { SETTING_KEYS, type FormSection } from '../form/model/fields';
+import { readFolderFilter } from '../testo/runPresets/activePreset';
 import { FormModel } from '../form/model/formModel';
 import { parseFormMessage, type FormHostMessage, type FormWebviewMessage } from '../form/protocol';
 import { newNonce, panelHtml } from '../panel/html';
@@ -284,6 +285,7 @@ function folderSnapshot(folder: vscode.WorkspaceFolder, multiRoot: boolean): Fol
     uri: folder.uri.toString(),
     name: folder.name,
     values: Object.fromEntries(SETTING_KEYS.map((key) => [key, configuration.get<unknown>(key)])),
+    filters: readFolderFilter((key) => configuration.get<unknown>(key)),
     ...folderEnv(configuration.inspect<unknown>('env') ?? {}, multiRoot),
   };
 }

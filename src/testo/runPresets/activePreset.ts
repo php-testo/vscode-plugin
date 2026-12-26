@@ -64,6 +64,39 @@ export function builtInRunProfile(preset: TestoProfile, wholeFolder: boolean): T
   return wholeFolder ? preset : { ...preset, types: [], suites: [], groups: [], excludeGroups: [] };
 }
 
+/** A filter of a run: Testo types, suites, groups and excluded groups, one entry each. */
+export type RunFilter = Pick<TestoProfile, 'types' | 'suites' | 'groups' | 'excludeGroups'>;
+
+/** `testo.filter.*` of a folder by [get] (spec S20, criterion 1), checked: strings only, trimmed, none empty. */
+export function readFolderFilter(get: (key: string) => unknown): RunFilter {
+  const list = (key: string): string[] => {
+    const value = get(`filter.${key}`);
+    return Array.isArray(value) ? value.flatMap((entry) => (typeof entry === 'string' && entry.trim() !== '' ? [entry.trim()] : [])) : [];
+  };
+  return { types: list('types'), suites: list('suites'), groups: list('groups'), excludeGroups: list('excludeGroups') };
+}
+
+/**
+ * Whether a run sends the folder filters of its folders without an active preset (spec S20, criteria 2, 3): a
+ * whole-folder run of a built-in profile; not a run of chosen items, a CodeLens or «Run with Arguments…» [scope], nor a
+ * [named] profile's.
+ */
+export function folderFiltersApply(request: Parameters<typeof wholeFolderRun>[0], scope: boolean, named: boolean): boolean {
+  return !named && wholeFolderRun(request, scope);
+}
+
+/**
+ * The profile a folder's processes run under (spec S20, criteria 2–4): the named profile or active [preset] as it is;
+ * else, when [folderFilters] apply, «Default» with the folder's [filter]; else none.
+ */
+export function runFilterProfile<P extends Pick<TestoProfile, 'name'> & RunFilter>(
+  preset: P | undefined,
+  folderFilters: boolean,
+  filter: RunFilter,
+): P | (Pick<TestoProfile, 'name'> & RunFilter) | undefined {
+  return preset ?? (folderFilters ? { name: 'Default', ...filter } : undefined);
+}
+
 /** The notice of a preset run that left out [count] tests of other folders than [folder] (criterion 8). */
 export function foreignTestsNotice(name: string, folder: string, count: number): string {
   return `Testo: preset «${name}» runs only tests of ${folder}; ${String(count)} tests were left out.`;

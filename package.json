@@ -1698,6 +1698,42 @@
           "scope": "resource",
           "markdownDescription": "PHP's own options, passed before the extension's `-d` options and the Testo script, such as `-dmemory_limit=1G`."
         },
+        "testo.filter.types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Testo types a run of the whole folder takes on «Default», such as `test`, `inline`, `bench`; a leading `!` leaves one out. Sent as `--type` only when the whole folder runs and no preset is active."
+        },
+        "testo.filter.suites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Suites a run of the whole folder takes on «Default». Sent as `--suite` only when the whole folder runs and no preset is active."
+        },
+        "testo.filter.groups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Groups a run of the whole folder takes on «Default», one name per entry. Sent as `--group` only when the whole folder runs and no preset is active."
+        },
+        "testo.filter.excludeGroups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Groups a run of the whole folder leaves out on «Default», one name per entry. Sent as `--group !name` only when the whole folder runs and no preset is active."
+        },
         "testo.env": {
           "type": "object",
           "additionalProperties": {

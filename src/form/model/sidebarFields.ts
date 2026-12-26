@@ -39,8 +39,6 @@ export interface SidebarRow extends SidebarField {
   readonly value: SidebarValue;
   readonly choices?: readonly SidebarChoice[];
   readonly problem?: string;
-  /** Shown but not editable: a filter on «Default» (criterion 23). */
-  readonly disabled?: true;
 }
 
 /** A row as the page of a folder's settings draws it: the Settings view's, or «Infection Options»' (spec S17). */
@@ -87,8 +85,8 @@ export interface SidebarInput {
 /** The value of the combo box's «Browse…» entry: it asks for a file instead of setting a value. */
 export const BROWSE = '\u0000browse';
 
-/** What the Filter heading says while «Default» is shown (criterion 23). */
-export const FILTER_HINT = 'Filters belong to a preset: Save As… makes one.';
+/** What the Filter heading says while «Default» is shown (spec S20, criterion 1). */
+export const FILTER_NOTE = 'Applies when the whole folder runs';
 
 const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', turbocov: 'Turbocov', none: 'None' };
 
@@ -129,8 +127,8 @@ export const SIDEBAR_FIELDS: readonly SidebarField[] = [
 export function sidebarRows(input: SidebarInput): SidebarRow[] {
   return SIDEBAR_FIELDS.map((spec): SidebarRow => {
     const target = sidebarWriteTarget(spec.key, input.preset);
-    // A field that takes no edit, or whose edit waits in the preset, shows its value, not an edit refused on «Default».
-    const problem = target === 'none' || target === 'preset' ? undefined : input.problems[spec.key];
+    // A field whose edit waits in the preset shows its value, not an edit refused on «Default».
+    const problem = target === 'preset' ? undefined : input.problems[spec.key];
     // A preset's interpreter name is shown by the «<name> → …» entry, whose value is empty (criterion 21).
     const shown = target === 'interpreter' ? '' : shownValue(spec, input.values[spec.key]);
     const choices = choicesOf(spec, input);
@@ -139,30 +137,38 @@ export function sidebarRows(input: SidebarInput): SidebarRow[] {
       value: problem?.typed ?? shown,
       ...(choices === undefined ? {} : { choices }),
       ...(problem === undefined ? {} : { problem: problem.reason }),
-      ...(target === 'none' ? { disabled: true as const } : {}),
     };
   });
 }
 
-/** What each heading says under it while [preset] is shown, or «Default» when undefined (criterion 23). */
+/** What each heading says under it while [preset] is shown, or «Default» when undefined (spec S20, criterion 1). */
 export function sidebarNotes(preset: ShownPreset | undefined): Partial<Record<SidebarSection, string>> {
-  return preset === undefined ? { Filter: FILTER_HINT } : {};
+  return preset === undefined ? { Filter: FILTER_NOTE } : {};
 }
 
-/** Where an edit of a field goes: the folder settings, the interpreter map or the edits of the shown preset, or nowhere. */
-export type SidebarWriteTarget = 'setting' | 'interpreter' | 'preset' | 'none';
+const FILTER_SETTINGS: Readonly<Record<FilterKey, string>> = {
+  types: 'filter.types',
+  suites: 'filter.suites',
+  groups: 'filter.groups',
+  excludeGroups: 'filter.excludeGroups',
+};
+
+/** The `testo.` setting, without the prefix, that a field of «Default» reads and writes: a filter's is `filter.<key>` (spec S20, criterion 1). */
+export function sidebarSettingKey(key: SidebarKey): string {
+  return Object.hasOwn(FILTER_SETTINGS, key) ? FILTER_SETTINGS[key as FilterKey] : key;
+}
+
+/** Where an edit of a field goes: the folder settings, the interpreter map or the edits of the shown preset. */
+export type SidebarWriteTarget = 'setting' | 'interpreter' | 'preset';
 
 /**
- * Where an edit of [key] goes while [preset] is shown, or «Default» when undefined. Filters belong to presets
- * (criterion 23); a preset's PHP name is mapped, not written to the file (criterion 21); its other run values and its
- * filters wait for Save (criterion 13); the editor switches are always the folder's.
+ * Where an edit of [key] goes while [preset] is shown, or «Default» when undefined: the folder settings on «Default»,
+ * filters too (spec S20, criterion 1); a preset's PHP name is mapped, not written to the file (criterion 21); its other
+ * run values and its filters wait for Save (criterion 13); the editor switches are always the folder's.
  */
 export function sidebarWriteTarget(key: SidebarKey, preset: { readonly interpreterName: string | undefined } | undefined): SidebarWriteTarget {
-  if (isEditorKey(key)) {
+  if (isEditorKey(key) || preset === undefined) {
     return 'setting';
-  }
-  if (preset === undefined) {
-    return SIDEBAR_FIELDS.find((field) => field.key === key)?.section === 'Filter' ? 'none' : 'setting';
   }
   if (key === 'php') {
     return preset.interpreterName === undefined ? 'setting' : 'interpreter';
