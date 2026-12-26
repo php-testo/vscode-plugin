@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { probeVerdict, type ProbeResult } from '../../coverage/moduleProbe';
+import { engineName, probeVerdict, type ProbeResult } from '../../coverage/moduleProbe';
 import type { CoverageEngine } from '../../coverage/settings';
 import { readPsr4 } from '../newTest';
 import type { ListedRun } from '../runFolders';
@@ -102,7 +102,7 @@ function driverCheck(probe: SetupProbe): SetupCheck {
   }
   const verdict = probeVerdict(probe.modules, probe.engine, probe.php);
   if (verdict.kind === 'run') {
-    return passed('driver', `Coverage driver: ${probe.engine === 'pcov' ? 'PCOV' : 'Xdebug'} is loaded in ${probe.php}`);
+    return passed('driver', `Coverage driver: ${engineName(probe.engine)} is loaded in ${probe.php}`);
   }
   return failed('driver', verdict.message, ['openSettings', 'howToInstall']);
 }

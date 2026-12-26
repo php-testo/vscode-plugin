@@ -107,6 +107,7 @@ describe('sidebarRows', () => {
     expect(sidebarRows(empty).find((row) => row.key === 'coverage.engine')?.choices).toEqual([
       { value: 'xdebug', label: 'Xdebug' },
       { value: 'pcov', label: 'PCOV' },
+      { value: 'turbocov', label: 'Turbocov' },
       { value: 'none', label: 'None' },
     ]);
   });
@@ -223,7 +224,7 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
     const rows = sidebarRows({ ...preset, values: { ...preset.values, 'coverage.engine': 'PHPDBG' }, preset: { interpreterName: undefined, interpreterPath: undefined } });
     const engine = rows.find((row) => row.key === 'coverage.engine');
     expect(engine?.value).toBe('PHPDBG');
-    expect(engine?.choices?.map((choice) => choice.value)).toEqual(['xdebug', 'pcov', 'PHPDBG']);
+    expect(engine?.choices?.map((choice) => choice.value)).toEqual(['xdebug', 'pcov', 'turbocov', 'PHPDBG']);
   });
 
   it('offers no «None» engine on a preset: PhpStorm has none, and a preset with it could not run Coverage (S14 criteria 6, 14)', () => {
@@ -231,6 +232,7 @@ describe('sidebarRows of a shown preset (S14 criteria 10, 21)', () => {
     expect(rows.find((row) => row.key === 'coverage.engine')?.choices).toEqual([
       { value: 'xdebug', label: 'Xdebug' },
       { value: 'pcov', label: 'PCOV' },
+      { value: 'turbocov', label: 'Turbocov' },
     ]);
   });
 });

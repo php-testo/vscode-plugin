@@ -5,7 +5,7 @@ import { coverageSettings } from '../../src/coverage/settings';
 import type { TestLocation } from '../../src/testo/locationHint';
 
 const P = path.join('/storage', 'runs', '1', 'p0');
-const DEFAULTS = coverageSettings({ formats: undefined, level: undefined, engine: undefined, options: undefined });
+const DEFAULTS = coverageSettings({ formats: undefined, level: undefined, engine: undefined, options: undefined, turbocovPaths: undefined });
 const TEST: TestLocation = { path: '/app/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'adds' };
 const BENCH: TestLocation = { path: '/app/tests/CalcTest.php', symbol: '\\App\\CalcTest', member: 'sumBench' };
 const KINDS: Record<string, readonly string[]> = { adds: ['test'], sumBench: ['bench'] };
@@ -103,6 +103,15 @@ describe('coverageProcess', () => {
     expect(pcov.environment).toBeUndefined();
     expect(pcov.variables).toEqual({});
     expect(coverageProcess(input({ settings: { ...DEFAULTS, engine: 'none' } })).environment).toBeUndefined();
+  });
+
+  it('passes turbocov its paths, and its branch mode at the level sent, with no Xdebug variable (S16 criteria 2, 3)', () => {
+    const settings = { ...DEFAULTS, engine: 'turbocov', turbocovPaths: ['src', 'lib'], level: 'path' } as const;
+    const turbocov = coverageProcess(input({ settings }));
+    expect(turbocov.phpArguments).toEqual(['-dturbocov.collect_paths=src:lib', '-dturbocov.branches=1']);
+    expect(turbocov.environment).toBeUndefined();
+    expect(turbocov.variables).toEqual({});
+    expect(coverageProcess(input({ settings, testoVersion: '0.10.40' })).phpArguments).toEqual(['-dturbocov.collect_paths=src:lib']);
   });
 
   it('records the reports the process announced, with the path relative to its working directory as a second choice', () => {

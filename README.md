@@ -117,8 +117,9 @@ The extension is a preview: settings and views may still change between versions
   `testo.coverage.formats` into the run's own folder; the extension reads them (Cobertura, Clover, coverage-xml), and
   the coverage reports `testo.php` writes itself, when the last process ends. With coverage-xml, the coverage view
   filters a file by the test that covers it. Files under the working directory's `vendor/` and outside the workspace
-  folder are left out. Before the run, `php -m` checks that the engine of `testo.coverage.engine` is loaded. A run
-  that writes no report, or, with Xdebug, a report with no executed line, says why.
+  folder are left out. Before the run, `php -m` checks that the engine of `testo.coverage.engine` is loaded; with
+  turbocov, it also warns when Xdebug is loaded next to it, since turbocov then collects nothing. A run that writes no
+  report, or, with Xdebug, a report with no executed line, says why.
 - **Run and Debug.** Launch configurations of type `testo` start a test run from the Run and Debug view: F5 debugs,
   **Run Without Debugging** runs. `kind` (`run`, `debug`, `coverage`) picks the profile, `profile` names a
   `testo.profiles` entry, `paths` lists files and folders (`${file}` is the open file; `${file}:${lineNumber}` is the
@@ -223,8 +224,8 @@ The extension is a preview: settings and views may still change between versions
 - A trusted workspace. Running tests executes the project's code.
 - For the Debug profile: Xdebug 3 in the PHP of `testo.php`, and the
   [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug) extension (checked with 1.40.2).
-- For the Coverage profile: Xdebug or PCOV in the PHP of `testo.php`, and Testo 0.10.17 or later (0.10.41 for
-  `testo.coverage.level`).
+- For the Coverage profile: Xdebug, PCOV or turbocov in the PHP of `testo.php`, and Testo 0.10.17 or later (0.10.41
+  for `testo.coverage.level`). turbocov needs `testo/codecov` 0.2.7 or later, on Linux or macOS.
 - For mutation testing: what the Coverage profile needs, and Infection with the Testo bridge:
   `composer require --dev infection/infection testo/bridge-infection`.
 
@@ -244,7 +245,8 @@ The extension is a preview: settings and views may still change between versions
 | `testo.exclude` | `{**/vendor/**,**/node_modules/**,**/.git/**}` | Files never searched for tests. |
 | `testo.coverage.formats` | `["cobertura", "coverage-xml"]` | The reports a coverage run writes: `cobertura`, `clover`, `coverage-xml`. Empty: a bare `--coverage`. |
 | `testo.coverage.level` | `auto` | `--coverage-level`: `line`, `branch`, `path`, or `auto`, which sends `branch` for Xdebug with Cobertura or Clover. |
-| `testo.coverage.engine` | `xdebug` | The extension a coverage run enables: `xdebug` (`XDEBUG_MODE=coverage`), `pcov` (`-dpcov.enabled=1`) or `none`. Testo picks the driver itself. |
+| `testo.coverage.engine` | `xdebug` | The extension a coverage run enables: `xdebug` (`XDEBUG_MODE=coverage`), `pcov` (`-dpcov.enabled=1`), `turbocov` or `none`. Testo picks the driver itself. |
+| `testo.coverage.turbocovPaths` | `[]` | For `turbocov`: the folders and files it collects, passed as `-dturbocov.collect_paths` joined with `:`; empty leaves `php.ini` its own. Level `branch` or `path` also passes `-dturbocov.branches=1`. |
 | `testo.coverage.options` | `["--type=!bench"]` | Options added to coverage runs only. `--type=!bench` is left out for a run of a benchmark. |
 | `testo.debug.port` | `9003` | The port a debug run listens on for Xdebug, one for the whole workspace. Change it when a debug listener of your own uses 9003. |
 | `testo.profiles` | `[]` | Named run configurations: `{ name, kinds, types, suites, groups, excludeGroups, settings }`. Each shows under its name in the Test Explorer run menus of its kinds (`run`, `debug`, `coverage`, `mutation`), adds `--type`, `--suite` and `--group` for its filter, and runs with its `settings` (the keys above without `testo.`) over the folder's. Read from user and workspace settings together; a workspace entry wins on a shared name. **Testo: Edit Run Configurations** edits them in a form. |

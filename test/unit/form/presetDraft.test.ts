@@ -33,6 +33,11 @@ describe('A preset edit in the Settings view (S14 criterion 13)', () => {
     expect(withDraftEdit({ ...arithmetic, coverageEngine: { unsupported: 'PHPDBG' } }, 'coverage.engine', 'PHPDBG').coverageEngine).toEqual({ unsupported: 'PHPDBG' });
   });
 
+  it('takes turbocov, the folder setting a Save As… of «Default» keeps (S16 criteria 1, 8)', () => {
+    expect(withDraftEdit(arithmetic, 'coverage.engine', 'turbocov').coverageEngine).toBe('turbocov');
+    expect(shownPresetValues(undefined, { 'coverage.engine': 'turbocov' }).coverageEngine).toBe('turbocov');
+  });
+
   it('ignores the «None» engine, which a preset cannot hold (S14 criteria 6, 14)', () => {
     expect(withDraftEdit({ ...arithmetic, coverageEngine: 'pcov' }, 'coverage.engine', 'none')).toEqual({ ...arithmetic, coverageEngine: 'pcov' });
   });

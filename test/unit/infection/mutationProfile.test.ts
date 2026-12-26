@@ -82,7 +82,7 @@ describe('containerRefusal («Mutate» on a run, criterion 2; spec S10, criterio
 
 describe('mutationCoverageSettings (criterion 1: the forced reports win over the user\'s)', () => {
   it('adds coverage-xml and drops the report flags of testo.coverage.options, keeping the rest', () => {
-    const settings = { formats: ['clover'] as const, level: 'line' as const, engine: 'xdebug' as const, options: ['--coverage-xml=build/xml', '--stop-on-failure'] };
-    expect(mutationCoverageSettings(settings)).toEqual({ formats: ['clover', 'coverage-xml'], level: 'line', engine: 'xdebug', options: ['--stop-on-failure'] });
+    const settings = { formats: ['clover'] as const, level: 'line' as const, engine: 'xdebug' as const, options: ['--coverage-xml=build/xml', '--stop-on-failure'], turbocovPaths: ['src'] };
+    expect(mutationCoverageSettings(settings)).toEqual({ formats: ['clover', 'coverage-xml'], level: 'line', engine: 'xdebug', options: ['--stop-on-failure'], turbocovPaths: ['src'] });
   });
 });

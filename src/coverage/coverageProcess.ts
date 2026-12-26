@@ -1,6 +1,6 @@
 import type { TestLocation } from '../testo/locationHint';
 import { reportCandidates, type ReportContainer } from '../testo/runFolders';
-import { coverageArguments, engineEnvironment, enginePhpArguments, engineVariables, flagReports, isBenchTarget } from './arguments';
+import { coverageArguments, coverageLevel, engineEnvironment, enginePhpArguments, engineVariables, flagReports, isBenchTarget } from './arguments';
 import type { AnnouncedReport, ContainerSide, CoverageProcess } from './coverageRun';
 import type { CoverageSettings } from './settings';
 
@@ -78,7 +78,7 @@ export function coverageProcess(input: CoverageProcessInput): CoverageProcessSta
   return {
     cwd: input.platform === 'win32' ? cwd.replace(/^[a-z](?=:)/, (drive) => drive.toUpperCase()) : cwd,
     testoArguments,
-    phpArguments: enginePhpArguments(settings.engine),
+    phpArguments: enginePhpArguments(settings, coverageLevel({ settings, testoVersion: input.testoVersion })),
     ...(environment === undefined ? {} : { environment }),
     variables: engineVariables(settings.engine),
     notes,

@@ -112,13 +112,16 @@ export const COMMAND_LINE_FIELDS = {
 /** The attributes of `<CommandLine>` in the serializer's order (`K:launch/TestoSavedConfiguration.kt`). */
 export const COMMAND_LINE_ORDER = ['parameters', 'pass_parent_envs', 'workingDirectory'] as const;
 
-const ENGINES: Readonly<Record<string, 'xdebug' | 'pcov'>> = { xdebug: 'xdebug', pcov: 'pcov' };
+const ENGINES: Readonly<Record<string, Exclude<PresetEngine, object>>> = { xdebug: 'xdebug', pcov: 'pcov', turbocov: 'turbocov' };
+
+/** The name a preset file gives each engine: IDEA's, and the Testo guide's «Turbocov», which IDEA lacks (S16 Q3). */
+const ENGINE_NAMES: Readonly<Record<Exclude<PresetEngine, object>, string>> = { xdebug: 'XDebug', pcov: 'PCov', turbocov: 'Turbocov' };
 
 /** The `coverageEngine` option of `<TestoRunnerSettings>`: IDEA's names, matched without case. */
 export const ENGINE_FIELD: AttributeField<PresetEngine> = field(
   (t) => (t === undefined ? D.coverageEngine : (ENGINES[t.toLowerCase()] ?? { unsupported: t })),
   (v) => v.coverageEngine,
-  (engine) => (engine === 'xdebug' ? 'XDebug' : engine === 'pcov' ? 'PCov' : engine.unsupported),
+  (engine) => (typeof engine === 'string' ? ENGINE_NAMES[engine] : engine.unsupported),
 );
 
 /** A list of `<TestoRunnerSettings>` and the values it holds. */

@@ -124,7 +124,7 @@ describe('a profile over the coverage settings (S11 criterion 7)', () => {
   it("runs the profile's engine over the folder's", () => {
     const folder = (key: string): unknown => ({ 'coverage.engine': 'xdebug', 'coverage.level': 'line' })[key];
     const get = profileSettings(folder, { 'coverage.engine': 'pcov' }, false);
-    const settings = coverageSettings({ formats: get('coverage.formats'), level: get('coverage.level'), engine: get('coverage.engine'), options: get('coverage.options') });
+    const settings = coverageSettings({ formats: get('coverage.formats'), level: get('coverage.level'), engine: get('coverage.engine'), options: get('coverage.options'), turbocovPaths: get('coverage.turbocovPaths') });
     expect(settings).toMatchObject({ engine: 'pcov', level: 'line' });
   });
 });
@@ -144,7 +144,7 @@ describe('processLaunch (S11 criterion 3)', () => {
   });
 
   it('puts testo.phpOptions before -dpcov.enabled=1', () => {
-    const coverage = { phpArguments: enginePhpArguments('pcov'), variables: engineVariables('pcov') };
+    const coverage = { phpArguments: enginePhpArguments({ engine: 'pcov', turbocovPaths: [] }, undefined), variables: engineVariables('pcov') };
     expect(processLaunch({ ...plain, env: {}, phpOptions: ['-dextension=pcov'], coverage }).phpOptions).toEqual(['-dextension=pcov', '-dpcov.enabled=1']);
   });
 

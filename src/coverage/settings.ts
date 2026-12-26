@@ -5,7 +5,7 @@ export type CoverageFormat = 'cobertura' | 'clover' | 'coverage-xml';
 export type CoverageLevel = 'auto' | 'line' | 'branch' | 'path';
 
 /** `testo.coverage.engine`: the PHP extension the extension enables for a coverage run (criterion 5). */
-export type CoverageEngine = 'xdebug' | 'pcov' | 'none';
+export type CoverageEngine = 'xdebug' | 'pcov' | 'turbocov' | 'none';
 
 /** The `testo.coverage.*` settings of one workspace folder, checked. */
 export interface CoverageSettings {
@@ -14,18 +14,21 @@ export interface CoverageSettings {
   readonly engine: CoverageEngine;
   /** Testo options added to a coverage run only. */
   readonly options: readonly string[];
+  /** `testo.coverage.turbocovPaths`: what turbocov collects, passed as `turbocov.collect_paths` when not empty (S16). */
+  readonly turbocovPaths: readonly string[];
 }
 
 /** The values each coverage setting takes; the form and `testo.profiles` check against the same lists. */
 export const COVERAGE_FORMATS: readonly CoverageFormat[] = ['cobertura', 'clover', 'coverage-xml'];
 export const COVERAGE_LEVELS: readonly CoverageLevel[] = ['auto', 'line', 'branch', 'path'];
-export const COVERAGE_ENGINES: readonly CoverageEngine[] = ['xdebug', 'pcov', 'none'];
+export const COVERAGE_ENGINES: readonly CoverageEngine[] = ['xdebug', 'pcov', 'turbocov', 'none'];
 
 const DEFAULTS: CoverageSettings = {
   formats: ['cobertura', 'coverage-xml'],
   level: 'auto',
   engine: 'xdebug',
   options: ['--type=!bench'],
+  turbocovPaths: [],
 };
 
 /** [raw] setting values, each outside its type replaced by its default (criterion 25). */
@@ -34,8 +37,13 @@ export function coverageSettings(raw: Readonly<Record<keyof CoverageSettings, un
     formats: [...new Set(listOf(raw.formats, (value): value is CoverageFormat => oneOf(COVERAGE_FORMATS, value), DEFAULTS.formats))],
     level: oneOf(COVERAGE_LEVELS, raw.level) ? raw.level : DEFAULTS.level,
     engine: oneOf(COVERAGE_ENGINES, raw.engine) ? raw.engine : DEFAULTS.engine,
-    options: listOf(raw.options, (value): value is string => typeof value === 'string', DEFAULTS.options),
+    options: listOf(raw.options, isString, DEFAULTS.options),
+    turbocovPaths: listOf(raw.turbocovPaths, isString, DEFAULTS.turbocovPaths),
   };
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
 }
 
 function oneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {

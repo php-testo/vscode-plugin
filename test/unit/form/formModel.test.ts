@@ -21,6 +21,7 @@ const app: FolderSnapshot = {
     'coverage.level': 'auto',
     'coverage.formats': ['cobertura', 'coverage-xml'],
     'coverage.options': ['--type=!bench'],
+    'coverage.turbocovPaths': [],
     'infection.scope': 'covered',
     'infection.threads': '',
     'infection.withUncovered': false,
@@ -99,24 +100,32 @@ describe('the Coverage and Mutation sections (criteria 12, 13, 15, 17)', () => {
     const model = new FormModel(snapshot([], []));
     const sections = model.view().sections;
     expect(sections.find((section) => section.title === 'Coverage')?.fields.map((one) => one.key)).toEqual([
-      'coverage.engine', 'coverage.level', 'coverage.formats', 'coverage.options',
+      'coverage.engine', 'coverage.turbocovPaths', 'coverage.level', 'coverage.formats', 'coverage.options',
     ]);
     expect(sections.find((section) => section.title === 'Mutation')?.fields.map((one) => one.key)).toEqual([
       'infection.scope', 'infection.gitDiffBase', 'infection.threads', 'infection.onlyCoveringTestCases', 'infection.withUncovered',
       'infection.timeoutsAsEscaped', 'infection.mutators', 'infection.staticAnalysisTool', 'infection.options',
     ]);
-    expect(field(model, 'coverage.engine').note).toBe('xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1; Testo picks the driver');
+    expect(field(model, 'coverage.engine').note).toBe(
+      'xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1, turbocov passes its paths as -dturbocov.collect_paths; Testo picks the driver',
+    );
     expect(field(model, 'infection.threads').note).toBe('--threads=<n|max>; empty leaves it to infection.json5');
     expect(field(model, 'infection.options').note).toBe('Appended to the Infection command line last, so they win over the fields above');
   });
 
   it("offers a choice key's values, and the folder's value as a profile's inherit", () => {
     const model = new FormModel(snapshot([], [{ name: 'Db' }]));
-    expect(field(model, 'coverage.engine')).toMatchObject({ kind: 'choice', value: 'pcov', options: ['xdebug', 'pcov', 'none'], inheritable: false });
+    expect(field(model, 'coverage.engine')).toMatchObject({ kind: 'choice', value: 'pcov', options: ['xdebug', 'pcov', 'turbocov', 'none'], inheritable: false });
     expect(field(model, 'infection.scope')).toMatchObject({ kind: 'choice', value: 'covered', options: ['covered', 'git-lines', 'all'] });
     selectProfile(model, 'Db');
     expect(field(model, 'coverage.engine')).toMatchObject({ value: null, placeholder: 'pcov', inheritable: true });
     expect(field(model, 'coverage.formats')).toMatchObject({ kind: 'list', options: ['cobertura', 'clover', 'coverage-xml'] });
+  });
+
+  it('holds the turbocov paths, a list empty by default, after «Preferred engine» (S16 criterion 9)', () => {
+    const model = new FormModel(snapshot([], []));
+    expect(field(model, 'coverage.turbocovPaths')).toMatchObject({ kind: 'list', label: 'turbocov paths', value: [] });
+    expect(field(model, 'coverage.turbocovPaths').note).toBe('-dturbocov.collect_paths=<paths joined with :> for engine turbocov; empty leaves it to php.ini');
   });
 
   it('writes the coverage and Infection keys a profile sets', () => {

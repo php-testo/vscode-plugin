@@ -15,7 +15,7 @@ export type FieldKey = SettingKey | FilterKey;
 /** The run-time keys the form edits (criterion 12). */
 export type SettingKey =
   | 'config' | 'runnerOptions' | 'php' | 'phpOptions' | 'executable' | 'cwd' | 'env' | 'reports.html' | 'reports.junit'
-  | 'coverage.engine' | 'coverage.level' | 'coverage.formats' | 'coverage.options'
+  | 'coverage.engine' | 'coverage.turbocovPaths' | 'coverage.level' | 'coverage.formats' | 'coverage.options'
   | 'infection.scope' | 'infection.gitDiffBase' | 'infection.threads' | 'infection.onlyCoveringTestCases'
   | 'infection.withUncovered' | 'infection.timeoutsAsEscaped' | 'infection.mutators' | 'infection.staticAnalysisTool'
   | 'infection.options';
@@ -126,7 +126,14 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Preferred engine',
     kind: 'choice',
     options: COVERAGE_ENGINES,
-    note: 'xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1; Testo picks the driver',
+    note: 'xdebug sets XDEBUG_MODE=coverage, pcov passes -dpcov.enabled=1, turbocov passes its paths as -dturbocov.collect_paths; Testo picks the driver',
+  },
+  {
+    key: 'coverage.turbocovPaths',
+    section: 'Coverage',
+    label: 'turbocov paths',
+    kind: 'list',
+    note: '-dturbocov.collect_paths=<paths joined with :> for engine turbocov; empty leaves it to php.ini',
   },
   {
     key: 'coverage.level',
@@ -134,7 +141,7 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Level',
     kind: 'choice',
     options: COVERAGE_LEVELS,
-    note: '--coverage-level=<line|branch|path>; auto leaves it to testo.php, or collects branches when Xdebug and Cobertura or Clover are on. Branch and path need Xdebug',
+    note: '--coverage-level=<line|branch|path>; auto leaves it to testo.php, or collects branches when Xdebug and Cobertura or Clover are on. Branch and path need Xdebug, or turbocov, which then gets -dturbocov.branches=1',
   },
   {
     key: 'coverage.formats',

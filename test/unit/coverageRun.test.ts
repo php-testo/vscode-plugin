@@ -47,6 +47,13 @@ function testo(index: number, extra: Partial<CoverageProcess> = {}): CoveragePro
 const notCancelled = (): boolean => false;
 
 describe('collectCoverage (criteria 7, 13, 21-24)', () => {
+  it('names turbocov.collect_paths when a turbocov run wrote no coverage (S16 criterion 7)', async () => {
+    const collected = await collectCoverage({ startedAt: STARTED, processes: [testo(0, { engine: 'turbocov' })], cancelled: notCancelled }, files({}));
+    expect(collected?.warnings).toEqual([
+      'No coverage was collected for /w. turbocov needs turbocov.collect_paths: set testo.coverage.turbocovPaths or php.ini.',
+    ]);
+  });
+
   it('maps the files of a report written in a container to the host (S10 criterion 17)', async () => {
     const container = { cwd: '/app', toHost: (file: string): string => file.replace(/^\/app(?=\/|$)/, 'd:/git/proj') };
     const absolute = '<coverage><sources><source>/app/src</source></sources><packages><package name="p"><classes><class name="m" filename="m.php"><lines><line number="1" hits="1"/></lines></class><class name="n" filename="/app/lib/n.php"><lines><line number="2" hits="1"/></lines></class></classes></package></packages></coverage>';
@@ -286,6 +293,28 @@ describe('the module probe (criterion 27)', () => {
     expect(probeVerdict({ kind: 'failed', reason: 'exit code 255' }, 'xdebug', 'php')).toEqual({
       kind: 'warn',
       message: 'Cannot list the PHP modules of php (exit code 255), so the coverage run goes on unchecked.',
+    });
+  });
+});
+
+// Spec S16, criteria 4 and 5.
+describe('the module probe for turbocov', () => {
+  it('lets the folder run when turbocov is loaded', () => {
+    expect(probeVerdict({ kind: 'listed', output: '[PHP Modules]\nCore\nturbocov\n' }, 'turbocov', 'php')).toEqual({ kind: 'run' });
+  });
+
+  it('refuses the folder when turbocov is not loaded', () => {
+    expect(probeVerdict({ kind: 'listed', output: '[PHP Modules]\nCore\npcov\n' }, 'turbocov', '/usr/bin/php')).toEqual({
+      kind: 'refuse',
+      message: 'Cannot collect coverage: turbocov is not loaded in /usr/bin/php.',
+    });
+  });
+
+  it('warns and runs when Xdebug is loaded next to turbocov', () => {
+    const output = '[PHP Modules]\nCore\nturbocov\nxdebug\n\n[Zend Modules]\nXdebug\n';
+    expect(probeVerdict({ kind: 'listed', output }, 'turbocov', '/usr/bin/php')).toEqual({
+      kind: 'warn',
+      message: 'turbocov cannot collect while Xdebug is loaded in /usr/bin/php; Testo falls back to PCOV or Xdebug.',
     });
   });
 });

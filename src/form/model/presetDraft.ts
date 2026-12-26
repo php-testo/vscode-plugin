@@ -56,7 +56,7 @@ export function shownPresetValues(preset: PresetValues | undefined, shown: Reado
   return {
     ...DEFAULT_PRESET_VALUES,
     ...(typeof config === 'string' ? { config } : {}),
-    ...(engine === 'xdebug' || engine === 'pcov' ? { coverageEngine: engine } : {}),
+    ...(engine === 'xdebug' || engine === 'pcov' || engine === 'turbocov' ? { coverageEngine: engine } : {}),
     ...(typeof level === 'string' && isLevel(level) ? { coverageLevel: level } : {}),
   };
 }
@@ -96,7 +96,7 @@ export function presetFilePath(name: string): string {
 
 function engineOf(text: string): PresetEngine {
   const lower = text.toLowerCase();
-  return lower === 'xdebug' || lower === 'pcov' ? lower : { unsupported: text };
+  return lower === 'xdebug' || lower === 'pcov' || lower === 'turbocov' ? lower : { unsupported: text };
 }
 
 function isLevel(text: string): text is CoverageLevel {
