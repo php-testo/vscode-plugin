@@ -2,7 +2,7 @@ import type { CoverageFormat, CoverageLevel } from '../../coverage/settings';
 import { DEFAULT_INFECTION_SETTINGS, type InfectionSettings } from '../infection/settings';
 
 /** A preset's coverage engine: one the extension runs, or the name of another, such as `PHPDBG` (criterion 6). */
-export type PresetEngine = 'xdebug' | 'pcov' | { readonly unsupported: string };
+export type PresetEngine = 'xdebug' | 'pcov' | 'turbocov' | { readonly unsupported: string };
 
 /**
  * What a `.run.xml` preset sets, in the extension's terms (spec S14, appendix): every value IDEA has a field for, its

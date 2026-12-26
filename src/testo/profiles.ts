@@ -61,6 +61,7 @@ const RUN_TIME_KEYS: Readonly<Record<string, Check>> = {
   'coverage.level': oneOf(...COVERAGE_LEVELS),
   'coverage.engine': oneOf(...COVERAGE_ENGINES),
   'coverage.options': isStringList,
+  'coverage.turbocovPaths': isStringList,
   'infection.scope': oneOf(...INFECTION_SCOPES),
   'infection.gitDiffBase': isString,
   'infection.threads': (value) => typeof value === 'string' && isInfectionThreads(value),

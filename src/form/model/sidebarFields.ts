@@ -76,7 +76,7 @@ export const BROWSE = '\u0000browse';
 /** What the Filter heading says while «Default» is shown (criterion 23). */
 export const FILTER_HINT = 'Filters belong to a preset: Save As… makes one.';
 
-const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', none: 'None' };
+const ENGINE_LABELS: Readonly<Record<string, string>> = { xdebug: 'Xdebug', pcov: 'PCOV', turbocov: 'Turbocov', none: 'None' };
 
 const LEVEL_LABELS: Readonly<Record<string, string>> = { auto: 'Auto', line: 'Line', branch: 'Branch', path: 'Path' };
 
@@ -170,7 +170,7 @@ function shownValue(spec: SidebarField, value: unknown): SidebarValue {
 function choicesOf(spec: SidebarField, input: SidebarInput): SidebarChoice[] | undefined {
   switch (spec.key) {
     case 'coverage.engine':
-      // A preset holds Xdebug, PCOV or an engine of its own such as PHPDBG; PhpStorm has no «None» (criterion 6).
+      // A preset holds Xdebug, PCOV, Turbocov or an engine of its own such as PHPDBG; PhpStorm has no «None» (criterion 6).
       return withCurrent(
         COVERAGE_ENGINES.filter((engine) => input.preset === undefined || engine !== 'none').map((engine) => ({ value: engine, label: ENGINE_LABELS[engine] ?? engine })),
         input.values[spec.key],

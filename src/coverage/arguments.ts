@@ -38,7 +38,7 @@ export function coverageArguments(plan: CoveragePlan): string[] {
     ({ flag, target }) =>
       `${flag}=${containerFolder === undefined ? path.join(processFolder, target) : path.posix.join(containerFolder, target)}`,
   );
-  const level = levelOf(plan);
+  const level = coverageLevel(plan);
   return [
     ...(reports.length === 0 ? ['--coverage'] : reports),
     ...(level === undefined ? [] : [`--coverage-level=${level}`]),
@@ -46,8 +46,11 @@ export function coverageArguments(plan: CoveragePlan): string[] {
   ];
 }
 
-/** The `--coverage-level` to send; `auto` is `branch` only where IDEA sends it (`K:launch/TestoCoverageArguments.kt:45-50`). */
-function levelOf({ settings, testoVersion }: CoveragePlan): string | undefined {
+/**
+ * The `--coverage-level` to send; `auto` is `branch` only where IDEA sends it (`K:launch/TestoCoverageArguments.kt:45-50`),
+ * so never for turbocov (S16 Q4).
+ */
+export function coverageLevel({ settings, testoVersion }: Pick<CoveragePlan, 'settings' | 'testoVersion'>): string | undefined {
   if (!isAtLeast(testoVersion, COVERAGE_LEVEL_TESTO)) {
     return undefined;
   }
@@ -72,9 +75,22 @@ export function flagReports(formats: readonly CoverageFormat[], processFolder: s
   }));
 }
 
-/** The PHP arguments, before the Testo script, that enable [engine] (criterion 5). */
-export function enginePhpArguments(engine: CoverageEngine): string[] {
-  return engine === 'pcov' ? ['-dpcov.enabled=1'] : [];
+/**
+ * The PHP arguments, before the Testo script, that enable the engine of [settings] (criterion 5); [level] is the
+ * `--coverage-level` sent. turbocov reads its paths and its branch mode only at PHP startup (S16 criteria 2, 3).
+ */
+export function enginePhpArguments(settings: Pick<CoverageSettings, 'engine' | 'turbocovPaths'>, level: string | undefined): string[] {
+  switch (settings.engine) {
+    case 'pcov':
+      return ['-dpcov.enabled=1'];
+    case 'turbocov':
+      return [
+        ...(settings.turbocovPaths.length === 0 ? [] : [`-dturbocov.collect_paths=${settings.turbocovPaths.join(':')}`]),
+        ...(level === 'branch' || level === 'path' ? ['-dturbocov.branches=1'] : []),
+      ];
+    default:
+      return [];
+  }
 }
 
 /** The variables the extension sets for PHP for [engine]: `XDEBUG_MODE=coverage` for Xdebug; else none. */

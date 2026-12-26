@@ -132,6 +132,16 @@ describe('readConfiguration (S14 criterion 3, the appendix table)', () => {
     ]);
   });
 
+  it('reads Turbocov in any case and writes it as Turbocov (S16 criterion 8)', () => {
+    const engine = (value: string): PresetValues['coverageEngine'] =>
+      read(`<configuration><TestoRunnerSettings><option name="coverageEngine" value="${value}" /></TestoRunnerSettings></configuration>`).coverageEngine;
+    expect([engine('Turbocov'), engine('TURBOCOV'), engine('turbocov')]).toEqual(['turbocov', 'turbocov', 'turbocov']);
+
+    const xml = writeXml(writeConfiguration({ ...read('<configuration />'), coverageEngine: 'turbocov' }, CONTEXT));
+    expect(xml).toContain('<option name="coverageEngine" value="Turbocov" />');
+    expect(read(xml).coverageEngine).toBe('turbocov');
+  });
+
   it('gives the default for a value outside its choices', () => {
     const values = read(
       '<configuration><TestoRunnerSettings coverage_level="deep" infection_scope="nearby" infection_threads="lots" log_html="yes" /></configuration>',

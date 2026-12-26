@@ -12,7 +12,8 @@ describe('editOf (S12 criteria 21, 22)', () => {
 
   it('writes the engine and the level only when the setting takes them', () => {
     expect(editOf('coverage.engine', 'pcov')).toEqual({ value: 'pcov' });
-    expect(editOf('coverage.engine', 'phpdbg')).toEqual({ reason: 'phpdbg is not one of xdebug, pcov, none.' });
+    expect(editOf('coverage.engine', 'turbocov')).toEqual({ value: 'turbocov' });
+    expect(editOf('coverage.engine', 'phpdbg')).toEqual({ reason: 'phpdbg is not one of xdebug, pcov, turbocov, none.' });
     expect(editOf('coverage.level', 'branch')).toEqual({ value: 'branch' });
     expect(editOf('coverage.level', 'full')).toEqual({ reason: 'full is not one of auto, line, branch, path.' });
   });

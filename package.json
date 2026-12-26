@@ -1788,16 +1788,27 @@
           "enum": [
             "xdebug",
             "pcov",
+            "turbocov",
             "none"
           ],
           "enumDescriptions": [
             "Set XDEBUG_MODE=coverage.",
             "Pass -dpcov.enabled=1 to PHP.",
+            "Pass testo.coverage.turbocovPaths to PHP as -dturbocov.collect_paths, and -dturbocov.branches=1 at level branch or path. Needs testo/codecov 0.2.7 or later.",
             "Enable no engine."
           ],
           "default": "xdebug",
           "scope": "resource",
           "description": "The PHP extension a coverage run enables. Testo picks the driver itself."
+        },
+        "testo.coverage.turbocovPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "The folders and files turbocov collects, passed to PHP as -dturbocov.collect_paths joined with a colon. Empty: php.ini keeps its own turbocov.collect_paths."
         },
         "testo.coverage.options": {
           "type": "array",

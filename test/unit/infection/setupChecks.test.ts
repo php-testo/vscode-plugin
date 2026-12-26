@@ -122,6 +122,11 @@ describe('setupChecks (S13 criterion 12)', () => {
     expect(unlisted[0]?.passed).toBe(false);
   });
 
+  it('names turbocov when it is loaded (S16 criterion 6)', () => {
+    const checks = setupChecks(probe(EVERYTHING, { engine: 'turbocov', php: '/usr/bin/php', modules: { kind: 'listed', output: 'turbocov\n' } }));
+    expect(checks[0]).toMatchObject({ passed: true, text: 'Coverage driver: turbocov is loaded in /usr/bin/php' });
+  });
+
   it('does not check a driver when testo.coverage.engine is none', () => {
     const checks = setupChecks(probe(EVERYTHING, { engine: 'none', modules: undefined }));
     expect(checks[0]).toMatchObject({ passed: true, text: 'Coverage driver: not checked, testo.coverage.engine is none' });

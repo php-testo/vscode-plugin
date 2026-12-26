@@ -153,10 +153,14 @@ async function freshReport(
 /** The warning of criterion 21 for each folder whose processes all ran Testo with a report flag and wrote no report. */
 function missingReports(processes: readonly CoverageProcess[], foldersWithReport: ReadonlySet<string>): string[] {
   const folders = [...new Set(processes.map((process) => process.folder))];
-  return folders
-    .filter((folder) => {
-      const own = processes.filter((process) => process.folder === folder);
-      return own.every((process) => process.ran) && own.some((process) => process.reports.length > 0) && !foldersWithReport.has(folder);
-    })
-    .map((folder) => `No coverage was collected for ${folder}. Testo needs Xdebug with XDEBUG_MODE=coverage, PCOV, or turbocov.`);
+  return folders.flatMap((folder) => {
+    const own = processes.filter((process) => process.folder === folder);
+    if (!own.every((process) => process.ran) || !own.some((process) => process.reports.length > 0) || foldersWithReport.has(folder)) {
+      return [];
+    }
+    const why = own.some((process) => process.engine === 'turbocov')
+      ? 'turbocov needs turbocov.collect_paths: set testo.coverage.turbocovPaths or php.ini.'
+      : 'Testo needs Xdebug with XDEBUG_MODE=coverage, PCOV, or turbocov.';
+    return [`No coverage was collected for ${folder}. ${why}`];
+  });
 }

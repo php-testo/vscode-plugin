@@ -17,7 +17,13 @@ export type ProbeVerdict =
 const MODULES: Readonly<Record<Exclude<CoverageEngine, 'none'>, { module: string; name: string }>> = {
   xdebug: { module: 'xdebug', name: 'Xdebug' },
   pcov: { module: 'pcov', name: 'PCOV' },
+  turbocov: { module: 'turbocov', name: 'turbocov' },
 };
+
+/** The name shown of [engine]: Xdebug, PCOV or turbocov. */
+export function engineName(engine: Exclude<CoverageEngine, 'none'>): string {
+  return MODULES[engine].name;
+}
 
 /** The lower-case module names `php -m` lists, its section headers left out. */
 export function listedModules(output: string): Set<string> {
@@ -29,14 +35,18 @@ export function listedModules(output: string): Set<string> {
   );
 }
 
-/** The verdict of criterion 27 on the probe of [php] for [engine]. */
+/** The verdict of criterion 27 on the probe of [php] for [engine]; turbocov next to Xdebug warns (S16 criterion 5). */
 export function probeVerdict(result: ProbeResult, engine: Exclude<CoverageEngine, 'none'>, php: string): ProbeVerdict {
   switch (result.kind) {
     case 'listed': {
       const { module, name } = MODULES[engine];
-      return listedModules(result.output).has(module)
-        ? { kind: 'run' }
-        : { kind: 'refuse', message: `Cannot collect coverage: ${name} is not loaded in ${php}.` };
+      const modules = listedModules(result.output);
+      if (!modules.has(module)) {
+        return { kind: 'refuse', message: `Cannot collect coverage: ${name} is not loaded in ${php}.` };
+      }
+      return engine === 'turbocov' && modules.has('xdebug')
+        ? { kind: 'warn', message: `turbocov cannot collect while Xdebug is loaded in ${php}; Testo falls back to PCOV or Xdebug.` }
+        : { kind: 'run' };
     }
     case 'cannotStart':
       return { kind: 'refuse', message: `Could not start ${php}: ${result.reason}. Set testo.php to the PHP interpreter.` };

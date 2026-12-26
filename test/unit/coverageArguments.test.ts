@@ -1,13 +1,13 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { coverageArguments, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from '../../src/coverage/arguments';
+import { coverageArguments, coverageLevel, engineEnvironment, enginePhpArguments, flagReports, isBenchTarget } from '../../src/coverage/arguments';
 import { coverageSettings, type CoverageSettings } from '../../src/coverage/settings';
 
 const P = path.join('/storage', 'runs', '1', 'p0');
 const COBERTURA = `--coverage-cobertura=${path.join(P, 'cobertura.xml')}`;
 const CLOVER = `--coverage-clover=${path.join(P, 'clover.xml')}`;
 const XML = `--coverage-xml=${path.join(P, 'coverage-xml')}`;
-const DEFAULTS = coverageSettings({ formats: undefined, level: undefined, engine: undefined, options: undefined });
+const DEFAULTS = coverageSettings({ formats: undefined, level: undefined, engine: undefined, options: undefined, turbocovPaths: undefined });
 
 function args(settings: Partial<CoverageSettings>, version: string | null = '0.10.41', benchTarget = false): string[] {
   const testoVersion = version ?? undefined;
@@ -83,7 +83,7 @@ describe('coverageArguments', () => {
   });
 
   it('adds no Xdebug debug argument (criterion 6)', () => {
-    const all = [...args({ formats: ['clover', 'cobertura', 'coverage-xml'] }), ...enginePhpArguments('xdebug'), ...enginePhpArguments('pcov')];
+    const all = [...args({ formats: ['clover', 'cobertura', 'coverage-xml'] }), ...enginePhpArguments(DEFAULTS, 'branch'), ...enginePhpArguments({ ...DEFAULTS, engine: 'pcov' }, 'branch')];
     expect(all.filter((each) => /xdebug\.mode=debug|XDEBUG_SESSION|start_with_request/.test(each))).toEqual([]);
   });
 });
@@ -101,15 +101,42 @@ describe('flagReports', () => {
 
 describe('the engine', () => {
   it('enables PCOV before the Testo script and Xdebug through XDEBUG_MODE', () => {
-    expect(enginePhpArguments('pcov')).toEqual(['-dpcov.enabled=1']);
-    expect(enginePhpArguments('xdebug')).toEqual([]);
-    expect(enginePhpArguments('none')).toEqual([]);
+    expect(enginePhpArguments({ ...DEFAULTS, engine: 'pcov' }, undefined)).toEqual(['-dpcov.enabled=1']);
+    expect(enginePhpArguments({ ...DEFAULTS, engine: 'xdebug' }, undefined)).toEqual([]);
+    expect(enginePhpArguments({ ...DEFAULTS, engine: 'none' }, undefined)).toEqual([]);
   });
 
   it('sets XDEBUG_MODE=coverage over the inherited environment for xdebug only', () => {
     expect(engineEnvironment('xdebug', { PATH: '/bin', XDEBUG_MODE: 'debug' })).toEqual({ PATH: '/bin', XDEBUG_MODE: 'coverage' });
     expect(engineEnvironment('pcov', { PATH: '/bin' })).toBeUndefined();
     expect(engineEnvironment('none', { PATH: '/bin' })).toBeUndefined();
+    expect(engineEnvironment('turbocov', { PATH: '/bin' })).toBeUndefined();
+  });
+});
+
+// Spec S16, criteria 2 and 3: turbocov reads turbocov.collect_paths and turbocov.branches only at PHP startup.
+describe('the engine turbocov', () => {
+  const turbocov = (turbocovPaths: string[]): CoverageSettings => ({ ...DEFAULTS, engine: 'turbocov', turbocovPaths });
+
+  it('passes the paths joined with a colon, and neither PCOV nor Xdebug', () => {
+    expect(enginePhpArguments(turbocov(['src', 'lib/Core']), undefined)).toEqual(['-dturbocov.collect_paths=src:lib/Core']);
+    expect(enginePhpArguments(turbocov(['/app/src']), 'line')).toEqual(['-dturbocov.collect_paths=/app/src']);
+  });
+
+  it('passes no collect_paths when the paths are empty, so php.ini keeps its own', () => {
+    expect(enginePhpArguments(turbocov([]), undefined)).toEqual([]);
+  });
+
+  it('turns branches on at level branch or path only', () => {
+    expect(enginePhpArguments(turbocov(['src']), 'branch')).toEqual(['-dturbocov.collect_paths=src', '-dturbocov.branches=1']);
+    expect(enginePhpArguments(turbocov(['src']), 'path')).toEqual(['-dturbocov.collect_paths=src', '-dturbocov.branches=1']);
+    expect(enginePhpArguments(turbocov([]), 'branch')).toEqual(['-dturbocov.branches=1']);
+  });
+
+  it('sends no level on auto, even with Cobertura or Clover', () => {
+    const settings = { ...turbocov(['src']), formats: ['cobertura', 'clover'] as const };
+    expect(coverageLevel({ settings, testoVersion: '0.10.41' })).toBeUndefined();
+    expect(coverageLevel({ settings: { ...settings, level: 'branch' }, testoVersion: '0.10.41' })).toBe('branch');
   });
 });
 

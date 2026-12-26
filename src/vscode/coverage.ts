@@ -23,6 +23,7 @@ export function readCoverageSettings(scope: vscode.Uri | undefined, values?: Pro
     level: get('coverage.level'),
     engine: get('coverage.engine'),
     options: get('coverage.options'),
+    turbocovPaths: get('coverage.turbocovPaths'),
   });
 }
 
