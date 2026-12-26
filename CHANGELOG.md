@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.2.0](https://github.com/php-testo/vscode-plugin/compare/1.1.0...1.2.0) (2026-12-26)
+
+
+### Features
+
+* **coverage:** the Explorer menu offers Run Testo Tests with Coverage, and the editor title run menu of a test file offers Run Testo Tests in File with Coverage ([ab698e9](https://github.com/php-testo/vscode-plugin/commit/ab698e921de7335f09c2c27d0859c56a9391404d))
+* **history:** a Rerun submenu on a history row and in the Tests view title reruns the run as a plain run, with the debugger, with coverage or with mutation ([e5284d6](https://github.com/php-testo/vscode-plugin/commit/e5284d6be8bf4dd524bd6401b47c83754e10b8a6))
+* **mutation:** a collapsible Mutation Runs view under Mutations lists every kept and running mutation run, and a click shows it ([e1380b8](https://github.com/php-testo/vscode-plugin/commit/e1380b818fdd94c8515fc9887610c30c00cce18d))
+* **mutation:** a mutation start that finds Infection missing or the run not ready, or Infection exiting before its first mutant, explains why and offers Check Setup and Show Output, and names a missing Testo adapter ([17b8fe2](https://github.com/php-testo/vscode-plugin/commit/17b8fe2c0fd265fabee05754f74bb1e69bd1cdc6))
+* **mutation:** a right-click on a run in the Mutation Runs view pins or unpins it, opens its mutation report, reruns mutation testing of its process or selects its Testo run in History ([f1daf5c](https://github.com/php-testo/vscode-plugin/commit/f1daf5c0f2acca9013ea045042fbf9182a276e82))
+* **mutation:** Mutate is offered only for Coverage and Mutation runs, which wrote the coverage it needs ([17b8fe2](https://github.com/php-testo/vscode-plugin/commit/17b8fe2c0fd265fabee05754f74bb1e69bd1cdc6))
+* **mutation:** the Mutations view lists what mutation testing needs and fixes what is missing: it installs Infection with composer, creates infection.json5 and runs all tests with Mutation ([17b8fe2](https://github.com/php-testo/vscode-plugin/commit/17b8fe2c0fd265fabee05754f74bb1e69bd1cdc6))
+* **panel:** Run All Tests in the Tests view toolbar is a split button that also debugs, covers, mutates or picks a named configuration, and a new Rerun split button repeats the shown run in its own mode or as a plain run, with the debugger, coverage or mutation ([0b7fbff](https://github.com/php-testo/vscode-plugin/commit/0b7fbffa57b71c1903e87ced181cf0b9624f6340))
+* **presets:** Testo run configurations PhpStorm stores as .run.xml files show in the Test Explorer run menus and run with their own values, the PHP interpreter they name mapped by testo.phpInterpreters ([537fac3](https://github.com/php-testo/vscode-plugin/commit/537fac3bdb245a9b0668aebba55dba44d4c5055c))
+* **settings:** a PhpStorm run preset edited in the Settings view is saved back to its .run.xml file, saved as a new preset or deleted, and leaving an edited preset asks to save it ([82cc095](https://github.com/php-testo/vscode-plugin/commit/82cc0956e5969ee5b2fd7d020e20c71a512d38e2))
+* **settings:** a Preset dropdown in the Settings view makes a PhpStorm run preset active for its folder and shows its values, and the quick options become the PHP interpreter, configuration file, coverage engine and level, and the filters ([ff33049](https://github.com/php-testo/vscode-plugin/commit/ff330492b06ecce14122c53b91b97ce8346f011d))
+* **settings:** each Testo lens (run, history, covering tests) can be switched off per folder, also under «Editor» in the Settings section of the Testo sidebar ([47d0a93](https://github.com/php-testo/vscode-plugin/commit/47d0a93d65c9da7d4f6249a71445e74c2f6c6ba2))
+
+
+### Bug Fixes
+
+* **form:** checkboxes of the run configuration form sit at the left of their column instead of in its middle ([d084d49](https://github.com/php-testo/vscode-plugin/commit/d084d494e12752265cc600b208607eaa0e35e021))
+* **panel:** the run time's breakdown opens inside the Tests view instead of running past its right edge and cutting its values off ([4c742cc](https://github.com/php-testo/vscode-plugin/commit/4c742ccc74c201724a1f8025f8977098fef75d90))
+* **run:** a PHP that cannot start is also shown as an error notification, not only in the run output ([e506f10](https://github.com/php-testo/vscode-plugin/commit/e506f10c2318a7f53d234670f3cb070eebf57560))
+* **run:** tests, coverage checks, the testo task and mutation testing start when testo.php, or php on the PATH, is a .bat or .cmd wrapper ([e506f10](https://github.com/php-testo/vscode-plugin/commit/e506f10c2318a7f53d234670f3cb070eebf57560))
+
 ## [1.1.0](https://github.com/php-testo/vscode-plugin/compare/1.0.0...1.1.0) (2026-12-25)
 
 
