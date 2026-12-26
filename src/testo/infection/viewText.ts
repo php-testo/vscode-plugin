@@ -144,7 +144,12 @@ export interface MutantTooltipContext {
   readonly applied: boolean;
   readonly changed: boolean;
   readonly tests?: MutantTests;
+  /** Its run ended without its result, and no rerun judges it now (#673). */
+  readonly unfinished?: boolean;
 }
+
+/** The tooltip's status line of a mutant an ended run left without a result. */
+const UNFINISHED_TEXT = 'Unfinished: the run ended before its result';
 
 /** `B:222`. */
 export const FILE_CHANGED_TEXT =
@@ -152,7 +157,7 @@ export const FILE_CHANGED_TEXT =
 
 /** A mutant's tooltip (criterion 16; `KI:TestoMutationPanel.kt:390-414`, `B:203-207,215`); its output is «Show Output»'s. */
 export function mutantTooltip(mutant: Mutant, context: MutantTooltipContext): string {
-  const lines = [mutant.mutatorClass, mutant.status === undefined ? 'Running' : STATUS_LABELS[mutant.status]];
+  const lines = [mutant.mutatorClass, mutant.status !== undefined ? STATUS_LABELS[mutant.status] : context.unfinished === true ? UNFINISHED_TEXT : 'Running'];
   if (mutant.previousStatus !== undefined && mutant.previousStatus !== mutant.status) {
     lines.push(`Before the rerun: ${STATUS_LABELS[mutant.previousStatus]}`);
   }

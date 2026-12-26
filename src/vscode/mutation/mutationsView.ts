@@ -9,7 +9,7 @@ import { CoveringTestIndex, killingTests, sourceCoverageXml } from '../../testo/
 import { isUnder } from '../../testo/infection/runFiles';
 import { ShownRunFiles } from '../../testo/infection/shownRunFiles';
 import { isRunning, statusIcon, viewMessage, type ShownMutationRun } from '../../testo/infection/shownRun';
-import { mutantParent, mutationChildren, mutationRoots, rowId, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
+import { isUnfinished, mutantParent, mutationChildren, mutationRoots, rowId, type MutationGrouping, type MutationViewOptions, type MutationViewRow } from '../../testo/infection/view';
 import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText';
 import type { RerunState } from '../../testo/infection/activeReruns';
 import { isSetupRow, type MutationSetup, type SetupTreeRow } from './mutationSetup';
@@ -292,6 +292,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
       applied: this.files.appliedMutants().has(mutant.nodeId),
       changed: this.changed.has(mutant.file),
       tests: this.testsOf(mutant),
+      unfinished: isUnfinished(mutant, this.options),
     });
   }
 

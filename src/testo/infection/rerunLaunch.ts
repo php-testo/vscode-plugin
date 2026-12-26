@@ -13,7 +13,7 @@ import type { InfectionSettings } from './settings';
 import { MutationStream } from './stream';
 import { parseTextLog } from './textLog';
 
-/** A rerun of finished mutants of a kept mutation run (spec S9, criterion 18; `KI:TestoMutationService.kt:273-391`). */
+/** A rerun of mutants of a kept mutation run (spec S9, criterion 18; `KI:TestoMutationService.kt:273-391`). */
 export interface RerunSpec {
   readonly archive: MutationArchive;
   /** The Testo run folder, `runs/<id>`. */
@@ -69,12 +69,12 @@ interface Running {
 }
 
 /**
- * Reruns the finished [RerunSpec.targets] one process per {@link rerunUnits} entry, each into its own `reruns/<ms>/`
+ * Reruns [RerunSpec.targets], finished or left unfinished by their run (#673), one process per {@link rerunUnits} entry, each into its own `reruns/<ms>/`
  * without HTML, and updates them in place; stops at the first failure, and rewrites the run's summary at the end.
  */
 export function rerunMutants(spec: RerunSpec): MutantRerun {
-  const targets = [...new Set(spec.targets)].filter((mutant) => mutant.finished);
-  const before = new Map(targets.map((mutant) => [mutant, { status: mutant.status, previous: mutant.previousStatus }]));
+  const targets = [...new Set(spec.targets)];
+  const before = new Map(targets.map((mutant) => [mutant, { status: mutant.status, previous: mutant.previousStatus, finished: mutant.finished }]));
   targets.forEach(restartMutant);
   spec.onChange?.();
   const state = { stopRequested: false };
@@ -184,7 +184,10 @@ function coveredSourcesOf(reports: ProcessReports): string[] {
   }
 }
 
-function restore(mutant: Mutant, was: { readonly status: MutantStatus | undefined; readonly previous: MutantStatus | undefined } | undefined): void {
+function restore(
+  mutant: Mutant,
+  was: { readonly status: MutantStatus | undefined; readonly previous: MutantStatus | undefined; readonly finished: boolean } | undefined,
+): void {
   if (was?.status === undefined) {
     delete mutant.status;
   } else {
@@ -195,7 +198,7 @@ function restore(mutant: Mutant, was: { readonly status: MutantStatus | undefine
   } else {
     mutant.previousStatus = was.previous;
   }
-  mutant.finished = true;
+  mutant.finished = was?.finished ?? true;
 }
 
 /** How one unit ended: [failure] when Infection did not answer (its folder discarded), [unconfirmed] for a stop not confirmed. */

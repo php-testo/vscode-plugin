@@ -106,6 +106,32 @@ describe('the Mutations view rows (spec S9, criterion 13)', () => {
     expect(mutationChildren(run, roots[0] ?? killed, options)[0]?.icon).toBe('running');
   });
 
+  // #673: Infection crashed mid-run and left mutants without a result; the group said «Running» with a spinner.
+  it('groups the mutants an ended run left without a status as Unfinished, the group and its rows with the same icon', () => {
+    const run = sampleRun();
+    run.files[1]?.mutants.push(mutant('/app/src/A.php', 'Minus', 80), mutant('/app/src/A.php', 'Throw_', 90));
+    const options: MutationViewOptions = { ...OPTIONS, grouping: 'status' };
+    const roots = mutationRoots(run, options);
+    expect(text(roots)).toEqual(['Unfinished | 2', 'Killed | 2', 'Escaped | 1', 'Not covered | 1']);
+    const unfinished = roots[0];
+    if (unfinished === undefined) {
+      throw new Error('no Unfinished row');
+    }
+    expect(unfinished.icon).toBe('unfinished');
+    expect(mutationChildren(run, unfinished, options).map((row) => row.icon)).toEqual(['unfinished', 'unfinished']);
+
+    const minus = run.mutants.find((each) => each.mutator === 'Minus');
+    if (minus === undefined) {
+      throw new Error('no Minus mutant');
+    }
+    const rerunning: MutationViewOptions = { ...options, rerunning: new Set([minus.nodeId]) };
+    const rows = mutationRoots(run, rerunning);
+    expect(text(rows)).toEqual(['Running | 1', 'Unfinished | 1', 'Killed | 2', 'Escaped | 1', 'Not covered | 1']);
+    expect(rows.slice(0, 2).map((row) => row.icon)).toEqual(['running', 'unfinished']);
+    expect(text(mutationChildren(run, rows[0] ?? unfinished, rerunning))).toEqual(['Minus · A.php | line 9']);
+    expect(mutantParent(run, minus, rerunning)?.label).toBe('Running');
+  });
+
   it('marks a file changed since the run, and an applied mutant as applied', () => {
     const run = sampleRun();
     const applied = run.files[0]?.mutants[0]?.nodeId ?? '';

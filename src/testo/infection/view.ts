@@ -66,6 +66,12 @@ export const STATUS_LABELS: Readonly<Record<MutantStatus, string>> = {
 
 /** `B:234`. */
 const RUNNING = 'Running';
+/** Mutants a run that ended left without a result: Infection stopped or crashed while judging them (#673). */
+const UNFINISHED = 'Unfinished';
+/** The status group key of {@link UNFINISHED}; `''` is the key of the mutants being judged now. */
+const UNFINISHED_KEY = 'unfinished';
+/** The order of the status groups: the mutants without a status first. */
+const GROUP_ORDER: readonly string[] = ['', UNFINISHED_KEY, ...STATUS_ORDER];
 /** `B:228`. */
 export const CHANGED_TEXT = 'changed since the run';
 
@@ -78,11 +84,8 @@ export function mutationRoots(run: MutationRun, options: MutationViewOptions): M
       .sort((a, b) => compare(a.name, b.name))
       .map((file) => fileRow(file, options));
   }
-  const keys = [...new Set(run.mutants.filter((each) => shown(each, options)).map((each) => groupKey(each, grouping)))];
-  const sorted =
-    grouping === 'mutator'
-      ? keys.sort(compare)
-      : keys.sort((a, b) => STATUS_ORDER.indexOf(a as MutantStatus) - STATUS_ORDER.indexOf(b as MutantStatus));
+  const keys = [...new Set(run.mutants.filter((each) => shown(each, options)).map((each) => groupKey(each, grouping, options)))];
+  const sorted = grouping === 'mutator' ? keys.sort(compare) : keys.sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
   return sorted.map((key) => groupRow(run, grouping, key, options));
 }
 
@@ -108,13 +111,26 @@ function shown(mutant: Mutant, options: MutationViewOptions): boolean {
   return (!options.escapedOnly || escapedOrWas) && !options.hiddenMutators.has(mutant.mutator);
 }
 
-/** A status group's key is the status, or `''` for mutants without one yet. */
-function groupKey(mutant: Mutant, grouping: 'mutator' | 'status'): string {
-  return grouping === 'mutator' ? mutant.mutator : (mutant.status ?? '');
+/** A status group's key is the status, `''` for mutants being judged now, {@link UNFINISHED_KEY} for those left without one. */
+function groupKey(mutant: Mutant, grouping: 'mutator' | 'status', options: MutationViewOptions): string {
+  if (grouping === 'mutator') {
+    return mutant.mutator;
+  }
+  return mutant.status ?? (isJudged(mutant, options) ? '' : UNFINISHED_KEY);
+}
+
+/** Whether [mutant] has no result and nothing judges it now: its run ended before its result (#673). */
+export function isUnfinished(mutant: Mutant, options: MutationViewOptions): boolean {
+  return mutant.status === undefined && !isJudged(mutant, options);
+}
+
+/** Whether Infection is judging [mutant] now: its run or its rerun is going on. */
+function isJudged(mutant: Mutant, options: MutationViewOptions): boolean {
+  return options.running || options.rerunning.has(mutant.nodeId);
 }
 
 function groupMutants(run: MutationRun, grouping: 'mutator' | 'status', key: string, options: MutationViewOptions): Mutant[] {
-  return run.mutants.filter((each) => shown(each, options) && groupKey(each, grouping) === key);
+  return run.mutants.filter((each) => shown(each, options) && groupKey(each, grouping, options) === key);
 }
 
 function fileRow(file: MutatedFile, options: MutationViewOptions): MutationViewRow {
@@ -133,11 +149,16 @@ function fileRow(file: MutatedFile, options: MutationViewOptions): MutationViewR
 function groupRow(run: MutationRun, grouping: 'mutator' | 'status', key: string, options: MutationViewOptions): MutationViewRow {
   const mutants = groupMutants(run, grouping, key, options);
   const escaped = mutants.filter((each) => each.status === 'escaped').length;
-  const status = grouping === 'status' && key !== '' ? (key as MutantStatus) : undefined;
-  const label = grouping === 'mutator' ? key : status === undefined ? RUNNING : STATUS_LABELS[status];
   const description = [...(escaped > 0 && grouping !== 'status' ? [`${String(escaped)} escaped`] : []), String(mutants.length)];
-  const icon: MutationRowIcon = grouping === 'mutator' ? 'mutator' : (status ?? 'running');
-  return { kind: 'group', grouping, key, label, description, icon };
+  if (grouping === 'mutator') {
+    return { kind: 'group', grouping, key, label: key, description, icon: 'mutator' };
+  }
+  if (key === '' || key === UNFINISHED_KEY) {
+    const running = key === '';
+    return { kind: 'group', grouping, key, label: running ? RUNNING : UNFINISHED, description, icon: running ? 'running' : 'unfinished' };
+  }
+  const status = key as MutantStatus;
+  return { kind: 'group', grouping, key, label: STATUS_LABELS[status], description, icon: status };
 }
 
 function mutantRow(run: MutationRun, mutant: Mutant, options: MutationViewOptions): MutationViewRow {
@@ -162,7 +183,7 @@ function mutantRow(run: MutationRun, mutant: Mutant, options: MutationViewOption
     ...(statusText === undefined ? [] : [statusText]),
     ...(mark === undefined ? [] : [mark]),
   ];
-  const icon: MutationRowIcon = status ?? (options.running || options.rerunning.has(mutant.nodeId) ? 'running' : 'unfinished');
+  const icon: MutationRowIcon = status ?? (isJudged(mutant, options) ? 'running' : 'unfinished');
   return { kind: 'mutant', mutant, label, description, icon };
 }
 

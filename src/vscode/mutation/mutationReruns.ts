@@ -43,17 +43,16 @@ export class MutationReruns {
   }
 
   /**
-   * Reruns the finished [targets] of the shown run. Not while Infection mutates it or its stop is unconfirmed (criterion
-   * 9), nor while another rerun of it goes on.
+   * Reruns [targets] of the shown run, those its run left unfinished too (#673). Not while Infection mutates it or its
+   * stop is unconfirmed (criterion 9), nor while another rerun of it goes on.
    */
   async rerun(targets: readonly Mutant[]): Promise<void> {
     const shown = this.view.shown;
-    const finished = targets.filter((mutant) => mutant.finished);
-    if (shown === undefined || !canRerun(shown, this.active.has(shown.dir)) || finished.length === 0) {
+    if (shown === undefined || !canRerun(shown, this.active.has(shown.dir)) || targets.length === 0) {
       return;
     }
     let report: () => void = () => undefined;
-    const started = await this.starter.rerun(shown.dir, shown.run, finished, () => {
+    const started = await this.starter.rerun(shown.dir, shown.run, targets, () => {
       report();
       this.view.refresh();
     });
@@ -61,8 +60,8 @@ export class MutationReruns {
       return;
     }
     const { rerun, title, lingering } = started;
-    const progressText = rerunProgress(finished, title);
-    this.active.start(shown.dir, rerun, new Set(finished.map((mutant) => mutant.nodeId)));
+    const progressText = rerunProgress(targets, title);
+    this.active.start(shown.dir, rerun, new Set(targets.map((mutant) => mutant.nodeId)));
     this.view.refresh();
     void rerun.released.then(() => {
       this.active.released(shown.dir, rerun);
