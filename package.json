@@ -788,6 +788,11 @@
           "group": "navigation@3"
         },
         {
+          "submenu": "testo.rerunAs",
+          "when": "testo.enabled && view == testo.results && (testo.panel.replay || testo.panel.complete)",
+          "group": "1_rerun@1"
+        },
+        {
           "command": "testo.history.keep",
           "when": "testo.enabled && view == testo.results && testo.panel.run",
           "group": "retention@1"
@@ -951,27 +956,27 @@
         {
           "command": "testo.coveragePath",
           "when": "testo.enabled && (explorerResourceIsFolder || resourceExtname == .php)",
-          "group": "testo@1"
+          "group": "testo@2"
         },
         {
           "command": "testo.newTest",
           "when": "testo.enabled && explorerResourceIsFolder",
-          "group": "testo@2"
+          "group": "testo@3"
         },
         {
           "command": "testo.newTestForClass",
           "when": "testo.enabled && resourceExtname == .php",
-          "group": "testo@3"
+          "group": "testo@4"
         },
         {
           "command": "testo.mutateFile",
           "when": "testo.enabled && !explorerResourceIsFolder && resourcePath in testo.mutate.targets",
-          "group": "testo@4"
+          "group": "testo@5"
         },
         {
           "command": "testo.mutateFolder",
           "when": "testo.enabled && explorerResourceIsFolder && resourcePath in testo.mutate.targets",
-          "group": "testo@4"
+          "group": "testo@5"
         }
       ],
       "editor/context": [
@@ -1332,7 +1337,7 @@
           "group": "2_mutation@3"
         },
         {
-          "command": "testo.history.repeat",
+          "submenu": "testo.rerunAs",
           "when": "testo.enabled && view == testo.history && viewItem =~ /^testoRun-/",
           "group": "1_run@2"
         },
@@ -1477,6 +1482,28 @@
           "command": "testo.mutations.groupByStatus",
           "when": "testo.enabled",
           "group": "1_grouping@3"
+        }
+      ],
+      "testo.rerunAs": [
+        {
+          "command": "testo.rerun.run",
+          "when": "testo.enabled",
+          "group": "1_rerun@1"
+        },
+        {
+          "command": "testo.rerun.debug",
+          "when": "testo.enabled",
+          "group": "1_rerun@2"
+        },
+        {
+          "command": "testo.rerun.coverage",
+          "when": "testo.enabled",
+          "group": "1_rerun@3"
+        },
+        {
+          "command": "testo.rerun.mutation",
+          "when": "testo.enabled",
+          "group": "1_rerun@4"
         }
       ]
     },
@@ -1893,6 +1920,11 @@
         "id": "testo.mutations.groupBy",
         "label": "Group By",
         "icon": "$(list-tree)"
+      },
+      {
+        "id": "testo.rerunAs",
+        "label": "Rerun",
+        "icon": "$(debug-rerun)"
       }
     ]
   },

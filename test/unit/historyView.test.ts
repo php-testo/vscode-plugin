@@ -11,7 +11,8 @@ interface View {
 }
 
 interface MenuEntry {
-  readonly command: string;
+  readonly command?: string;
+  readonly submenu?: string;
   readonly when?: string;
 }
 
@@ -35,7 +36,7 @@ function containersOf(id: string): string[] {
 function commandsIn(menu: string): string[] {
   return (menus[menu] ?? [])
     .filter((entry) => entry.when?.includes('view == testo.history') === true)
-    .map((entry) => entry.command);
+    .map((entry) => entry.command ?? entry.submenu ?? '');
 }
 
 describe('history view in the Testo container (S12 criterion 16)', () => {
@@ -57,6 +58,8 @@ describe('history view in the Testo container (S12 criterion 16)', () => {
       new Set([
         'testo.history.replay',
         'testo.history.repeat',
+        // S13 criterion 10: «Rerun ▸» in place of the row menu's single Repeat Run, whose inline icon stays.
+        'testo.rerunAs',
         'testo.mutate',
         'testo.mutationRuns',
         'testo.openMutationReport',

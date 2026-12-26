@@ -6,7 +6,8 @@ import { setupCheckContext, type SetupCheck, type SetupFix } from '../../../src/
 // context menu; a passed check offers none; «Check Mutation Testing Setup» is in the Command Palette.
 
 interface MenuEntry {
-  readonly command: string;
+  readonly command?: string;
+  readonly submenu?: string;
   readonly when?: string;
   readonly group?: string;
 }
@@ -29,12 +30,12 @@ function check(id: SetupCheck['id'], passed: boolean, fixes: readonly SetupFix[]
 /** The fixes the row menus offer for [context], in the inline group or the context menu. */
 function offered(context: string, inline: boolean): string[] {
   return (menus['view/item/context'] ?? [])
-    .filter((entry) => entry.command.startsWith('testo.mutation.setup.') && (entry.group ?? '').startsWith('inline') === inline)
+    .filter((entry) => (entry.command ?? '').startsWith('testo.mutation.setup.') && (entry.group ?? '').startsWith('inline') === inline)
     .filter((entry) => {
       const match = /view == testo\.mutations && viewItem =~ \/(.+?)\/$/.exec(entry.when ?? '');
       return match?.[1] !== undefined && new RegExp(match[1]).test(context);
     })
-    .map((entry) => entry.command.slice('testo.mutation.setup.'.length));
+    .map((entry) => (entry.command ?? '').slice('testo.mutation.setup.'.length));
 }
 
 describe('setup list menus (spec S13, criteria 12-14)', () => {

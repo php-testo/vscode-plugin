@@ -13,7 +13,8 @@ interface View {
 }
 
 interface MenuEntry {
-  readonly command: string;
+  readonly command?: string;
+  readonly submenu?: string;
   readonly when?: string;
   readonly group?: string;
 }
@@ -37,7 +38,7 @@ const { views, viewsWelcome, menus, commands } = manifest.contributes;
 const titleMenu = menus['view/title'] ?? [];
 
 function titleCommandsOf(view: string): string[] {
-  return titleMenu.filter((entry) => entry.when?.includes(`view == ${view}`) === true).map((entry) => entry.command);
+  return titleMenu.filter((entry) => entry.when?.includes(`view == ${view}`) === true).map((entry) => entry.command ?? entry.submenu ?? '');
 }
 
 describe('the Testo container (S12 criterion 1)', () => {
@@ -67,6 +68,8 @@ describe('the title actions (S12 criteria 9, 17)', () => {
       'testo.panel.expandAll',
       'testo.panel.collapseAll',
       'testo.history.repeat',
+      // S13 criterion 10.
+      'testo.rerunAs',
       'testo.history.keep',
       'testo.history.discard',
       'testo.history.lock',
