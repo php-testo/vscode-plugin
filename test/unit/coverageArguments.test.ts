@@ -127,6 +127,12 @@ describe('the engine turbocov', () => {
     expect(enginePhpArguments(turbocov([]), undefined)).toEqual([]);
   });
 
+  it('drops blank paths, and passes no collect_paths when none is left', () => {
+    expect(enginePhpArguments(turbocov([' ', 'src', '']), undefined)).toEqual(['-dturbocov.collect_paths=src']);
+    expect(enginePhpArguments(turbocov(['']), undefined)).toEqual([]);
+    expect(enginePhpArguments(turbocov(['', '  ']), 'branch')).toEqual(['-dturbocov.branches=1']);
+  });
+
   it('turns branches on at level branch or path only', () => {
     expect(enginePhpArguments(turbocov(['src']), 'branch')).toEqual(['-dturbocov.collect_paths=src', '-dturbocov.branches=1']);
     expect(enginePhpArguments(turbocov(['src']), 'path')).toEqual(['-dturbocov.collect_paths=src', '-dturbocov.branches=1']);

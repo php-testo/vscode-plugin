@@ -106,12 +106,19 @@ describe('presetRunRefusal (S14 criteria 5, 6)', () => {
 
   it('stops coverage and mutation runs of an unsupported engine, and not Run or Debug', () => {
     const phpdbg = preset({ ...DEFAULT_PRESET_VALUES, coverageEngine: { unsupported: 'PHPDBG' } }, 'Cov');
-    const message = 'Testo: the coverage engine PHPDBG of preset «Cov» is not supported; choose Xdebug or PCOV.';
+    const message = 'Testo: the coverage engine PHPDBG of preset «Cov» is not supported; choose Xdebug, PCOV or Turbocov.';
 
     expect(presetRunRefusal(phpdbg, 'coverage', {})).toBe(message);
     expect(presetRunRefusal(phpdbg, 'mutation', {})).toBe(message);
     expect(presetRunRefusal(phpdbg, 'run', {})).toBeUndefined();
     expect(presetRunRefusal(phpdbg, 'debug', {})).toBeUndefined();
+  });
+
+  it('lets coverage and mutation runs of a Turbocov preset start (S16 criterion 8)', () => {
+    const turbocov = preset({ ...DEFAULT_PRESET_VALUES, coverageEngine: 'turbocov' }, 'Fast');
+
+    expect(presetRunRefusal(turbocov, 'coverage', {})).toBeUndefined();
+    expect(presetRunRefusal(turbocov, 'mutation', {})).toBeUndefined();
   });
 });
 
