@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | 0.6 (criterion 6 names Turbocov, which spec S16 adds; 0.5: slice table: criterion 23's hint, which names Save As…, comes with Save As… in S14.4; 0.4: slice table: S14.3 shows a preset read-only, and criterion 22's add and remove are built there but disabled until S14.4; 0.3: from the S14.1 review: a `<TestoRunnerSettings>` without `options` reads as no runner options, in the current state, the appendix and the test plan; criterion 14 keeps the file's interpreter name and, after Q10, text that reads the same; 0.2: Q1 answered by the person: a chosen preset becomes active; criteria 7, 11 and 12 changed, criterion 12a and Q9 added; 0.1: the draft) |
-| Date | 2026-12-26 |
+| Version | 0.7 (criteria 22 and 23 and Q4 follow spec S20, approved 2026-12-26 (#694): filters on «Default» are folder settings; 0.6: criterion 6 names Turbocov, which spec S16 adds; 0.5: slice table: criterion 23's hint, which names Save As…, comes with Save As… in S14.4; 0.4: slice table: S14.3 shows a preset read-only, and criterion 22's add and remove are built there but disabled until S14.4; 0.3: from the S14.1 review: a `<TestoRunnerSettings>` without `options` reads as no runner options, in the current state, the appendix and the test plan; criterion 14 keeps the file's interpreter name and, after Q10, text that reads the same; 0.2: Q1 answered by the person: a chosen preset becomes active; criteria 7, 11 and 12 changed, criterion 12a and Q9 added; 0.1: the draft) |
+| Date | 2026-12-27 |
 | Status | Approved |
 | Approved by | the lead, under the person's delegation, 2026-12-26: Q2–Q8 (#627, note rev 7), then v0.2 with Q9 as recommended: «S14 v0.2 approved by the lead, 2026-12-26, with Q9 as recommended», then v0.3: «S14 v0.3 approved by the lead, 2026-12-26, Q10 as recommended (unchanged values keep their text as the file has it)», then v0.4: the slice table, the lead's decision of 2026-12-26 on #633 (rev 15), then v0.5: the hint of criterion 23 in S14.4, the lead's decision of 2026-12-26 (#627, note rev 20), then v0.6: criterion 6 names Turbocov, the lead's decision of 2026-12-26 on the S16.1 review (#679, recorded on #674). Q1 decided by the person (ask #47): «Пресет становится активным» |
 | Item | #627; map `docs/feature-map.md` rows F7, F16, F17, F18 |
@@ -16,6 +16,7 @@ Prefixes:
 | `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `24f4fb0`; `K:` is `P:src/main/kotlin/com/github/xepozz/testo/`; `PS:` is `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/`; `BL:` is `P:src/test/testData/baseline/` |
 | `V:` | this extension, `1.x` @ `5321f08` |
 | `S11:` `S12:` `S13:` | the specs in `docs/specs/`: `s11-run-configurations.md` v0.3, `s12-sidebar.md` v0.1, `s13-run-modes-and-mutation-setup.md` v0.1 |
+| `S20:` | `docs/specs/s20-filters-and-group-names.md` v0.2 |
 
 ## Goal
 
@@ -104,8 +105,8 @@ A preset written by PhpStorm runs the same command in VS Code. A preset saved in
 
     «All options…» stays at the bottom. The «Editor» block of `S13:` 3 sits between the fields and «All options…».
 21. While a preset that names an interpreter is shown, the PHP field shall read «<name> → <path>», or «<name> → pick a PHP» when the name is not mapped. Picking a path shall write `testo.phpInterpreters` for the folder, not the file.
-22. While a filter field is shown, it shall hold one entry per value with add and remove. It shall not split a value on commas, since a group may hold one (`BL:persistence.txt:23`). Groups and Exclude groups shall offer the `#[Group]` names of the test tree plus free text (`S11:` 14).
-23. While «Default» is shown, the Filter fields shall be disabled with the hint «Filters belong to a preset: Save As… makes one.» (Q4).
+22. While a filter field is shown, it shall hold one entry per value with add and remove. It shall not split a value on commas, since a group may hold one (`BL:persistence.txt:23`). Groups and Exclude groups shall offer the `#[Group]` names of the test tree plus free text (`S11:` 14). Suites and Types offer the values of `S20:` criteria 6–8.
+23. While «Default» is shown, the Filter fields shall write the folder settings `testo.filter.types`, `testo.filter.suites`, `testo.filter.groups` and `testo.filter.excludeGroups`, and the Filter heading shall read «Applies when the whole folder runs» (`S20:` criterion 1; until S20 they were disabled with the hint «Filters belong to a preset: Save As… makes one.», Q4).
 24. When the user clicks «All options…» while a preset is shown, the extension shall open its `.run.xml` file in an editor (Q7). While «Default» is shown, it opens the S11 form as `S12:` 24 says.
 
 ## Changes
@@ -134,7 +135,7 @@ Q1 was decided by the person (ask #47). The lead took the recommended answers to
 1. **Does choosing a preset change what the built-in profiles and the toolbar run?** Decided by the person (ask #47, 2026-12-26): «Пресет становится активным». A chosen preset is active for its folder, and every built-in run of that folder uses it, as the selected configuration does in IDEA (criteria 11, 12). This was against the analyst's recommendation («no»). Why it matters: criteria 7, 11, 12 and the amended `S12:` and `S13:` criteria.
 2. **Is a preset complete, with IDEA's defaults for absent fields?** Recommended: yes. Then the same file gives the same command in PhpStorm and VS Code. The folder fills only what IDEA has no field for. Why it matters: criterion 3 and every run with a preset.
 3. **The PHP of a preset: a name-to-path map `testo.phpInterpreters`, and no name written for a new preset (the project default)?** Recommended: yes. The file stays the same for PhpStorm users, and each VS Code user maps the name once. Why it matters: criteria 5 and 21.
-4. **Filters on «Default»: disabled with a hint, or new folder keys?** Recommended: disabled. `S11:` 12 keeps filters to named configurations, and a folder-wide group filter would hide tests from every run. Why it matters: criterion 23.
+4. **Filters on «Default»: disabled with a hint, or new folder keys?** Recommended: disabled. `S11:` 12 keeps filters to named configurations, and a folder-wide group filter would hide tests from every run. Why it matters: criterion 23. **Superseded** by `S20:` Q1 (a), the lead, 2026-12-26 (#694): folder keys, sent only when the whole folder runs, which keeps that risk away.
 5. **The quick fields are only the person's five groups; Interpreter options, Testo executable, Working directory, Test runner options, HTML and JUnit report move behind «All options…» (amends `S12:` 19)?** Recommended: yes, as the person listed them. Why it matters: criterion 20 and the risk above.
 6. **Preset edits wait for Save, and «Default» keeps writing at once?** Recommended: yes. A file in git should not be rewritten on every keystroke, and IDEA applies a configuration on Apply. Why it matters: criteria 13 and 17.
 7. **«All options…» on a preset opens the XML file, and the S11 form for presets is later (map F18)?** Recommended: yes. The S11 form writes `testo.profiles` and would need a second store. Why it matters: criterion 24 and the size of the build.

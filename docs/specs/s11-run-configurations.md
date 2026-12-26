@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | 0.3 (review round 2: user and workspace profiles together, the form's edits held by the extension, Run from the form cancellable, empty lists apart from inherit, variables merged by name, amendments completed) |
-| Date | 2026-12-23 |
+| Version | 0.4 (criterion 12: «Folder defaults» shows Filter too, spec S20 Q2, approved 2026-12-26 (#694); 0.3: review round 2: user and workspace profiles together, the form's edits held by the extension, Run from the form cancellable, empty lists apart from inherit, variables merged by name, amendments completed) |
+| Date | 2026-12-27 |
 | Status | Approved |
 | Approved by | the lead, under the person's delegation, 2026-12-23 (#499, note rev 10) |
 | Item | #499 (parent #490); map `docs/feature-map.md` row F7, slice S11, §3 Q4 |
@@ -22,6 +22,7 @@ Prefixes:
 | `V:` | this extension, `main` @ `8583115` |
 | `API:` | `@types/vscode` 1.100 `index.d.ts` |
 | `S2:` … `S10:` | the specs in `docs/specs/`: S2, S4 as approved; `s3-debug.md` v0.3, `s5-reports.md` v0.4, `s6-coverage.md` v0.3, `s7-run-history.md` v0.5, `s9-mutation.md` v0.3; `s10-docker-path-mapping.md` v0.3 |
+| `S20:` | `docs/specs/s20-filters-and-group-names.md` v0.2 |
 
 ## Goal
 
@@ -72,7 +73,7 @@ The user keeps named Testo run configurations (a filter by type, suite and group
 ### The form
 
 11. When the user clicks the gear of a Testo profile or runs «Testo: Edit Run Configurations», the extension shall open or reveal one editor tab «Testo Run Configurations» showing that named profile, or for a built-in one the folder defaults of the active editor's folder, else the first folder (Q4, Q5).
-12. While the form is open, its left list shall show «Folder defaults» per workspace folder and each named profile with its source (User or Workspace), and the right side shall show a header (Name, Kinds, and in a multi-root workspace the folder whose values the unset fields show; named profiles only) and the sections Test runner, Command line, Filter (named profiles only), Reports, Coverage and Mutation, in that order.
+12. While the form is open, its left list shall show «Folder defaults» per workspace folder and each named profile with its source (User or Workspace), and the right side shall show a header (Name, Kinds, and in a multi-root workspace the folder whose values the unset fields show; named profiles only) and the sections Test runner, Command line, Filter, Reports, Coverage and Mutation, in that order. Filter edits a named profile's filter, or, for «Folder defaults», the folder settings `testo.filter.*` (`S20:` Q2; until S20, named profiles only).
 13. While the form shows a field, it shall show under it the flag or variable the field produces, with IDEA's hint where IDEA has one (`ED:122-261`).
 14. While the form shows Filter, Groups and Excluded groups shall offer the `#[Group]` names that the extension posts from the test tree (`S2:` 11, 25), again after each discovery, plus free text; list fields drop duplicates.
 15. While a profile field is unset, a text or list field shall show the value of the folder chosen in the header, greyed, and a boolean field shall show «inherit (on|off)», «on» and «off»; a list field shall offer «inherit» apart from an empty list, which is stored as `[]`; clearing a text field or choosing «inherit» removes the key from `settings` (Q7).
