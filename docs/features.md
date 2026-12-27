@@ -111,7 +111,11 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   completion offers the group names the folder's tests use, less those the attribute already holds. Inside the method
   string of `#[Covers(X::class, '…')]`, completion offers the methods X has (declared, from its traits, inherited), and
   Go to Definition on a method name opens it where it is declared; X must be a class, trait, interface or enum of the
-  workspace that `testo.include` covers, so with the default `testo.include` classes under `vendor/` get neither.
+  workspace that `testo.include` covers, so with the default `testo.include` classes under `vendor/` get neither. The
+  same goes for provider names: inside the string of `#[DataProvider('…')]`, or of `new DataProvider('…')` in
+  `#[DataCross]`, `#[DataZip]` or `#[DataUnion]` (nested ones too), completion offers the methods of the test's class
+  (declared, from its traits, inherited) less the test method; inside the method string of `DataProvider([X::class,
+  '…'])`, the public static methods of X, where `self::class` and `static::class` name the test's class.
   **Testo: New Test…** in a folder's context menu creates `<Name>Test.php` with the namespace composer.json's PSR-4
   map gives that folder. **Testo: New Test for Class** (editor or Explorer) creates the test of a class that is not a
   Testo test, with an empty `#[Test]` method per chosen public method, in the first `autoload-dev` folder by default.
