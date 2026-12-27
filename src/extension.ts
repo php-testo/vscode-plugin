@@ -65,6 +65,8 @@ export interface TestoExtensionApi {
   panelState(): PanelState;
   /** Hands [message] to the panel as if its webview had posted it. */
   panelMessage(message: unknown): void;
+  /** Whether the sidebar's Tests view and the bottom «Testo Channels» view are visible now (S22 criteria 1, 2). */
+  runViewsVisible(): { readonly tests: boolean; readonly output: boolean };
   /** The latest info and error lines of the «Testo» output channel. */
   discoveryLog(): readonly string[];
   /** The written reports of the latest ended run. */
@@ -311,6 +313,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     run: (request) => startRequest(runner, request),
     panelState: () => panel.session.state(),
     panelMessage: (message) => { panel.receive(message); },
+    runViewsVisible: () => ({ tests: panel.tests.visible, output: panel.output.visible }),
     discoveryLog: () => log.lines(),
     latestReports: () => reports.latestReports(),
     editorTestFiles: () => editorRun.testFiles(),

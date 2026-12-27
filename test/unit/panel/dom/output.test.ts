@@ -63,6 +63,13 @@ describe('output tabs', () => {
     expect(tabTitles()).toEqual(['Output', 'All', 'Assert history']);
   });
 
+  it('builds Output, All and the channel tabs of the whole run with the root selected, as a run starts (S22 4)', () => {
+    show({ selected: 'root' });
+
+    expect(tabTitles()).toEqual(['Output', 'All', 'Assert history']);
+    expect(content().textContent).toContain('Test case failed: 1 test(s) failed');
+  });
+
   it('starts each test of a group Output with its name as a link that selects it (criterion 29)', () => {
     show({ selected: idOf('CalculatorTest [test]') });
     const link = [...content().querySelectorAll<HTMLAnchorElement>('.output-test a.test-link')].find(

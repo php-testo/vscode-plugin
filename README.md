@@ -70,8 +70,9 @@ config file or everything, and show which tests cover a method and which past ru
 ## See the whole run in the Testo sidebar
 
 The Tests view shows the latest run as PhpStorm does: Testo's statuses (passed, failed, error, risky, flaky, skipped
-and more), a counter per status that filters the tree, and the duration of each test. The Testo panel at the bottom
-shows the output of whatever you select. **Run All Tests** and **Rerun** in the toolbar also debug, cover or mutate
+and more), a counter per status that filters the tree, and the duration of each test. The **Testo Channels** panel at
+the bottom shows the output of whatever you select, the whole run at first. Both come up as a run starts, and the
+keyboard focus stays in your editor. **Run All Tests** and **Rerun** in the toolbar also debug, cover or mutate
 from their arrow, and a right-click on a test reruns it with **Debug**, **Run with Coverage**, **Run with Mutation**
 or **Run with Configuration…**.
 
