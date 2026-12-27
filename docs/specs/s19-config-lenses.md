@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Version | 0.2 (from the S19.1 review: a file under the `vendor/` of the folder's working directory never runs as itself, criteria 1–4; 0.1: the draft) |
-| Date | 2026-12-26 |
-| Status | Approved for criteria 1–4 (slice S19.1); criteria 5–8 (slice S19.2) wait for Q1 |
-| Approved by | the lead, under the person's delegation, 2026-12-26 (#693, note rev 8): «S19 v0.1 part S19.1 (criteria 1-4) approved by the lead, 2026-12-26. Q2: a SuiteConfig in a file with its own ApplicationConfig runs through its own file, as IDEA (one rule with «Run all»)», then v0.2: the lead's decision of 2026-12-26 on the S19.1 review (#698): «vendor/ is skipped» |
+| Version | 0.3 (Q1 answered by the person as recommended: criteria 5–8 and slice S19.2 approved; no criterion changed; 0.2: from the S19.1 review: a file under the `vendor/` of the folder's working directory never runs as itself, criteria 1–4; 0.1: the draft) |
+| Date | 2026-12-27 |
+| Status | Approved (criteria 1–4 built as S19.1; criteria 5–8 to build as S19.2) |
+| Approved by | the lead, under the person's delegation, 2026-12-26 (#693, note rev 8): «S19 v0.1 part S19.1 (criteria 1-4) approved by the lead, 2026-12-26. Q2: a SuiteConfig in a file with its own ApplicationConfig runs through its own file, as IDEA (one rule with «Run all»)», then v0.2: the lead's decision of 2026-12-26 on the S19.1 review (#698): «vendor/ is skipped»; then v0.3: the person, 2026-12-27, answering Q1 on #693 (build criteria 5–8 here, and open an issue for the same in the IDEA plugin) |
 | Item | #693; map `docs/feature-map.md` row F2, slice S2 |
 | Amends | `S2:` criteria 30 and 31 (which files get «Run suite» and «Run all», and which `--config` they send) |
 
@@ -34,7 +34,7 @@ The person asks (#693, their words on the item) for IDEA's run icons by `new App
 1. A file that creates `new ApplicationConfig` is a config Testo can load. Testo fails on a `--config` file that returns anything else: «Configuration file %s must return an instance of ApplicationConfig» (`T:core/Application/Application.php:81-90`). A file that builds one and returns something else is rare; IDEA marks it too.
 2. A `SuiteConfig` in a file without `new ApplicationConfig` (`suites.php` returning a list) can only run through a config that requires it. IDEA sends `--config` = that file (`K:launch/TestoRunContexts.kt:68-75`), which Testo refuses by assumption 1.
 3. **VS Code limit:** a run icon in the gutter belongs to a test item, and a decoration's gutter icon has no click event (`S9:` assumption 3). A config is not a test item, so the CodeLens stays the VS Code form (`S2:`, map row F2).
-4. Q1 is answered as recommended. Part 3 is not found in the IDEA plugin at `922ffea` (nor at origin `38d3c4d`): no reference, completion or inspection for `FinderConfig` arguments. Criteria 5–8 are what VS Code can give.
+4. Q1 is answered as recommended (the person, 2026-12-27). Part 3 is not found in the IDEA plugin at `922ffea` (nor at origin `38d3c4d`): no reference, completion or inspection for `FinderConfig` arguments. Criteria 5–8 are what VS Code can give.
 5. A `DocumentLink` whose target is a `command:revealInExplorer` URI reveals a folder; a link to a folder's file URI does not open it. Not verified; S19.2 checks it first and stops on the item if it fails.
 
 ## Current state (from the code)
@@ -78,9 +78,9 @@ Paths (Q1):
 - «Run all» above a non-root config says the same as above the root; the run's label is the file name (`V:src/testo/runScope.ts:37-38`), so the history tells them apart.
 - Paths are resolved against the run directory the extension knows (`testo.cwd`); Testo resolves them against `getcwd()`. A run from another directory sees other paths; the warning follows the extension's run directory.
 
-## Open questions (Q2 decided)
+## Open questions (both decided)
 
-1. **What «FinderConfig arguments understood as folders» gives the user.** IDEA has no such feature (assumption 4); the person may see PhpStorm's own path handling. Recommended: links, folder completion and Testo's missing-path warning (criteria 5–8), for `FinderConfig` `include`/`exclude` and the `SuiteConfig` `location` list. Why it matters: criteria 5–8 and slice S19.2 exist only with this answer.
+1. **What «FinderConfig arguments understood as folders» gives the user.** IDEA has no such feature (assumption 4); the person may see PhpStorm's own path handling. Recommended: links, folder completion and Testo's missing-path warning (criteria 5–8), for `FinderConfig` `include`/`exclude` and the `SuiteConfig` `location` list. Why it matters: criteria 5–8 and slice S19.2 exist only with this answer. Decided: as recommended, by the person (#693, 2026-12-27), who also asked for an issue proposing the same to the IDEA plugin.
 2. **A `SuiteConfig` in a file that has its own `ApplicationConfig` but is also required by the root (`module/testo.php`):** its own file (criterion 2, as IDEA) or the root config (as `S2:` 30 today)? Decided: its own file, as IDEA (#693, note rev 8).
 
 ## Test plan
@@ -93,4 +93,4 @@ Paths (Q1):
 ## Task slices (build order)
 
 1. **S19.1, lenses on every config** (criteria 1–4): `runLenses.ts`, fixtures and both lens tests. Needs nothing.
-2. **S19.2, config paths** (criteria 5–8, only if Q1 is answered as recommended): the module, the three providers, the tests. Needs nothing; may run beside S19.1.
+2. **S19.2, config paths** (criteria 5–8, Q1 decided): the module, the three providers, the tests; assumption 5 is checked first. Needs nothing (S19.1 is on `1.x`).
