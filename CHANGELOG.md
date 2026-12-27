@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.3.0](https://github.com/php-testo/vscode-plugin/compare/1.2.0...1.3.0) (2026-12-27)
+
+
+### Features
+
+* **coverage:** turbocov is offered as a third coverage engine, with a setting for the paths it collects and a check that it is loaded ([334f582](https://github.com/php-testo/vscode-plugin/commit/334f582f57d04e713ea07ed561a0068540967de9))
+* **editor:** every Testo config file gets «Run all» and «Run suite» lenses that run it with that file as --config, also one the folder's testo.php does not reach ([539c15e](https://github.com/php-testo/vscode-plugin/commit/539c15e485d5ba70c326e5039c3cfe45c9685d0f))
+* **editor:** inside a string of a Testo Group attribute, completion offers the group names the folder's tests already use ([4e82729](https://github.com/php-testo/vscode-plugin/commit/4e82729d855679434ed6831c3825fe3b748187b9))
+* **editor:** paths in FinderConfig include and exclude and in a SuiteConfig location list are links to their file or folder, with folder completion and a warning when the path does not exist ([375c645](https://github.com/php-testo/vscode-plugin/commit/375c645c76dfaf6e4a332452034d0d0fa3f6b6e5))
+* **form:** in the run configuration form, Suite and Type offer the suite names of the folder's Testo config and Testo's test types, for the folder defaults and a named configuration, and still take any typed name ([a33330b](https://github.com/php-testo/vscode-plugin/commit/a33330bcd21e6642ffdf2117f8ad17996d454dbb))
+* **mutation:** a click on a mutant only selects it, and a double-click or Enter opens its source with the cursor where the mutation starts ([e924603](https://github.com/php-testo/vscode-plugin/commit/e92460380604a34cc6f4b4fc2071c68241b6bd6f))
+* **mutation:** a Mutant Diff view under Mutations shows what the selected mutant changes, unified or side by side, with Apply, Revert and Open Diff in Editor ([022c168](https://github.com/php-testo/vscode-plugin/commit/022c168d0db2973ddec1cd8ecfcc79209c6db369))
+* **mutation:** a right-click on the number of a line with mutant marks offers Mutants on This Line…, which lists the line's mutants, their rerun, Apply and Ignore to pick from ([05eee4c](https://github.com/php-testo/vscode-plugin/commit/05eee4c5f2361957a736bb6fcd7127f9120d7f3c))
+* **mutations:** an Infection Options section in the Mutations sidebar edits what to mutate, the Git base, the threads and the three Infection flags of a workspace folder in place, and Mutation Runs is shown expanded ([f22d5ac](https://github.com/php-testo/vscode-plugin/commit/f22d5ace29eb150b305d97263153c4ec64e067ea))
+* **mutations:** while a run preset is active, Infection Options shows its options read-only and opens its file, and a Threads value the run cannot use is marked ([551e643](https://github.com/php-testo/vscode-plugin/commit/551e643c92bb0883c58feeb5010566112c6d7b6e))
+* **settings:** on «Default» the Filter fields of the Settings view and the folder defaults of the run configuration form set the folder's types, suites, groups and excluded groups, sent when the whole folder runs with no preset active ([cfa372d](https://github.com/php-testo/vscode-plugin/commit/cfa372d8bb4543a1308af973a3fd8fcdd9bd5dff))
+* **settings:** the Suites and Types filters of the Settings view offer the suite names of the folder's Testo config and Testo's test types, and still take any typed name ([4cdafae](https://github.com/php-testo/vscode-plugin/commit/4cdafaecfb2d5100ff2769e3efa4e2bbc9c0ab4b))
+
+
+### Bug Fixes
+
+* **manifest:** users see the extension as stable on the Marketplace and Open VSX, without the Preview badge ([76441df](https://github.com/php-testo/vscode-plugin/commit/76441df603d16ecb904a609373cdf96daaac29c9))
+* **mutation:** a second mutation run of a workspace folder is refused while one runs there, and the running one is shown ([8bad87d](https://github.com/php-testo/vscode-plugin/commit/8bad87d22ad8cceba293a65e6bea447979f67dd5))
+* **mutation:** mutants a crashed or stopped run left without a result show as Unfinished, not Running, and a rerun takes them ([20975f4](https://github.com/php-testo/vscode-plugin/commit/20975f414459d5f2939ec306a77685df24bdb593))
+
 ## [1.2.0](https://github.com/php-testo/vscode-plugin/compare/1.1.0...1.2.0) (2026-12-26)
 
 
