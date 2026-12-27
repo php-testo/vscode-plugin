@@ -15,6 +15,9 @@ export interface WorkingDirectoryInput {
 
 const PROJECT_MARKERS = ['testo.php', 'composer.json'];
 
+/** The `testo.*` settings behind {@link WorkingDirectoryInput}: a change of any of them may move the run directory. */
+export const RUN_DIRECTORY_SETTINGS: readonly string[] = ['cwd', 'config', 'executable'];
+
 /**
  * The directory Testo runs in, with forward slashes; the first rule that applies wins, as in the IDEA plugin
  * (`TestoRunPaths`): the directory the user set; the directory of a configuration file named `testo.php`; walking up
