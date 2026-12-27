@@ -4,7 +4,7 @@ import { mutationCoverageSettings, planRefusal } from '../testo/infection/mutati
 import { baseEnvironment } from '../testo/profileRun';
 import type { ProfileKind, TestoProfile } from '../testo/profiles';
 import { folderFiltersApply, presetProfiles, wholeFolderRun, type ActivePresetRun } from '../testo/runPresets/activePreset';
-import { debugRefusal } from '../testo/containerCommand';
+import { jobRefusal } from '../testo/containerCommand';
 import { debugSessionConfiguration } from '../testo/debugLaunch';
 import { DebugRunLock, eitherStop, runDebug, StartedTests, type DebugRunEnd, type StopToken } from '../testo/debugRun';
 import { scopeTitle, type RunScope } from '../testo/runScope';
@@ -58,20 +58,42 @@ export class TestRunner {
 
   /** Runs [request]; under a named [profile], with its filter and run-time keys (spec S11, criterion 7). */
   async run(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
-    const job = this.startJob(request, 'run', undefined, undefined, profile, undefined, presetOf);
-    if (this.refused(job, job.refusal)) {
-      return;
-    }
-    await this.runJob(job, token);
+    await this.runKind(this.startJob(request, 'run', undefined, undefined, profile, undefined, presetOf), 'run', token);
   }
 
-  /** Runs [scope] from a CodeLens in one Testo process of [folder], under a test run of its own (spec S2, 29–31). */
-  async runScope(folder: vscode.WorkspaceFolder, scope: RunScope, presetOf?: PresetOf): Promise<void> {
-    const job: RunJob = { ...this.startJob(new vscode.TestRunRequest(), 'run', undefined, scopeTitle(scope), undefined, folder, presetOf), scope };
-    if (this.refused(job, job.refusal)) {
+  /**
+   * Runs [scope] from a CodeLens in one Testo process of [folder], under a test run of its own (spec S2, 29–31), in
+   * [kind] as a run of tests in that kind runs (spec S21, criteria 1, 3, 5).
+   */
+  async runScope(folder: vscode.WorkspaceFolder, scope: RunScope, presetOf?: PresetOf, kind: ProfileKind = 'run'): Promise<void> {
+    const port = kind === 'debug' ? readDebugPort() : undefined;
+    const job: RunJob = {
+      ...this.startJob(new vscode.TestRunRequest(), kind, port, scopeTitle(scope), undefined, folder, presetOf),
+      scope,
+      ...(kind === 'mutation' ? { mutation: true } : {}),
+    };
+    await this.runKind(job, kind, job.run.token);
+  }
+
+  /** Runs [job] as a job of [kind], refused before any process when it must not start (spec S21, criterion 5). */
+  private async runKind(job: RunJob, kind: ProfileKind, token: vscode.CancellationToken): Promise<void> {
+    if (this.refused(job, jobRefusal(kind, job.refusal, kind === 'debug' ? this.prefixesOf(job) : []))) {
       return;
     }
-    await this.runJob(job, job.run.token);
+    switch (kind) {
+      case 'run':
+        await this.runJob(job, token);
+        return;
+      case 'coverage':
+        await this.coverageJob(job, token);
+        return;
+      case 'mutation':
+        await this.mutationJob(job, token);
+        return;
+      case 'debug':
+        await this.debugJob(job, token);
+        return;
+    }
   }
 
   private async runJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
@@ -86,11 +108,7 @@ export class TestRunner {
 
   /** Runs a request with coverage and adds the coverage of Testo's reports to the run (spec S6). */
   async coverage(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
-    const job = this.startJob(request, 'coverage', undefined, undefined, profile, undefined, presetOf);
-    if (this.refused(job, job.refusal)) {
-      return;
-    }
-    await this.coverageJob(job, token);
+    await this.runKind(this.startJob(request, 'coverage', undefined, undefined, profile, undefined, presetOf), 'coverage', token);
   }
 
   /**
@@ -98,10 +116,11 @@ export class TestRunner {
    * would get more than one; once it ended, [mutationRunEnded] hears of its run folder (spec S9, criterion 1).
    */
   async mutation(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
-    const job: RunJob = { ...this.startJob(request, 'mutation', undefined, undefined, profile, undefined, presetOf), mutation: true };
-    if (this.refused(job, job.refusal)) {
-      return;
-    }
+    await this.runKind({ ...this.startJob(request, 'mutation', undefined, undefined, profile, undefined, presetOf), mutation: true }, 'mutation', token);
+  }
+
+  /** The coverage run of [job] for Infection, refused when a folder would get more than one process; then Infection. */
+  private async mutationJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
     const counts = [...job.byFolder].map(([folder, targets]) => this.folders.planOf(job, folder, targets).profiled.processes.length);
     if (this.refused(job, planRefusal(counts))) {
       return;
@@ -144,11 +163,11 @@ export class TestRunner {
 
   /** Runs a request under one PHP Debug session that Xdebug in every Testo process connects to. */
   async debug(request: vscode.TestRunRequest, token: vscode.CancellationToken, profile?: TestoProfile, presetOf?: PresetOf): Promise<void> {
-    const port = readDebugPort();
-    const job = this.startJob(request, 'debug', port, undefined, profile, undefined, presetOf);
-    if (this.refused(job, job.refusal ?? debugRefusal(this.prefixesOf(job)))) {
-      return;
-    }
+    await this.runKind(this.startJob(request, 'debug', readDebugPort(), undefined, profile, undefined, presetOf), 'debug', token);
+  }
+
+  private async debugJob(job: RunJob, token: vscode.CancellationToken): Promise<void> {
+    const port = job.debugPort ?? readDebugPort();
     let end: DebugRunEnd = 'cancelled';
     try {
       end = await runDebug({

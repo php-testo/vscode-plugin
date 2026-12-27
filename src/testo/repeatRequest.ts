@@ -68,18 +68,15 @@ export function repeatNotice(rebuilt: RepeatRequest<unknown>): { readonly severi
   return rebuilt.missing.length === 0 ? undefined : { severity: 'warning', text: `These tests of the run no longer exist: ${rebuilt.missing.join(', ')}` };
 }
 
-/** What a rerun of a CodeLens scope in another kind shows: its runner runs a scope only as a Run (S13 criterion 8). */
-export const SCOPE_RUN_ONLY = 'This run came from a CodeLens or Run with Arguments and repeats only as a Run.';
-
 /** What a rerun from the Command Palette shows while the Tests view shows no run. */
 export const NO_RUN_SHOWN = 'The Tests view shows no Testo run to rerun.';
 
 /**
- * Whether [rebuilt] reruns in [kind], undefined for its recorded kind (S13 criterion 8): a CodeLens scope only in Run,
- * the only kind its runner has; tests in any kind.
+ * The kind a CodeLens scope reruns in (spec S21, criteria 1, 2): the [kind] picked, else the one [recorded]; Run when
+ * that kind has no profile, as {@link repeatProfile} picks for tests.
  */
-export function repeatsIn(rebuilt: RepeatRequest<unknown>, kind: HistoryProfile | undefined): boolean {
-  return rebuilt.kind !== 'scope' || kind === undefined || kind === 'run';
+export function scopeRepeatKind(recorded: { readonly profile: HistoryProfile }, registered: ReadonlySet<HistoryProfile>, kind: HistoryProfile | undefined): HistoryProfile {
+  return repeatProfile(kind ?? recorded.profile, registered);
 }
 
 /** The profile Repeat Run starts: a named profile of the run's kind, or a built-in one. */
