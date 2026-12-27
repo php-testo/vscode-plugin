@@ -744,6 +744,11 @@
         "category": "Testo"
       },
       {
+        "command": "testo.mutations.lineMutants",
+        "title": "Mutants on This Line…",
+        "category": "Testo"
+      },
+      {
         "command": "testo.mutations.editSource",
         "title": "Edit Source",
         "category": "Testo",
@@ -1082,6 +1087,12 @@
           "group": "testo@5"
         }
       ],
+      "editor/lineNumber/context": [
+        {
+          "command": "testo.mutations.lineMutants",
+          "when": "testo.enabled && editorLineNumber in testo.mutations.markedLines"
+        }
+      ],
       "editor/context": [
         {
           "command": "testo.newTestForClass",
@@ -1361,6 +1372,10 @@
         },
         {
           "command": "testo.mutations.ignoreMutant",
+          "when": "false"
+        },
+        {
+          "command": "testo.mutations.lineMutants",
           "when": "false"
         },
         {

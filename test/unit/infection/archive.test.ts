@@ -278,6 +278,18 @@ describe('MutationArchive (spec S9, criterion 26)', () => {
     expect(existsSync(stale)).toBe(false);
   });
 
+  // Spec S15, criterion 7: the prune a finished run ends with (`launch.ts:236-240`) takes the sixth newest away.
+  it('keeps five runs of a process by default: a sixth prunes the oldest', () => {
+    const archive = new MutationArchive();
+    const { root } = testoRun();
+    [1, 2, 3, 4, 5, 6].forEach((at) => record(archive, root, at));
+
+    archive.prune(root);
+
+    expect(names(archive.runs(root))).toEqual(['2', '3', '4', '5', '6']);
+    expect(existsSync(newRunDir(root, 1))).toBe(false);
+  });
+
   it('gives a failed run no place of the oldest kept one', () => {
     const archive = new MutationArchive();
     const { root } = testoRun();

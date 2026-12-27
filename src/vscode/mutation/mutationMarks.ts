@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { ArchivedMutationRun } from '../../testo/infection/archive';
 import { changedFiles } from '../../testo/infection/changed';
-import { fileMarks, MARK_STATUSES, markedRun, parseHiddenStatuses, type FileMarks, type MarkStatus } from '../../testo/infection/editorMarks';
+import { fileMarks, MARK_STATUSES, markedLineNumbers, markedRun, parseHiddenStatuses, type FileMarks, type MarkStatus } from '../../testo/infection/editorMarks';
 import type { Mutant, MutantStatus } from '../../testo/infection/model';
 import { readRunFile, runFilePath } from '../../testo/infection/runFiles';
 import { shownFromArchive, statusIcon, type ShownMutationRun } from '../../testo/infection/shownRun';
@@ -38,6 +38,8 @@ export class MutationMarks implements vscode.Disposable {
   private newest: string | null | undefined;
   /** The normalised host paths of the marked run's files: an edit of one may move its code off Infection's offsets. */
   private watched = new Set<string>();
+  /** The line numbers last set as `testo.mutations.markedLines`. */
+  private lastMarkedLines: readonly number[] | undefined;
 
   constructor(
     private readonly view: MutationsView,
@@ -72,6 +74,7 @@ export class MutationMarks implements vscode.Disposable {
     this.subscriptions.push(
       this.view.onDidChangeTreeData(later),
       vscode.window.onDidChangeVisibleTextEditors(later),
+      vscode.window.onDidChangeActiveTextEditor(() => { this.updateMarkedLines(); }),
       vscode.workspace.onDidChangeTextDocument((event) => { ofRun(event.document.uri); }),
       vscode.workspace.onDidSaveTextDocument((document) => { ofRun(document.uri); }),
       watcher,
@@ -104,6 +107,11 @@ export class MutationMarks implements vscode.Disposable {
   async setHidden(hidden: Iterable<MutantStatus>): Promise<void> {
     await this.state.update(HIDDEN_KEY, MARK_STATUSES.filter((status) => new Set(hidden).has(status)));
     this.compute();
+  }
+
+  /** The numbers of the active editor's marked lines, as the line-number menu reads them (spec S18, criterion 10). */
+  get markedLines(): readonly number[] {
+    return this.lastMarkedLines ?? [];
   }
 
   /** The marks of the file at [fsPath] as last drawn. */
@@ -151,6 +159,7 @@ export class MutationMarks implements vscode.Disposable {
         hoverMessage: `Escaped mutant: ${each.mutant.mutator}`,
       })));
     }
+    this.updateMarkedLines();
   }
 
   dispose(): void {
@@ -206,6 +215,16 @@ export class MutationMarks implements vscode.Disposable {
     if (picked !== undefined) {
       const shown = new Set(picked.map((each) => each.status));
       await this.setHidden(MARK_STATUSES.filter((status) => !shown.has(status)));
+    }
+  }
+
+  /** The marked line numbers of the active editor, for the line-number menu (spec S18, criterion 10). */
+  private updateMarkedLines(): void {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    const lines = markedLineNumbers(uri?.scheme === 'file' ? this.marksOf(uri.fsPath)?.marks : undefined);
+    if (lines.join() !== this.lastMarkedLines?.join()) {
+      this.lastMarkedLines = lines;
+      void vscode.commands.executeCommand('setContext', 'testo.mutations.markedLines', lines);
     }
   }
 
