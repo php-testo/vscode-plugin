@@ -42,6 +42,8 @@ export interface MutationsApi {
   /** Fires when «Mutation Runs» redraws. */
   readonly onDidChangeRunRows: vscode.Event<undefined>;
   message(): string | undefined;
+  /** Whether the Mutations view is open on screen (S22 criteria 7, 8). */
+  visible(): boolean;
   /** Opens Infection's HTML report at a path as «Open Mutation Report» does (criterion 25). */
   openReport(report: string): Promise<void>;
   /** The editor marks of the marked run (criteria 23, 24). */
@@ -189,6 +191,7 @@ export function registerMutations(host: MutationHost): Mutations {
       runRows: () => runsView.rows(),
       onDidChangeRunRows: runsView.onDidChangeTreeData,
       message: () => view.message(),
+      visible: () => view.visible,
       openReport: (report) => reportTabs.open(report),
       marks,
       mutantDiff: () => diffView.current(),
