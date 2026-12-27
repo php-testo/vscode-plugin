@@ -131,9 +131,10 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     expect(posted.at(-1)).toMatchObject({ type: 'setField', key: 'coverage.engine', value: null });
   });
 
-  it('offers the values a closed list takes', () => {
+  it('offers the values a closed list takes, less the field\'s own tags (S23 criterion 4)', () => {
+    expect([...field('coverage.formats').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['cobertura']);
     expect([...container.querySelectorAll('#options-coverage\\.formats option')].map((option) => (option as HTMLOptionElement).value))
-      .toEqual(['cobertura', 'clover', 'coverage-xml']);
+      .toEqual(['clover', 'coverage-xml']);
   });
 
   it('adds a group tag on Enter in the folder defaults, written to the folder (S20 Q2)', () => {
@@ -174,10 +175,42 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     expect(model.writes().profiles.workspace?.[0]).toMatchObject({ name: 'Db', types: ['!bench'], suites: ['Api, v2'] });
   });
 
-  it('adds a group tag on Enter and offers the tree groups', () => {
+  it('adds an offered value picked from the suggestions at once in Suite, Group and Reports, and clears the box (S23 criterion 2)', () => {
+    const pick = (key: string, value: string): HTMLInputElement => {
+      const input = field(key).querySelector<HTMLInputElement>('.tag-input');
+      if (input === null) {
+        throw new Error(`no input in ${key}`);
+      }
+      input.value = value;
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText' }));
+      return input;
+    };
+    const picked = [pick('suites', 'Feature'), pick('groups', 'slow'), pick('coverage.formats', 'clover')];
+    expect(picked.map((input) => input.value)).toEqual(['', '', '']);
+    settle();
+
+    const tagsOf = (key: string): string[] => [...field(key).querySelectorAll('.tag')].map((tag) => tag.textContent);
+    expect([tagsOf('suites'), tagsOf('groups'), tagsOf('coverage.formats')]).toEqual([['Feature'], ['slow'], ['cobertura', 'clover']]);
+  });
+
+  it('adds nothing while the user types, even an offered name, until Enter (S23 criterion 3)', () => {
+    const input = field('suites').querySelector<HTMLInputElement>('.tag-input');
+    if (input === null) {
+      throw new Error('no input');
+    }
+    input.value = 'Unit';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+    expect(posted).toEqual([]);
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    settle();
+    expect([...field('suites').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['Unit']);
+  });
+
+  it('adds a group tag on Enter and offers the tree groups less the profile\'s own (S23 criterion 4)', () => {
     selectDb();
     const input = field('groups').querySelector<HTMLInputElement>('.tag-input');
-    expect([...container.querySelectorAll('#groups-groups option')].map((option) => (option as HTMLOptionElement).value)).toEqual(['db', 'slow']);
+    expect([...container.querySelectorAll('#groups-groups option')].map((option) => (option as HTMLOptionElement).value)).toEqual(['slow']);
     if (input === null) {
       throw new Error('no input');
     }

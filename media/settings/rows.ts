@@ -1,5 +1,6 @@
 import { BROWSE, type FieldRow, type SidebarValue } from '../../src/form/model/sidebarFields';
 import type { BrowseKey, SettingsFolder } from '../../src/form/sidebarProtocol';
+import { offeredBesides, pickedValue } from '../../src/form/model/tagPick';
 import { element } from '../panel/dom';
 
 // The rows of a folder's settings, shared by the Settings view (spec S12, 19–24) and «Infection Options» (spec S17).
@@ -151,7 +152,7 @@ function controlOf<K extends string>(row: FieldRow<K>, id: string, actions: RowA
   }
 }
 
-/** One tag per entry with a remove button, and a box that adds one on Enter (spec S14, criterion 22). */
+/** One tag per entry with a remove button, and a box that adds one on Enter or on a pick of a suggestion (S14 criterion 22, S23). */
 function list<K extends string>(row: FieldRow<K>, id: string, actions: RowActions<K>): HTMLElement {
   const items = Array.isArray(row.value) ? (row.value as readonly string[]) : [];
   const tags = items.map((item, index) => {
@@ -172,16 +173,24 @@ function list<K extends string>(row: FieldRow<K>, id: string, actions: RowAction
   input.dataset['focus'] = row.key;
   committed.set(input, '');
   const box = element('span', 'tags', ...tags, input);
+  const offered = offeredBesides(row.choices?.map((choice) => choice.value) ?? [], items);
   if (row.choices !== undefined) {
     const listId = `${id}-names`;
     input.setAttribute('list', listId);
-    const options = row.choices.map((choice) => {
+    const options = offered.map((value) => {
       const option = element('option', '');
-      option.value = choice.value;
+      option.value = value;
       return option;
     });
     box.append(Object.assign(element('datalist', '', ...options), { id: listId }));
   }
+  input.addEventListener('input', (event) => {
+    const picked = pickedValue(event instanceof InputEvent ? event.inputType : undefined, input.value, offered);
+    if (picked !== undefined) {
+      actions.set(row.key, [...items, picked]);
+      input.value = '';
+    }
+  });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing && input.value.trim() !== '') {
       event.preventDefault();
