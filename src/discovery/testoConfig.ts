@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import type { Node, Parser, Tree } from 'web-tree-sitter';
 import { normalizePath } from '../testo/locationHint';
-import { argumentAt, argumentsOf, stringLiteral } from './phpValues';
+import { argumentAt, argumentsOf, pathExpression, stringLiteral, type PathExpression } from './phpValues';
 import type { DiscoveryRules, NamingConvention } from './testoRules';
 
 /** One suite as the extension reads it: absolute normalised paths it scans and leaves out, and its plugins' rules. */
@@ -203,16 +203,8 @@ class ConfigReader {
   }
 
   private pathOf(node: Node | undefined, dir: string): string | undefined {
-    const literal = stringLiteral(node);
-    if (literal !== undefined) {
-      return resolveAgainst(this.input.runDirectory, literal);
-    }
-    const left = node?.type === 'binary_expression' ? node.childForFieldName('left') : null;
-    const right = stringLiteral(node?.childForFieldName('right'));
-    if (left?.text.toUpperCase() === '__DIR__' && right !== undefined && node?.children.some((child) => child.type === '.')) {
-      return resolveAgainst(dir, right.replace(/^[\\/]/, ''));
-    }
-    return undefined;
+    const path = pathExpression(node);
+    return path === undefined ? undefined : resolvePath(path, this.input.runDirectory, dir);
   }
 
   private requiredFile(node: Node, dir: string): string | undefined {
@@ -302,7 +294,13 @@ function dirOf(file: string): string {
   return path.posix.dirname(normalizePath(file));
 }
 
-function resolveAgainst(directory: string, target: string): string {
+/** Where [path] points: a literal against [runDirectory], `__DIR__ . '…'` against [dir], the file's own directory. */
+export function resolvePath(path: PathExpression, runDirectory: string, dir: string): string {
+  return path.afterDir ? resolveAgainst(dir, path.value.replace(/^[\\/]/, '')) : resolveAgainst(runDirectory, path.value);
+}
+
+/** [target] against [directory], normalised; an absolute [target] as it is. */
+export function resolveAgainst(directory: string, target: string): string {
   const normalized = normalizePath(target);
   if (normalized.startsWith('/') || /^[a-z]:\//.test(normalized)) {
     return path.posix.normalize(normalized);

@@ -17,6 +17,7 @@ import { registerResultsMenu } from './vscode/resultsMenu';
 import { registerRunAll } from './vscode/runAll';
 import { registerSwitchedLens } from './vscode/lensSwitch';
 import { DiscoveryChannel } from './vscode/discoveryChannel';
+import { registerConfigPaths } from './vscode/configPaths';
 import { registerEditorHelpers } from './vscode/editorHelpers';
 import { registerNewTestCommands } from './vscode/newTestCommands';
 import { registerRunWithArguments, repeatWithArguments } from './vscode/runWithArguments';
@@ -279,6 +280,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     vscode.commands.registerCommand('testo.panel.expandAll', () => { panel.session.expandAll(); }),
     vscode.commands.registerCommand('testo.panel.collapseAll', () => { panel.session.collapseAll(); }),
     ...registerGroupNameDiagnostics(parser),
+    ...registerConfigPaths(parser),
     ...registerEditorHelpers(parser, (path) => configs.rulesFor(path), (document) => groupNames(controller, vscode.workspace.getWorkspaceFolder(document.uri))),
     ...registerNewTestCommands(parser, (path) => configs.rulesFor(path)),
     ...registerCoveringTestsLens(coveringTests, coverageProfile, (id) => tree.itemById(id)),

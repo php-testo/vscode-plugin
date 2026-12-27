@@ -41,6 +41,11 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   `new ApplicationConfig` of the config file. After a coverage run with per-test data, **N covering tests** stands
   above each covered method and function: it offers to run all of them or to open one. **Show history** stands above
   each test an archived run holds: it lists the runs with this test, each to replay or repeat.
+- **Paths in a config.** In the `include` and `exclude` lists of `new FinderConfig` and the location list of
+  `new SuiteConfig`, a path written as a string or as `__DIR__ . '…'` is a link: Ctrl+click opens the file or reveals
+  the folder in the Explorer. Inside the string, completion offers the folders (and, except in `exclude`, the files)
+  under what is typed, relative to the run directory, or to the file's folder after `__DIR__ .`. A path that does not
+  exist gets Testo's warning «File or directory not found», which goes away once the path is there.
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
 - **Hidden tests.** Tests hidden in the Testing view stay out of a run. Testo has no option to leave a test out, so
   such a run selects the listed tests that remain: a test the list does not show does not run then. Data sets of one
