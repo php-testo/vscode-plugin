@@ -6,6 +6,7 @@ import {
   configPathAt,
   configPaths,
   missingPathMessage,
+  outsidePathMessage,
   pathCandidates,
   pathCompletion,
   pathTargets,
@@ -19,9 +20,10 @@ import { readSettings } from './settings';
 const PHP_FILES: vscode.DocumentSelector = [{ language: 'php', scheme: 'file' }];
 
 /**
- * Paths in `FinderConfig` include/exclude and `SuiteConfig` location lists (spec S19, criteria 5–8): a link to each one
- * that exists (a folder reveals itself in the Explorer), folders and files offered inside the string, and Testo's
- * warning on each one that does not, checked again when files appear or go.
+ * Paths in `FinderConfig` include/exclude and `SuiteConfig` location lists (spec S19, criteria 5–8) and in
+ * `#[TestRectorFixtures]` (spec S24, criteria 7–10): a link to each one that exists (a folder reveals itself in the
+ * Explorer), folders and files offered inside the string, and Testo's warning on each one that does not, checked again
+ * when files appear or go, or that lies outside the run directory.
  */
 export function registerConfigPaths(parser: Parser): vscode.Disposable[] {
   const pathsOf = (document: vscode.TextDocument): ConfigPath[] => {
@@ -32,12 +34,11 @@ export function registerConfigPaths(parser: Parser): vscode.Disposable[] {
   };
   const collection = vscode.languages.createDiagnosticCollection('testo.configPaths');
   const check = (document: vscode.TextDocument): void => {
-    const { missing } = pathTargets(pathsOf(document), kindAt);
-    collection.set(document.uri, missing.map((each) => {
-      const diagnostic = new vscode.Diagnostic(rangeOf(document, each), missingPathMessage(vscode.Uri.file(each.path).fsPath), vscode.DiagnosticSeverity.Warning);
-      diagnostic.source = 'Testo';
-      return diagnostic;
-    }));
+    const { missing, outside } = pathTargets(pathsOf(document), kindAt);
+    collection.set(document.uri, [
+      ...missing.map((each) => warning(document, each, missingPathMessage(fsPath(each.path)))),
+      ...outside.map((each) => warning(document, each, outsidePathMessage(fsPath(each.path), fsPath(each.within)))),
+    ]);
   };
   const checkAll = debounce(() => { vscode.workspace.textDocuments.forEach(check); }, 300);
   const watcher = vscode.workspace.createFileSystemWatcher('**', false, true, false);
@@ -86,6 +87,16 @@ async function pathItems(document: vscode.TextDocument, position: vscode.Positio
     item.range = range;
     return item;
   });
+}
+
+function warning(document: vscode.TextDocument, span: { readonly start: number; readonly end: number }, message: string): vscode.Diagnostic {
+  const diagnostic = new vscode.Diagnostic(rangeOf(document, span), message, vscode.DiagnosticSeverity.Warning);
+  diagnostic.source = 'Testo';
+  return diagnostic;
+}
+
+function fsPath(path: string): string {
+  return vscode.Uri.file(path).fsPath;
 }
 
 /** What lies at [path]: a file, a directory, or nothing. */

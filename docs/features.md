@@ -47,6 +47,10 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   `exclude`, the files) under what is typed, relative to the run directory, or to the file's folder after `__DIR__ .`.
   A path that does not exist gets Testo's warning «File or directory not found», which goes away once the path is
   there, or once `testo.cwd` points where it is.
+- **Paths of Rector rule fixtures.** In `#[TestRectorFixtures(…)]`, each path, relative to the folder of the rule's
+  file or absolute, is a link the same way, and completion offers the folders and the `*.php.inc` files under what is
+  typed. A path that does not exist gets «File or directory not found»; a path outside the run directory gets Testo's
+  «Cannot resolve absolute path … path does not start with the given directory.» and no link.
 - **Rerun failed tests.** VS Code passes the failed tests back to Testo, one `--filter` each.
 - **Hidden tests.** Tests hidden in the Testing view stay out of a run. Testo has no option to leave a test out, so
   such a run selects the listed tests that remain: a test the list does not show does not run then. Data sets of one

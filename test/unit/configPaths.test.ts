@@ -4,6 +4,7 @@ import {
   configPathAt,
   configPaths,
   missingPathMessage,
+  outsidePathMessage,
   pathCandidates,
   pathCompletion,
   pathTargets,
@@ -160,7 +161,110 @@ describe('links and warnings (spec S19, criteria 5, 7)', () => {
         { ...span(source, 'run.php'), path: '/project/run.php', directory: false },
       ],
       missing: [{ ...span(source, 'gone'), path: '/project/gone' }],
+      outside: [],
     });
+  });
+});
+
+// Spec S24 criteria 7–10: each string of `#[TestRectorFixtures(…)]` is a path relative to the folder of the rule's
+// file, or absolute, that must stay inside the run directory (`T:bridge/rector/src/Testing/TestRectorFixtures.php:14-17`,
+// `T:bridge/rector/src/Testing/Internal/FixtureResolver.php:43-66`); a folder yields its `*.php.inc` files. Testo's
+// words for a path outside: `P:src/Path.php:261-267`.
+describe('the fixture paths of #[TestRectorFixtures] (spec S24, criteria 7–10)', () => {
+  const RULE = '/project/src/Rule/MyRule.php';
+
+  function fixtures(source: string): ConfigPath[] {
+    return configPaths(source, parser, { file: RULE, runDirectory: RUN });
+  }
+
+  /** The offsets of the content of the string literal `'[content]'` in [source]: the attribute's name holds «Fixture» too. */
+  function quoted(source: string, content: string): { readonly start: number; readonly end: number } {
+    const start = source.indexOf(`'${content}'`) + 1;
+    return { start, end: start + content.length };
+  }
+
+  it('reads every string argument against the folder of the file, __DIR__ . a literal and an absolute path too', () => {
+    const source = [
+      '<?php',
+      'namespace App\\Rule;',
+      'use Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures;',
+      "#[TestRectorFixtures('Fixture', 'more/one.php.inc', __DIR__ . '/Other', '/project/tests/Abs', '../../../elsewhere')]",
+      'final class MyRule {}',
+      '',
+    ].join('\n');
+    const entry = (content: string, resolved: string, afterDir = false): ConfigPath => ({
+      list: 'fixtures', ...quoted(source, content), base: '/project/src/Rule', afterDir, resolved, within: '/project',
+    });
+    expect(fixtures(source)).toEqual([
+      entry('Fixture', '/project/src/Rule/Fixture'),
+      entry('more/one.php.inc', '/project/src/Rule/more/one.php.inc'),
+      entry('/Other', '/project/src/Rule/Other', true),
+      entry('/project/tests/Abs', '/project/tests/Abs'),
+      entry('../../../elsewhere', '/elsewhere'),
+    ]);
+  });
+
+  it('knows the attribute fully qualified or under an alias, and no other class of that short name', () => {
+    const source = [
+      '<?php',
+      'namespace App\\Rule;',
+      'use Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures as Fixtures;',
+      "#[\\Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures('A')]",
+      "#[Fixtures('B')]",
+      'final class One {}',
+      "#[\\App\\TestRectorFixtures('C'), Other('D')]",
+      'final class Two {}',
+      "new \\Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures('E');",
+      '',
+    ].join('\n');
+    expect(fixtures(source).map((entry) => entry.resolved)).toEqual(['/project/src/Rule/A', '/project/src/Rule/B']);
+  });
+
+  it('offers folders and *.php.inc files only, from the folder of the file or an absolute folder', () => {
+    function completionAt(source: string): ReturnType<typeof pathCompletion> | undefined {
+      const offset = source.indexOf('<caret>');
+      const plain = source.replace('<caret>', '');
+      const entry = configPathAt(fixtures(plain), offset);
+      return entry === undefined ? undefined : pathCompletion(entry, plain, offset);
+    }
+    const attribute = (argument: string): string => `<?php\n#[\\Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures(${argument})]\nclass R {}\n`;
+    expect(completionAt(attribute("'<caret>'"))).toMatchObject({ directory: '/project/src/Rule', prefix: '', files: true, fileSuffix: '.php.inc' });
+    expect(completionAt(attribute("'Fixture/ca<caret>'"))).toMatchObject({ directory: '/project/src/Rule/Fixture', prefix: 'ca' });
+    expect(completionAt(attribute("'/project/te<caret>'"))).toMatchObject({ directory: '/project', prefix: 'te' });
+
+    const listing = [
+      { name: 'Fixture', directory: true },
+      { name: 'case.php.inc', directory: false },
+      { name: 'MyRule.php', directory: false },
+      { name: 'notes.txt', directory: false },
+    ];
+    const completion = { directory: '/x', prefix: '', files: true, fileSuffix: '.php.inc', replace: { start: 0, end: 0 } };
+    expect(pathCandidates(completion, listing).map((each) => each.name)).toEqual(['case.php.inc', 'Fixture']);
+  });
+
+  it('links a path inside the run directory that exists, names one that does not, and one outside, existing or not', () => {
+    const source = "<?php\n#[\\Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures('Fixture', 'gone', '../../..', '/tmp/rules', '../../../project-old')]\nclass R {}\n";
+    const kinds: Readonly<Record<string, 'file' | 'directory'>> = { '/project/src/Rule/Fixture': 'directory', '/tmp/rules': 'directory' };
+    expect(pathTargets(fixtures(source), (each) => kinds[each])).toEqual({
+      links: [{ ...quoted(source, 'Fixture'), path: '/project/src/Rule/Fixture', directory: true }],
+      missing: [{ ...quoted(source, 'gone'), path: '/project/src/Rule/gone' }],
+      outside: [
+        { ...quoted(source, '../../..'), path: '/', within: '/project' },
+        { ...quoted(source, '/tmp/rules'), path: '/tmp/rules', within: '/project' },
+        { ...quoted(source, '../../../project-old'), path: '/project-old', within: '/project' },
+      ],
+    });
+  });
+
+  it('takes the run directory itself as inside', () => {
+    const source = "<?php\n#[\\Testo\\Bridge\\Rector\\Testing\\TestRectorFixtures('../..')]\nclass R {}\n";
+    expect(pathTargets(fixtures(source), () => 'directory')).toMatchObject({ links: [{ path: '/project' }], outside: [] });
+  });
+
+  it('says what Testo says for a path outside', () => {
+    expect(outsidePathMessage('C:\\elsewhere', 'C:\\project')).toBe(
+      'Cannot resolve absolute path `C:\\elsewhere` against `C:\\project`: path does not start with the given directory.',
+    );
   });
 });
 
