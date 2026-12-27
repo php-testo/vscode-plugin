@@ -78,6 +78,10 @@ export interface SidebarInput {
   readonly problems: Readonly<Partial<Record<SidebarKey, SidebarProblem>>>;
   /** The `#[Group]` names of the test tree (criterion 22). */
   readonly groups: readonly string[];
+  /** The suite names of the folder's Testo config (spec S20, criterion 6). */
+  readonly suites: readonly string[];
+  /** The types of the folder's discovered tests, such as `rector-fixture` (spec S20, criterion 7). */
+  readonly types: readonly string[];
   /** The preset shown; undefined while «Default» is shown. */
   readonly preset?: ShownPreset;
 }
@@ -87,6 +91,9 @@ export const BROWSE = '\u0000browse';
 
 /** What the Filter heading says while «Default» is shown (spec S20, criterion 1). */
 export const FILTER_NOTE = 'Applies when the whole folder runs';
+
+/** The test types Testo documents, which Types offers first (spec S20, criterion 7). */
+const DOCUMENTED_TYPES: readonly string[] = ['test', 'inline', 'bench'];
 
 const LEVEL_LABELS: Readonly<Record<string, string>> = { auto: 'Auto', line: 'Line', branch: 'Branch', path: 'Path' };
 
@@ -197,12 +204,20 @@ function choicesOf(spec: SidebarField, input: SidebarInput): SidebarChoice[] | u
       return COVERAGE_LEVELS.map((level) => ({ value: level, label: LEVEL_LABELS[level] ?? level }));
     case 'groups':
     case 'excludeGroups':
-      return input.groups.map((name) => ({ value: name, label: name }));
+      return input.groups.map(named);
+    case 'suites':
+      return input.suites.map(named);
+    case 'types':
+      return [...new Set([...DOCUMENTED_TYPES, ...input.types])].map(named);
     case 'php':
       return phpChoices(input);
     default:
       return undefined;
   }
+}
+
+function named(name: string): SidebarChoice {
+  return { value: name, label: name };
 }
 
 /** [choices], and [current] after them when it is none of them, such as a preset's `PHPDBG` (criterion 6). */

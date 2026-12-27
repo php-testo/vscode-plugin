@@ -4,7 +4,7 @@ import { BROWSE, isEditorKey, SIDEBAR_FIELDS, sidebarNotes, sidebarRows, typedPh
 
 // S12 criteria 19, 22; S14 criteria 10, 20–23: the fields of the Settings view, their values and choices, and a refused edit.
 
-const empty = { values: {}, detectedPhp: undefined, typedPhp: [], problems: {}, groups: [] };
+const empty = { values: {}, detectedPhp: undefined, typedPhp: [], problems: {}, groups: [], suites: [], types: [] };
 
 describe('Settings view fields (S14 criterion 20)', () => {
   it('lists PHP, config, the coverage engine and level, the filter group, then the Editor checkboxes of S13', () => {
@@ -141,8 +141,35 @@ describe('sidebarRows', () => {
     ];
     expect(offered('groups')).toEqual(names);
     expect(offered('excludeGroups')).toEqual(names);
-    expect(offered('types')).toBeUndefined();
-    expect(offered('suites')).toBeUndefined();
+  });
+
+  it('offers the suite names of the folder config on Suites, as given (S20 criterion 6)', () => {
+    const rows = sidebarRows({ ...empty, suites: ['Unit', 'Feature'] });
+    expect(rows.find((row) => row.key === 'suites')?.choices).toEqual([
+      { value: 'Unit', label: 'Unit' },
+      { value: 'Feature', label: 'Feature' },
+    ]);
+  });
+
+  it("offers test, inline and bench on Types, then each other type of the folder's tests, once (S20 criterion 7)", () => {
+    const offered = (types: readonly string[]): unknown => sidebarRows({ ...empty, types }).find((row) => row.key === 'types')?.choices;
+    expect(offered([])).toEqual([
+      { value: 'test', label: 'test' },
+      { value: 'inline', label: 'inline' },
+      { value: 'bench', label: 'bench' },
+    ]);
+    expect(offered(['bench', 'rector-fixture', 'rector-fixture'])).toEqual([
+      { value: 'test', label: 'test' },
+      { value: 'inline', label: 'inline' },
+      { value: 'bench', label: 'bench' },
+      { value: 'rector-fixture', label: 'rector-fixture' },
+    ]);
+  });
+
+  it('offers the same suites and types while a preset is shown (S20 criterion 6, 7)', () => {
+    const rows = sidebarRows({ ...empty, suites: ['Unit'], types: ['rector-fixture'], preset: { interpreterName: undefined, interpreterPath: undefined } });
+    expect(rows.find((row) => row.key === 'suites')?.choices).toEqual([{ value: 'Unit', label: 'Unit' }]);
+    expect(rows.find((row) => row.key === 'types')?.choices).toHaveLength(4);
   });
 
   it('keeps a refused field as typed, with its reason (S12 criterion 22)', () => {

@@ -19,6 +19,8 @@ export interface TestoSuites {
   readonly workspaceRules: DiscoveryRules;
   /** The config file and the files it requires that were read, for knowing when to read again. */
   readonly files: readonly string[];
+  /** The literal names of its `new SuiteConfig`, in config order, each once, also when its locations cannot be read (spec S20, criterion 6). */
+  readonly suiteNames: readonly string[];
 }
 
 export interface ConfigInput {
@@ -104,26 +106,29 @@ class ConfigReader {
     const { configFile, runDirectory } = this.input;
     const defaultSuites = [{ include: [resolveAgainst(runDirectory, 'tests')], exclude: [], rules: {} }];
     if (configFile === undefined) {
-      return { suites: defaultSuites, workspaceRules: {}, files: [] };
+      return { suites: defaultSuites, workspaceRules: {}, files: [], suiteNames: [] };
     }
     const root = this.returned(configFile, (value) => (isNew(value, 'ApplicationConfig') ? value : undefined));
     if (root === undefined) {
-      return { workspaceRules: {}, files: this.files };
+      return { workspaceRules: {}, files: this.files, suiteNames: [] };
     }
     const args = argumentsOf(root);
     const rootRules = pluginRules(argumentAt(args, 2, 'plugins'));
     const suitesNode = argumentAt(args, 1, 'suites');
     if (suitesNode === undefined) {
-      return { suites: defaultSuites.map((suite) => ({ ...suite, rules: rootRules })), workspaceRules: rootRules, files: this.files };
+      return { suites: defaultSuites.map((suite) => ({ ...suite, rules: rootRules })), workspaceRules: rootRules, files: this.files, suiteNames: [] };
     }
-    const suites = this.suiteList(suitesNode, dirOf(configFile), true)?.map((suite) => this.suite(suite));
+    const listed = this.suiteList(suitesNode, dirOf(configFile), true);
+    const suiteNames = [...new Set((listed ?? []).map(({ node }) => stringLiteral(argumentAt(argumentsOf(node), 0, 'name'))).filter((name) => name !== undefined))];
+    const suites = listed?.map((suite) => this.suite(suite));
     if (suites === undefined || suites.some((suite) => suite === undefined)) {
-      return { workspaceRules: rootRules, files: this.files };
+      return { workspaceRules: rootRules, files: this.files, suiteNames };
     }
     return {
       suites: suites.filter((suite) => suite !== undefined).map((suite) => ({ ...suite, rules: merge(suite.rules, rootRules) })),
       workspaceRules: rootRules,
       files: this.files,
+      suiteNames,
     };
   }
 
