@@ -1,6 +1,7 @@
 import type { RunObserver } from '../testo/runObserver';
 import { DEFAULT_LOG_LEVEL, type LogLevel } from './model/logLevel';
 import { RunModel, type PanelNode, type PanelState } from './model/runModel';
+import { ROOT } from './model/runTree';
 import { NodeTargets } from './model/nodeTarget';
 import type { ReportButton } from '../testo/reportButton';
 import { toolbarOf } from './model/toolbar';
@@ -39,7 +40,7 @@ export interface PanelHost {
   itemOf(node: PanelNode): string | undefined;
 }
 
-/** The output view's description while nothing is selected (S12 criterion 18). */
+/** The output view's description while nothing or the root is selected (S12 criterion 18). */
 const WHOLE_RUN = 'whole run';
 
 /** Runs [task] after [delay] milliseconds. */
@@ -73,13 +74,22 @@ export class PanelSession implements RunObserver {
     this.targets = new NodeTargets((node) => host.itemOf(node));
   }
 
+  /**
+   * A run starts with the root selected, so the output view shows the whole run (S22 criterion 4). A live run shows both
+   * views at once; a replay leaves them to its first test (S22 criteria 1, 2, 6). The history sets [replay] before a
+   * replay's start and clears it when a live run's reports start, which is before this call.
+   */
   runStarted(folders: readonly string[]): void {
     this.run++;
-    this.view = { ...this.view, filter: null, selected: null };
-    this.revealed = false;
+    this.view = { ...this.view, filter: null, selected: ROOT };
+    this.revealed = !this.replay;
     this.targets.clear();
     this.model.runStarted(folders);
     this.flush();
+    if (!this.replay) {
+      this.views.tests.reveal();
+      this.views.output.reveal();
+    }
   }
 
   processStarted(process: number, folder: string): void {

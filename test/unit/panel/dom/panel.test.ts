@@ -197,6 +197,12 @@ describe('panel page', () => {
     expect(posted.at(-1)).toMatchObject({ type: 'select' });
     expect(rowNamed('adds')?.getAttribute('aria-selected')).toBe('true');
   });
+
+  it('marks «Test Results» when the host selects the root, as a run starts (S22 4)', () => {
+    panel.receive({ type: 'state', run: 1, state: stateOf(), view: { filter: null, selected: 'root', minLevel: 'info' }, runnable: [] });
+
+    expect(container.querySelector('[aria-selected="true"] .label')?.textContent).toBe('Test Results');
+  });
 });
 
 describe('panel page in the sidebar Tests view (S12 criteria 2–4, 10)', () => {

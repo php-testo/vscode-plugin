@@ -57,7 +57,7 @@ Every setting of the extension. The Settings section of the Testo sidebar edits 
 | `testo.reports.autoOpen` | `never` | Open the HTML report on its own when a run ends: `never`, `tab` or `browser`. |
 | `testo.reports.notify` | `true` | Show a notification when a run wrote an HTML report that did not open on its own. |
 | `testo.history.keep` | `10` | How many finished runs the history keeps, besides locked runs. |
-| `testo.console.minLogLevel` | `info` | The lowest PSR-3 level the Testo panel shows, `emergency` to `debug`. Messages with no level, stdout and stderr always show. |
+| `testo.console.minLogLevel` | `info` | The lowest PSR-3 level the Testo Channels panel shows, `emergency` to `debug`. Messages with no level, stdout and stderr always show. |
 
 ## Mutation testing
 

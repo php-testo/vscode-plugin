@@ -71,8 +71,10 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   the run actions below. A right-click on a test, a data set, a class or a file
   reruns it with **Run**, **Debug**, **Run with Coverage**, **Run with Mutation** or **Run with Configuration…** (a
   named profile), or offers **Jump to Source** and **Show Output**; the root, folder groups and suites without a
-  location offer **Show Output** only. The Testo panel at the bottom shows the output of the node selected in the tree,
-  or of the whole run, and opens when the first test of a run starts.
+  location offer **Show Output** only. The **Testo Channels** panel at the bottom shows the output of the node selected in
+  the tree, or of the whole run. A run starts with the root selected, and a run you start shows the Tests view and the
+  Testo Channels panel without taking the keyboard focus; a replay brings the panel forward at its first test when
+  it was opened before.
 - **History.** The History view in the Testo sidebar lists the archived runs, newest first. **Replay** shows a run in
   the Tests view again, **Repeat Run** (its icon) starts it anew, the **Rerun** submenu of its menu starts it as a plain
   run, with the debugger, with coverage or with mutation (a run started from a CodeLens too; one started with Run with

@@ -95,22 +95,67 @@ const statesOf = (view: FakeView): Extract<HostMessage, { type: 'state' }>[] =>
 const states = (): Extract<HostMessage, { type: 'state' }>[] => statesOf(tests);
 
 describe('PanelSession', () => {
-  it('posts a cleared state with a new run number and released filter at once when a run starts', () => {
+  it('posts a cleared state with a new run number, released filter and the root selected at once when a run starts (S22 4)', () => {
     session.receive({ type: 'filter', status: 'failed' });
     session.receive({ type: 'select', nodeId: '0:1' });
     session.runStarted(['C:/p']);
 
-    expect(states().at(-1)).toMatchObject({ run: 1, view: { filter: null, selected: null }, state: { root: { children: [] } } });
+    expect(states().at(-1)).toMatchObject({ run: 1, view: { filter: null, selected: 'root' }, state: { root: { children: [] } } });
+    expect(statesOf(output).at(-1)?.view.selected).toBe('root');
+    expect(output.descriptions.at(-1)).toBe('whole run');
   });
 
-  it('reveals the view once, at the first started test of a run', () => {
+  it('selects the root when a replay starts too (S22 4)', () => {
+    session.setReplay(true);
+    session.receive({ type: 'select', nodeId: '0:1' });
+    session.runStarted(['C:/p']);
+
+    expect(states().at(-1)?.view.selected).toBe('root');
+  });
+
+  it('keeps a node the user selects while the run streams, until the next run starts (S22 5)', () => {
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
+    session.stdout(0, STARTED);
+    session.receive({ type: 'select', nodeId: '0:1' }, 'tests');
+    session.stdout(0, SECOND);
+    timer.fire();
+    session.runEnded(false);
+    expect(statesOf(output).at(-1)?.view.selected).toBe('0:1');
+
+    session.runStarted(['C:/p']);
+    expect(statesOf(output).at(-1)?.view.selected).toBe('root');
+  });
+
+  it('reveals both views once when a live run starts, resolved or not, and not again at its tests (S22 1, 2)', () => {
+    tests.resolved = false;
+    output.resolved = false;
+    session.runStarted(['C:/p']);
+    expect(tests.reveals).toBe(1);
+    expect(output.reveals).toBe(1);
+
+    session.processStarted(0, 'C:/p');
+    session.stdout(0, STARTED);
+    session.stdout(0, SECOND);
+    expect(tests.reveals).toBe(1);
+    expect(output.reveals).toBe(1);
+
+    session.runStarted(['C:/p']);
+    expect(tests.reveals).toBe(2);
+    expect(output.reveals).toBe(2);
+  });
+
+  it('reveals no view when a replay starts, and the output view once at its first test (S22 6)', () => {
+    session.setReplay(true);
+    session.runStarted(['C:/p']);
+    session.processStarted(0, 'C:/p');
+    expect(tests.reveals).toBe(0);
     expect(output.reveals).toBe(0);
 
     session.stdout(0, STARTED);
     session.stdout(0, SECOND);
     expect(output.reveals).toBe(1);
+    expect(tests.reveals).toBe(0);
 
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
@@ -118,8 +163,9 @@ describe('PanelSession', () => {
     expect(output.reveals).toBe(2);
   });
 
-  it('does not reveal a view that was never resolved', () => {
+  it('does not reveal a view that was never resolved at a replay\'s first test (S22 6)', () => {
     output.resolved = false;
+    session.setReplay(true);
     session.runStarted(['C:/p']);
     session.processStarted(0, 'C:/p');
     session.stdout(0, STARTED);
@@ -305,7 +351,8 @@ describe('PanelSession: the Tests view and the output view (S12 criteria 5–8, 
     expect(statesOf(tests).at(-1)?.view.selected).toBe('0:1');
   });
 
-  it('reveals only the output view when the first test starts (8)', () => {
+  it('reveals only the output view when the first test of a replay starts (8; S22 6)', () => {
+    session.setReplay(true);
     started();
 
     expect(output.reveals).toBe(1);

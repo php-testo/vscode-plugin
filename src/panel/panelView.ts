@@ -34,6 +34,11 @@ export class RunView implements vscode.WebviewViewProvider, PanelSink {
     return this.view !== undefined;
   }
 
+  /** Whether the view is resolved and shown on the screen now. */
+  get visible(): boolean {
+    return this.view?.visible ?? false;
+  }
+
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     this.showDescription();

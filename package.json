@@ -197,7 +197,7 @@
       "panel": [
         {
           "id": "testo-panel",
-          "title": "Testo",
+          "title": "Testo Channels",
           "icon": "resources/icons/testo/activity.svg"
         }
       ]
@@ -226,7 +226,7 @@
       "testo-panel": [
         {
           "id": "testo.panel",
-          "name": "Testo",
+          "name": "Testo Channels",
           "type": "webview",
           "when": "testo.enabled"
         }
