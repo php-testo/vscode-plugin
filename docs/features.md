@@ -114,7 +114,9 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
 - **Lens settings.** Each Testo lens can be hidden for a folder: `testo.codeLens.run` («Run group …», «Run suite …»
   and «Run all»), `testo.codeLens.history` («Show history») and `testo.codeLens.coveringTests` («N covering tests»).
   Open editors follow a change at once.
-- **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run:
+- **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run,
+  and comes up when Infection starts, keeping the keyboard focus where it was (a rerun of chosen mutants leaves the
+  sidebar as it is):
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
   since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; a click selects a mutant, and a
   double-click, Enter or **Edit Source** opens its source with the cursor where the mutation starts; **Show Output**

@@ -32,6 +32,16 @@ function keptRun(localPaths: Readonly<Record<string, string>> = {}, processFolde
 }
 
 /** The workspace folders a test made for a mutated file: Infection's paths must lie in a workspace folder. */
+async function until(check: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) {
+      throw new Error('timed out');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 const MUTATED_PREFIX = 'mutated-';
 
 /**
@@ -241,6 +251,27 @@ describe('the Mutations view (S9.2)', () => {
     assert.equal(api.mutations.message(), 'MSI 100%  ·  covered 100%  ·  0 escaped  ·  1 of 2  ·  3s');
   });
 
+  // S22 criterion 7: the Explorer in the sidebar; Infection's start brings up the Mutations view with the run it follows.
+  it('shows the Mutations view when Infection starts', async () => {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    await vscode.window.showTextDocument(vscode.Uri.file(path.join(workspace, 'tests', 'GreeterTest.php')));
+    await vscode.commands.executeCommand('workbench.view.explorer');
+    await until(() => !api.mutations.visible());
+    const run = new MutationRun();
+    run.files.push({ nodeId: 'f', name: 'src/shown.php', path: '/app/src/shown.php', mutants: [
+      { nodeId: 'm1', file: '/app/src/shown.php', mutatorClass: 'Infection\\Mutator\\Arithmetic\\Plus', mutator: 'Plus', hash: 'c3', status: 'killed', finished: true },
+    ] });
+    let end: (result: MutationRunResult) => void = () => undefined;
+    const finished = new Promise<MutationRunResult>((resolve) => { end = resolve; });
+    void api.mutations.follow({ kind: 'started', dir: path.join(os.tmpdir(), 'testo-shown-run'), run, finished, released: finished.then(() => undefined), stop: () => Promise.resolve({ kind: 'stopped', exitCode: null }), holdsProcess: false }, 'All tests');
+
+    await until(() => api.mutations.visible());
+    assert.equal(api.mutations.rows()[0]?.label, 'src/shown.php');
+    end({ run, info: { title: 'All tests', startedAt: 1_000, finishedAt: 2_000, exitCode: null, stopped: true, rerunStopped: false, unconfirmedAt: 0, localPaths: new Map(), fingerprints: new Map() }, outcome: { kind: 'stopped', exitCode: null }, fate: 'keep' });
+    await finished;
+  });
+
   // Criterion 2, #558 point 11: «Mutate» on a run whose workspace folder had two processes is refused through the command.
   it('refuses Mutate on a run with two processes in one folder', async function () {
     this.timeout(180000);
@@ -270,9 +301,14 @@ describe('the Mutations view (S9.2)', () => {
     const folder = path.dirname(path.dirname(html.path));
     const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'run.json'), 'utf8')) as { label: string };
     assert.equal(api.mutations.showArchived(keptRun({}, path.join(folder, 'p0'))), true);
+    await vscode.commands.executeCommand('workbench.view.explorer');
+    await until(() => !api.mutations.visible());
 
     const notice: unknown = await vscode.commands.executeCommand('testo.mutations.rerunMutationTesting');
     assert.equal(typeof notice, 'string');
+    // S22 criterion 8: Infection did not start, so the sidebar stays where it was.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(api.mutations.visible(), false);
     assert.ok(String(notice).startsWith(`Mutation testing: ${manifest.label}. Mutation testing needs a run`), String(notice));
   });
 

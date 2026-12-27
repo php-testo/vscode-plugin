@@ -114,6 +114,8 @@ export class MutationCommands {
       stop: () => launch.stop(),
     };
     this.view.show(live);
+    // Infection started: its view comes up, the focus stays where it was (S22 criterion 7). A rerun of chosen mutants does not come here.
+    void vscode.commands.executeCommand(`${MUTATIONS_VIEW_ID}.focus`, { preserveFocus: true });
     this.followed.set(launch.dir, live);
     let reportProgress: (message: string) => void = () => undefined;
     // «Mutation testing: <title>» with «<d> of <t> mutants» while Infection runs; cancelling it is Stop (criteria 9, 10).
