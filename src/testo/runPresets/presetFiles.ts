@@ -92,6 +92,22 @@ export class LatestReads {
   isLatest(folder: string, read: number): boolean {
     return this.started.get(folder) === read;
   }
+
+  private readonly running = new Map<string, Promise<void>>();
+
+  /**
+   * Waits for [read] of [folder], then for each read of it started meanwhile. An outdated read keeps nothing, so its
+   * caller sees what is on disk only once the latest read has ended (#788).
+   */
+  async settled(folder: string, read: Promise<void>): Promise<void> {
+    this.running.set(folder, read);
+    let awaited = read;
+    await awaited;
+    for (let latest = this.running.get(folder); latest !== undefined && latest !== awaited; latest = this.running.get(folder)) {
+      awaited = latest;
+      await awaited;
+    }
+  }
 }
 
 /** Whether the deleted path [gone] held one of [presets]' files: a deleted folder reports only itself (criterion 1). */

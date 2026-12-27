@@ -79,6 +79,52 @@ describe('LatestReads (S14 criterion 1)', () => {
     expect(reads.isLatest('/app', newer)).toBe(true);
     expect(reads.isLatest('/lib', other)).toBe(true);
   });
+
+  // #788: Save As and Delete await a read of the folder, which a watcher's read started meanwhile outdates; the
+  // outdated read keeps nothing, so its caller must wait for the newer one to see the file it wrote or deleted.
+  function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
+    let resolve = (): void => undefined;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  /** Whether [promise] has settled once pending callbacks have run. */
+  async function isSettled(promise: Promise<void>): Promise<boolean> {
+    let settled = false;
+    void promise.then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return settled;
+  }
+
+  it('settles a read only once every read of the folder started before it ended has ended too', async () => {
+    const reads = new LatestReads();
+    const older = deferred();
+    const newer = deferred();
+    const olderSettled = reads.settled('/app', older.promise);
+    const newerSettled = reads.settled('/app', newer.promise);
+
+    older.resolve();
+    expect(await isSettled(olderSettled)).toBe(false);
+
+    newer.resolve();
+    expect(await isSettled(olderSettled)).toBe(true);
+    expect(await isSettled(newerSettled)).toBe(true);
+  });
+
+  it('does not wait for a read of another folder', async () => {
+    const reads = new LatestReads();
+    const app = deferred();
+    const lib = deferred();
+    const appSettled = reads.settled('/app', app.promise);
+    void reads.settled('/lib', lib.promise);
+
+    app.resolve();
+    expect(await isSettled(appSettled)).toBe(true);
+  });
 });
 
 describe('holdsPreset (S14 criterion 1)', () => {

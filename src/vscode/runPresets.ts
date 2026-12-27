@@ -116,7 +116,7 @@ export class RunPresets implements vscode.Disposable {
       this.read.delete(folder);
       this.found.delete(folder);
     }
-    await Promise.all(folders.map((folder) => this.readFolder(folder)));
+    await Promise.all(folders.map((folder) => this.reads.settled(folder.uri.fsPath, this.readFolder(folder))));
     this.apply();
   }
 
@@ -136,9 +136,9 @@ export class RunPresets implements vscode.Disposable {
     return read;
   }
 
-  /** Reads the presets of [folder] again. */
+  /** Reads the presets of [folder] again; resolves once they are read as they are now, also when a watcher's read overtook this one (#788). */
   async refreshFolder(folder: vscode.WorkspaceFolder): Promise<void> {
-    await this.readFolder(folder);
+    await this.reads.settled(folder.uri.fsPath, this.readFolder(folder));
     this.apply();
   }
 
