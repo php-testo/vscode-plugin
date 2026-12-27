@@ -3,6 +3,7 @@ import {
   containerCwdWarning,
   DEBUG_UNDER_PREFIX,
   debugRefusal,
+  jobRefusal,
   hostProbe,
   prefixStartError,
   probeCommand,
@@ -212,5 +213,27 @@ describe('probeCommand (criterion 12)', () => {
       file: 'docker',
       leading: ['compose', 'exec', '-T', '-w', '/app', 'app', 'env', 'APP_ENV=test', 'php8.4', '-n'],
     });
+  });
+});
+
+// Spec S21, criterion 5: a job of any kind, a CodeLens scope rerun as well as a run of tests, is refused before any
+// process by its preset, and a Debug job under a command prefix as a Debug run of tests is.
+describe('jobRefusal (spec S21, criterion 5)', () => {
+  const PREFIX = [['docker', 'exec', 'c1']];
+
+  it('refuses a Debug job under a prefix', () => {
+    expect(jobRefusal('debug', undefined, PREFIX)).toBe('Debugging through testo.commandPrefix is not supported yet.');
+  });
+
+  it('lets a Run, Coverage or Mutation job under a prefix start', () => {
+    for (const kind of ['run', 'coverage', 'mutation'] as const) {
+      expect(jobRefusal(kind, undefined, PREFIX)).toBeUndefined();
+    }
+  });
+
+  it('gives the preset\'s refusal first, in every kind', () => {
+    for (const kind of ['run', 'debug', 'coverage', 'mutation'] as const) {
+      expect(jobRefusal(kind, 'The preset refuses.', PREFIX)).toBe('The preset refuses.');
+    }
   });
 });

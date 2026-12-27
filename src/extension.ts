@@ -200,8 +200,8 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['debug', (request, token) => runner.debug(request, token)],
     ['coverage', (request, token) => runner.coverage(request, token)],
     ['mutation', (request, token) => runner.mutation(request, token)],
-  ]), (folder, scope, presets) =>
-    scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments) : runner.runScope(folder, scope, presets === undefined ? undefined : runPresets.presetOf(presets)), () => inProgress.any, (run) =>
+  ]), (folder, scope, presets, kind) =>
+    scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments) : runner.runScope(folder, scope, presets === undefined ? undefined : runPresets.presetOf(presets), kind), () => inProgress.any, (run) =>
     latestReport(mutationCatalog([run], mutationArchive), run.id, existsSync) !== undefined);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;

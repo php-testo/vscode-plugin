@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 import { historyRow, isMutableRun, panelRunContext, runContextValue, type RunColour } from '../testo/historyRows';
-import { NO_RUN_SHOWN, repeatChoice, repeatNotice, repeatRequest, repeatsIn, SCOPE_RUN_ONLY } from '../testo/repeatRequest';
+import { NO_RUN_SHOWN, repeatChoice, repeatNotice, repeatRequest, scopeRepeatKind } from '../testo/repeatRequest';
 import type { HistoryProfile, Retention } from '../testo/retention';
 import { CLEAR_CHOICES, CLEAR_QUESTION, clearMode, type ListedRun } from '../testo/runFolders';
 import { loadReplay, REPLAY_BUSY, REPLAY_NEWER, replayLog, replayReports, type ReplayClock } from '../testo/runReplay';
@@ -52,7 +52,8 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     private readonly tree: TestTree,
     private readonly profiles: ReadonlyMap<HistoryProfile, ProfileRunner>,
     /** Runs a CodeLens scope again (S7 0.6, criterion 17), with the presets the run recorded (spec S14, criterion 12). */
-    private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope, presets: Readonly<Record<string, string>> | undefined) => Promise<void>,
+    /** Runs a CodeLens scope in a kind (spec S21, criteria 1, 2). */
+    private readonly runScope: (folder: vscode.WorkspaceFolder, scope: RunScope, presets: Readonly<Record<string, string>> | undefined, kind: HistoryProfile) => Promise<void>,
     /** Whether a run is in progress, one whose folder could not be made included (criterion 14). */
     private readonly running: () => boolean,
     /** Whether a mutation run of [run] wrote its HTML report (S9 criterion 2). */
@@ -209,7 +210,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
 
   /**
    * Criteria 17, 18: the request is rebuilt over the tests that exist now; [kind] runs it in another kind (S13
-   * criterion 8). A CodeLens scope runs as its lens does, in Run only.
+   * criterion 8), a CodeLens scope too (spec S21, criteria 1, 2).
    */
   private async repeat(row: ListedRun | undefined, kind?: HistoryProfile): Promise<void> {
     const run = this.target(row);
@@ -223,10 +224,6 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     }
     const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({ name: folder.name, path: folder.uri.fsPath }));
     const rebuilt = repeatRequest(manifest.manifest.request, folders, (id) => this.tree.itemById(id));
-    if (!repeatsIn(rebuilt, kind)) {
-      void vscode.window.showInformationMessage(SCOPE_RUN_ONLY);
-      return;
-    }
     const notice = repeatNotice(rebuilt);
     if (notice !== undefined) {
       void (notice.severity === 'warning' ? vscode.window.showWarningMessage(notice.text) : vscode.window.showInformationMessage(notice.text));
@@ -237,7 +234,7 @@ export class History implements vscode.TreeDataProvider<ListedRun>, vscode.Dispo
     if (rebuilt.kind === 'scope') {
       const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(rebuilt.folder.path));
       if (folder !== undefined) {
-        await this.runScope(folder, rebuilt.scope, manifest.manifest.presets);
+        await this.runScope(folder, rebuilt.scope, manifest.manifest.presets, scopeRepeatKind(manifest.manifest, new Set(this.profiles.keys()), kind));
       }
       return;
     }

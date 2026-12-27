@@ -1,5 +1,6 @@
 import type { PathMapper } from './pathMapping';
 import { baseEnvironment, type Environment } from './profileRun';
+import type { HistoryProfile } from './retention';
 import type { ContainerLaunch } from './runObserver';
 
 /** The placeholder of `testo.commandPrefix` for the working directory as the container sees it. */
@@ -127,6 +128,14 @@ export function prefixStartError(prefix: readonly string[], reason: string): str
 /** Why a debug run must not start (criterion 22): a prefix in any of its folders. */
 export function debugRefusal(prefixes: readonly (readonly string[])[]): string | undefined {
   return prefixes.some((prefix) => prefix.length > 0) ? DEBUG_UNDER_PREFIX : undefined;
+}
+
+/**
+ * Why a job of [kind] must not start, before any process (spec S21, criterion 5): its preset's [presetRefusal], else for
+ * Debug a folder with a command prefix. The same for a run of tests and for a CodeLens scope.
+ */
+export function jobRefusal(kind: HistoryProfile, presetRefusal: string | undefined, prefixes: readonly (readonly string[])[]): string | undefined {
+  return presetRefusal ?? (kind === 'debug' ? debugRefusal(prefixes) : undefined);
 }
 
 /**

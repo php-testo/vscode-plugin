@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_LEFT, repeatChoice, repeatNotice, repeatPreset, repeatProfile, repeatRequest, repeatsIn, repeatTarget, SCOPE_RUN_ONLY, scopeRequest } from '../../src/testo/repeatRequest';
+import * as repeatModule from '../../src/testo/repeatRequest';
+import { NONE_LEFT, repeatChoice, repeatNotice, repeatPreset, repeatProfile, repeatRequest, repeatTarget, scopeRepeatKind, scopeRequest } from '../../src/testo/repeatRequest';
 import { locationKey } from '../../src/testo/runArchive';
 
 const API = { name: 'api', path: 'D:\\work\\api' };
@@ -191,27 +192,26 @@ describe('a CodeLens scope (S7 criteria 2, 17, amended 0.6)', () => {
   });
 });
 
-describe('repeatsIn: a rerun in a kind (S13 criterion 8)', () => {
-  const scope = repeatRequest({ scope: { kind: 'group', groups: ['db'] }, folder: 'api' }, [API], items());
-  const some = repeatRequest({ include: ['web/B.php'], exclude: [] }, [WEB], items('/srv/web/B.php'));
+// Spec S21, criteria 1, 2, 6 (#775): a CodeLens scope reruns in every kind, as a run of tests does.
+describe('scopeRepeatKind: the kind a CodeLens scope reruns in (spec S21, criteria 1, 2, 6)', () => {
+  const ALL = new Set(['run', 'debug', 'coverage', 'mutation'] as const);
 
-  it('repeats a CodeLens scope only as a Run: in its recorded kind or in Run', () => {
-    expect(scope.kind).toBe('scope');
-    expect(repeatsIn(scope, undefined)).toBe(true);
-    expect(repeatsIn(scope, 'run')).toBe(true);
-    for (const kind of ['debug', 'coverage', 'mutation'] as const) {
-      expect(repeatsIn(scope, kind)).toBe(false);
-    }
-  });
-
-  it('repeats a run of tests in any kind', () => {
-    expect(some.kind).toBe('some');
+  it('reruns in the kind picked', () => {
     for (const kind of ['run', 'debug', 'coverage', 'mutation'] as const) {
-      expect(repeatsIn(some, kind)).toBe(true);
+      expect(scopeRepeatKind({ profile: 'run' }, ALL, kind)).toBe(kind);
     }
   });
 
-  it('says why a scope does not repeat in another kind', () => {
-    expect(SCOPE_RUN_ONLY).toBe('This run came from a CodeLens or Run with Arguments and repeats only as a Run.');
+  it('repeats the recorded kind when none is picked', () => {
+    expect(scopeRepeatKind({ profile: 'coverage' }, ALL, undefined)).toBe('coverage');
+  });
+
+  it('falls back to Run when the kind has no profile', () => {
+    expect(scopeRepeatKind({ profile: 'mutation' }, new Set(['run', 'debug', 'coverage'] as const), undefined)).toBe('run');
+  });
+
+  it('no longer tells that a scope repeats only as a Run', () => {
+    expect(Object.keys(repeatModule)).not.toContain('SCOPE_RUN_ONLY');
+    expect(Object.keys(repeatModule)).not.toContain('repeatsIn');
   });
 });
