@@ -28,10 +28,11 @@ export interface DeclaredAttribute {
   readonly provider?: ProviderRef;
 }
 
-/** A method or a function: its name line, the end of its body, attributes and lower-case modifiers. */
+/** A method or a function: its name line and column, the end of its body, attributes and lower-case modifiers. */
 export interface DeclaredCallable {
   readonly name: string;
   readonly line: number;
+  readonly column: number;
   readonly endLine: number;
   readonly attributes: readonly DeclaredAttribute[];
   readonly modifiers: ReadonlySet<string>;
@@ -43,7 +44,7 @@ export interface DeclaredCallable {
   readonly broken: boolean;
 }
 
-export type ClassKind = 'class' | 'interface' | 'trait';
+export type ClassKind = 'class' | 'interface' | 'trait' | 'enum';
 
 export interface DeclaredClass {
   readonly kind: ClassKind;
@@ -78,6 +79,7 @@ const CLASS_KINDS: Readonly<Record<string, ClassKind>> = {
   class_declaration: 'class',
   interface_declaration: 'interface',
   trait_declaration: 'trait',
+  enum_declaration: 'enum',
 };
 
 const MODIFIER_NODES: Readonly<Record<string, string>> = {
@@ -94,8 +96,8 @@ const KNOWN_ATTRIBUTES = new Map(
 );
 
 /**
- * The classes, interfaces, traits and functions a PHP file declares. A class with a syntax error outside its methods
- * is left out (spec S2, criterion 12); enums and anonymous classes are never read.
+ * The classes, interfaces, traits, enums and functions a PHP file declares. A class with a syntax error outside its
+ * methods is left out (spec S2, criterion 12); anonymous classes are never read.
  */
 export function readDeclarations(source: string, parser: Parser): FileDeclarations {
   const tree = parser.parse(source);
@@ -205,6 +207,7 @@ class DeclarationReader {
     return {
       name: name.text,
       line: name.startPosition.row,
+      column: name.startPosition.column,
       endLine: node.endPosition.row,
       attributes: this.attributesOf(node, owner),
       modifiers: modifiersOf(node),

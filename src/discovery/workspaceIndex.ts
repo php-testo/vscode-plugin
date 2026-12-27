@@ -136,6 +136,11 @@ export class WorkspaceIndex {
     return [...this.files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   }
 
+  /** The classes, interfaces, traits, enums and functions of every indexed file (spec S24, Q1). */
+  symbolTable(): SymbolTable {
+    return this.table();
+  }
+
   /** The symbols of every file, in path order, so the first of two classes with one name is the same on every read. */
   private table(): SymbolTable {
     this.symbols ??= symbolsOf(this.sortedFiles());

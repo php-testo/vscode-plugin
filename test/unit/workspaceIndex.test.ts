@@ -382,3 +382,31 @@ describe('WorkspaceIndex: the names behind the dependants, kept up to date (#542
     expect(performance.now() - started).toBeLessThan(500);
   });
 });
+
+describe('WorkspaceIndex: enums (spec S24, criterion 1)', () => {
+  it('reads an enum with its methods and traits into the symbol table, and takes no test from it', () => {
+    const index = new WorkspaceIndex(parser);
+    index.set(
+      '/ws/StatusTest.php',
+      [
+        '<?php',
+        'namespace App;',
+        'use Testo\\Test;',
+        'enum StatusTest: string implements \\JsonSerializable',
+        '{',
+        '    use Labels;',
+        "    case Open = 'open';",
+        '    #[Test]',
+        '    public function canClose(): bool { return true; }',
+        '    public function jsonSerialize(): mixed { return 1; }',
+        '}',
+      ].join('\n'),
+    );
+    const status = index.symbolTable().classOf('\\App\\StatusTest');
+    expect(status?.kind).toBe('enum');
+    expect(status?.methods.map((method) => [method.name, method.line])).toEqual([['canClose', 8], ['jsonSerialize', 9]]);
+    expect(status?.traits).toEqual(['\\App\\Labels']);
+    expect(status?.interfaces).toEqual(['\\JsonSerializable']);
+    expect(treeOf(index, 'StatusTest.php')).toEqual([]);
+  });
+});

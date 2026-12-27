@@ -5,6 +5,7 @@ import type { DiscoveryRules } from '../discovery/findTests';
 import { itemsOf, type ItemSpec } from '../discovery/testItems';
 import { inSlices } from '../discovery/timeSlices';
 import { WorkspaceIndex } from '../discovery/workspaceIndex';
+import type { SymbolTable } from '../discovery/symbols';
 import { normalizePath, testId, type TestLocation } from '../testo/locationHint';
 import { retainedCreated, type CreatedItem } from '../testo/resultPlacement';
 import type { DiscoveryLog, SuiteConfigs } from './suiteConfigs';
@@ -38,6 +39,11 @@ export class TestTree implements vscode.Disposable {
     private readonly configs: SuiteConfigs,
   ) {
     this.index = new WorkspaceIndex(parser);
+  }
+
+  /** The classes and functions of every PHP file in scope, as the index holds them now (spec S24, Q1). */
+  symbols(): SymbolTable {
+    return this.index.symbolTable();
   }
 
   /** The location an item stands for; undefined for an item this tree did not make. */

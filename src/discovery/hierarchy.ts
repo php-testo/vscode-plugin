@@ -46,6 +46,25 @@ export function methodsOf(cls: DeclaredClass, symbols: SymbolTable): ClassMethod
   return methods;
 }
 
+/**
+ * The methods `ReflectionClass::getMethods()` gives for [cls], abstract ones included: {@link methodsOf}, then those of
+ * the interfaces it implements or extends that it does not declare (spec S24, criterion 1).
+ */
+export function reflectionMethodsOf(cls: DeclaredClass, symbols: SymbolTable): ClassMethod[] {
+  const methods = methodsOf(cls, symbols);
+  const seen = new Set(methods.map((entry) => entry.method.name.toLowerCase()));
+  for (const iface of interfacesOf(ancestry(cls, symbols), symbols)) {
+    for (const method of iface.methods) {
+      const key = method.name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        methods.push({ method, declaredBy: iface });
+      }
+    }
+  }
+  return methods;
+}
+
 /** The method [name] of [cls], declared or inherited. */
 export function methodOf(cls: DeclaredClass, name: string, symbols: SymbolTable): ClassMethod | undefined {
   return methodsOf(cls, symbols).find((entry) => entry.method.name.toLowerCase() === name.toLowerCase());
