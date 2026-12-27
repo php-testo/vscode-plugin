@@ -74,3 +74,26 @@ export function argumentAt(args: readonly Argument[], position: number, name: st
   const positional = args[position];
   return positional !== undefined && positional.name === undefined ? positional.value : undefined;
 }
+
+/** A path as a config writes it: a string literal, or `__DIR__ . '<literal>'` (then [afterDir]). */
+export interface PathExpression {
+  /** The string literal that holds the path. */
+  readonly literal: Node;
+  readonly value: string;
+  readonly afterDir: boolean;
+}
+
+/** [node] as a {@link PathExpression}; undefined for any other expression. */
+export function pathExpression(node: Node | null | undefined): PathExpression | undefined {
+  const value = stringLiteral(node);
+  if (value !== undefined && node !== null && node !== undefined) {
+    return { literal: node, value, afterDir: false };
+  }
+  const left = node?.type === 'binary_expression' ? node.childForFieldName('left') : null;
+  const right = node?.childForFieldName('right');
+  const rightValue = stringLiteral(right);
+  if (left?.text.toUpperCase() === '__DIR__' && right !== null && right !== undefined && rightValue !== undefined && node?.children.some((child) => child.type === '.') === true) {
+    return { literal: right, value: rightValue, afterDir: true };
+  }
+  return undefined;
+}
