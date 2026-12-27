@@ -67,6 +67,7 @@ beforeEach(() => {
   posted = [];
   model = new FormModel(snapshot);
   model.setGroups(['db', 'slow']);
+  model.setFolderNames({ 'file:///app': { suites: ['Unit', 'Feature'], types: ['rector-fixture'] } });
   form = createForm(container, (message) => posted.push(message));
   expect(posted).toEqual([{ type: 'ready' }]);
   posted = [];
@@ -145,6 +146,32 @@ describe('the form webview (S11 criteria 12-15, 17, 19)', () => {
     settle();
     expect([...field('groups').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['slow']);
     expect(model.writes().folders).toEqual([{ uri: 'file:///app', key: 'filter.groups', value: ['slow'] }]);
+  });
+
+  it('offers the folder suites on Suite and the Testo types on Type, and posts a typed «!bench» and a value outside them (S20 criteria 6-8)', () => {
+    const offered = (key: string): string[] => [...container.querySelectorAll(`#${key}-${key} option`)].map((option) => (option as HTMLOptionElement).value);
+    for (const show of [() => undefined, selectDb]) {
+      show();
+      expect(offered('suites')).toEqual(['Unit', 'Feature']);
+      expect(offered('types')).toEqual(['test', 'inline', 'bench', 'rector-fixture']);
+    }
+    const type = field('types').querySelector<HTMLInputElement>('.tag-input');
+    if (type === null) {
+      throw new Error('no input');
+    }
+    type.value = '!bench';
+    type.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    settle();
+    const suite = field('suites').querySelector<HTMLInputElement>('.tag-input');
+    if (suite === null) {
+      throw new Error('no input');
+    }
+    suite.value = 'Api, v2';
+    suite.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    settle();
+    expect([...field('types').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['!bench']);
+    expect([...field('suites').querySelectorAll('.tag')].map((tag) => tag.textContent)).toEqual(['Api, v2']);
+    expect(model.writes().profiles.workspace?.[0]).toMatchObject({ name: 'Db', types: ['!bench'], suites: ['Api, v2'] });
   });
 
   it('adds a group tag on Enter and offers the tree groups', () => {

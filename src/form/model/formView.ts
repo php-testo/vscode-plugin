@@ -1,6 +1,6 @@
 import type { ProfileKind } from '../../testo/profiles';
 import type { Draft, FolderDraft, SettingsSnapshot, WiderVariable } from './drafts';
-import { FIELDS, SECTIONS, type FormSection } from './fields';
+import { FIELDS, offeredTypes, SECTIONS, type FolderNames, type FormSection, type OfferedNames } from './fields';
 import { fieldView, type FieldView } from './fieldView';
 import type { FieldError } from './validation';
 
@@ -30,8 +30,8 @@ export interface FormView {
   readonly selected: string;
   readonly header?: HeaderView;
   readonly sections: readonly { readonly title: FormSection; readonly fields: readonly FieldView[] }[];
-  /** The `#[Group]` names of the test tree (criterion 14). */
-  readonly groups: readonly string[];
+  /** The names the Filter lists offer: the tree's groups (criterion 14), the suites and types of the folder shown (spec S20, criteria 6, 7). */
+  readonly names: Readonly<Record<OfferedNames, readonly string[]>>;
   readonly dirty: boolean;
   readonly canSave: boolean;
   /** Settings changed outside the form while it had edits (criterion 21). */
@@ -50,6 +50,8 @@ export interface ViewState {
   readonly placeholderFolder: string;
   readonly errors: readonly FieldError[];
   readonly groups: readonly string[];
+  /** The suite names and test types of each folder, by its URI. */
+  readonly folderNames: Readonly<Record<string, FolderNames>>;
   readonly dirty: boolean;
   readonly canSave: boolean;
   readonly outsideChange: boolean;
@@ -70,6 +72,8 @@ export function formView(state: ViewState): FormView {
     ),
   }));
   const header = shown?.kind === 'profile' ? headerOf(state, shown.id, shown.name, shown.kinds) : undefined;
+  // A named configuration offers the names of the folder its unset fields show.
+  const names = state.folderNames[shown?.kind === 'folder' ? shown.uri : state.placeholderFolder];
   return {
     entries: state.drafts.map((draft) => ({
       id: draft.id,
@@ -80,7 +84,7 @@ export function formView(state: ViewState): FormView {
     selected: state.selected,
     ...(header === undefined ? {} : { header }),
     sections,
-    groups: state.groups,
+    names: { groups: state.groups, suites: names?.suites ?? [], types: offeredTypes(names?.types ?? []) },
     dirty: state.dirty,
     canSave: state.canSave,
     outsideChange: state.outsideChange,

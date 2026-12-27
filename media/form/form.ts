@@ -140,7 +140,7 @@ function details(view: FormView, post: (message: FormWebviewMessage) => void): H
   }
   for (const section of view.sections) {
     const fields = section.fields.map((field) =>
-      fieldRow(field, view.groups, (value) => {
+      fieldRow(field, view.names, (value) => {
         post({ type: 'setField', id, key: field.key, value });
       }),
     );

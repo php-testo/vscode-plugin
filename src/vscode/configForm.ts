@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { runWithProfile } from './profileRuns';
 import { folderEnv, folderWriteLevel, type FolderSnapshot, type SettingsSnapshot } from '../form/model/drafts';
-import { SETTING_KEYS, type FormSection } from '../form/model/fields';
+import { SETTING_KEYS, type FolderNames, type FormSection } from '../form/model/fields';
 import { readFolderFilter } from '../testo/runPresets/activePreset';
 import { FormModel } from '../form/model/formModel';
 import { parseFormMessage, type FormHostMessage, type FormWebviewMessage } from '../form/protocol';
@@ -25,6 +25,12 @@ export function folderTarget(): vscode.ConfigurationTarget {
 }
 
 /** The editor tab «Testo Run Configurations» (spec S11, criteria 11–22); its edits live in [FormModel], here. */
+/** The suite names and test types of a folder, and when the config reading changes them. */
+export interface FormFolderNames {
+  of(folder: vscode.WorkspaceFolder): FolderNames;
+  readonly onDidChange: vscode.Event<unknown>;
+}
+
 export class ConfigForm implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private model: FormModel | undefined;
@@ -33,7 +39,7 @@ export class ConfigForm implements vscode.Disposable {
   private reveal: FormSection | undefined;
   /** The form's messages and the close question, one at a time, so no two saves overlap. */
   private readonly queue = serial();
-  private groupsTimer: ReturnType<typeof setTimeout> | undefined;
+  private namesTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -43,6 +49,8 @@ export class ConfigForm implements vscode.Disposable {
     private readonly namedProfiles: NamedProfiles,
     /** The built-in Run profile, which Run uses for a folder's defaults (criterion 19). */
     private readonly runProfile: vscode.TestRunProfile,
+    /** The suite names and test types Suite and Type offer, and when they change (spec S20, criteria 6, 7, 9). */
+    private readonly folderNames: FormFolderNames,
   ) {
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -51,7 +59,10 @@ export class ConfigForm implements vscode.Disposable {
         }
       }),
       tree.onDidChangeFiles(() => {
-        this.groupsChanged();
+        this.namesChanged();
+      }),
+      folderNames.onDidChange(() => {
+        this.namesChanged();
       }),
     );
   }
@@ -61,7 +72,7 @@ export class ConfigForm implements vscode.Disposable {
     this.model ??= new FormModel(readSnapshot());
     this.model.show(target);
     this.reveal = target.section;
-    this.model.setGroups(groupNames(this.controller));
+    this.readNames(this.model);
     if (this.panel === undefined) {
       this.panel = this.createPanel();
     } else {
@@ -230,16 +241,23 @@ export class ConfigForm implements vscode.Disposable {
     }
   }
 
-  /** New `#[Group]` names after a discovery (criterion 14), at most once per burst of file changes. */
-  private groupsChanged(): void {
-    if (this.panel === undefined || this.groupsTimer !== undefined) {
+  /** New names after a discovery or a config reading (criterion 14; spec S20, criterion 9), at most once per burst of changes. */
+  private namesChanged(): void {
+    if (this.panel === undefined || this.namesTimer !== undefined) {
       return;
     }
-    this.groupsTimer = setTimeout(() => {
-      this.groupsTimer = undefined;
-      this.model?.setGroups(groupNames(this.controller));
+    this.namesTimer = setTimeout(() => {
+      this.namesTimer = undefined;
+      if (this.model !== undefined) {
+        this.readNames(this.model);
+      }
       this.post();
     }, 300);
+  }
+
+  private readNames(model: FormModel): void {
+    model.setGroups(groupNames(this.controller));
+    model.setFolderNames(Object.fromEntries((vscode.workspace.workspaceFolders ?? []).map((folder) => [folder.uri.toString(), this.folderNames.of(folder)])));
   }
 
   private post(): void {
@@ -251,7 +269,7 @@ export class ConfigForm implements vscode.Disposable {
   }
 
   dispose(): void {
-    clearTimeout(this.groupsTimer);
+    clearTimeout(this.namesTimer);
     for (const disposable of this.disposables) {
       disposable.dispose();
     }

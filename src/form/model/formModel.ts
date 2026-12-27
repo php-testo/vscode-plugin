@@ -1,6 +1,6 @@
 import { PROFILE_KINDS, type ProfileKind } from '../../testo/profiles';
 import { draftsOf, folderId, newProfileName, type Draft, type EnvRow, type FieldValue, type ProfileDraft, type SettingsSnapshot } from './drafts';
-import { FIELDS, isFilterKey, type FieldKey, type FieldSpec, type SettingKey } from './fields';
+import { FIELDS, isFilterKey, type FieldKey, type FieldSpec, type FolderNames, type SettingKey } from './fields';
 import { validate, type FieldError } from './validation';
 import { writesOf, type FormWrites } from './writes';
 import { emptyOf } from './fieldView';
@@ -24,6 +24,7 @@ export class FormModel {
   /** Settings that changed outside the form while it had edits; Reload shows them. */
   private pending: SettingsSnapshot | undefined;
   private groups: readonly string[] = [];
+  private folderNames: Readonly<Record<string, FolderNames>> = {};
   private ids = 0;
 
   constructor(snapshot: SettingsSnapshot) {
@@ -61,6 +62,11 @@ export class FormModel {
 
   setGroups(groups: readonly string[]): void {
     this.groups = [...new Set(groups)].sort((a, b) => a.localeCompare(b));
+  }
+
+  /** The suite names and test types of each folder, by its URI (spec S20, criteria 6, 7). */
+  setFolderNames(byFolder: Readonly<Record<string, FolderNames>>): void {
+    this.folderNames = byFolder;
   }
 
   setName(id: string, name: string): void {
@@ -232,6 +238,7 @@ export class FormModel {
       placeholderFolder: this.placeholderFolder,
       errors: this.errors(),
       groups: this.groups,
+      folderNames: this.folderNames,
       dirty: this.isDirty(),
       canSave: this.canSave(),
       outsideChange: this.outsideChange,

@@ -487,3 +487,40 @@ describe('the Filter of the folder defaults (S20 Q2, criterion 1)', () => {
     expect(model.writes()).toEqual({ folders: [], profiles: {} });
   });
 });
+
+describe('the names the Filter fields offer (S20 criteria 6, 7, S11 criterion 14)', () => {
+  const names = {
+    'file:///app': { suites: ['Unit', 'Feature'], types: ['rector-fixture'] },
+    'file:///lib': { suites: ['Lib'], types: [] },
+  };
+  const documented = ['test', 'inline', 'bench'];
+
+  it('offers the group names on Group and Exclude group, the suites on Suite and the types on Type', () => {
+    const model = new FormModel(snapshot([], [], [app]));
+    expect(['types', 'suites', 'groups', 'excludeGroups'].map((key) => field(model, key).offers)).toEqual(['types', 'suites', 'groups', 'groups']);
+    expect(field(model, 'php').offers).toBeUndefined();
+  });
+
+  it("offers the shown folder's suites, and test, inline, bench before its other types, on the folder defaults", () => {
+    const model = new FormModel(snapshot([], [], [app, lib]));
+    model.setGroups(['slow', 'db']);
+    model.setFolderNames(names);
+    expect(model.view().names).toEqual({ groups: ['db', 'slow'], suites: ['Unit', 'Feature'], types: [...documented, 'rector-fixture'] });
+    model.show({ folder: 'file:///lib' });
+    expect(model.view().names).toEqual({ groups: ['db', 'slow'], suites: ['Lib'], types: documented });
+  });
+
+  it('offers the names of the folder a named configuration shows its unset values from', () => {
+    const model = new FormModel(snapshot([], [{ name: 'Db' }], [app, lib]));
+    model.setFolderNames(names);
+    selectProfile(model, 'Db');
+    expect(model.view().names.suites).toEqual(['Unit', 'Feature']);
+    model.chooseFolder('file:///lib');
+    expect(model.view().names).toEqual({ groups: [], suites: ['Lib'], types: documented });
+  });
+
+  it('offers only the documented types and no suites for a folder with no names known', () => {
+    const model = new FormModel(snapshot([], [], [app]));
+    expect(model.view().names).toEqual({ groups: [], suites: [], types: documented });
+  });
+});

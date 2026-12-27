@@ -1,5 +1,5 @@
 import { COVERAGE_ENGINE_LABELS, COVERAGE_ENGINES, COVERAGE_LEVELS } from '../../coverage/settings';
-import { fieldOf, type FilterKey, type SettingKey } from './fields';
+import { fieldOf, offeredTypes, type FilterKey, type SettingKey } from './fields';
 
 /** The editor switches of the Settings view, which the run configuration form does not hold (spec S13, criterion 3). */
 export type EditorKey = 'codeLens.run' | 'codeLens.history' | 'codeLens.coveringTests' | 'decorations.testFiles';
@@ -91,9 +91,6 @@ export const BROWSE = '\u0000browse';
 
 /** What the Filter heading says while «Default» is shown (spec S20, criterion 1). */
 export const FILTER_NOTE = 'Applies when the whole folder runs';
-
-/** The test types Testo documents, which Types offers first (spec S20, criterion 7). */
-const DOCUMENTED_TYPES: readonly string[] = ['test', 'inline', 'bench'];
 
 const LEVEL_LABELS: Readonly<Record<string, string>> = { auto: 'Auto', line: 'Line', branch: 'Branch', path: 'Path' };
 
@@ -208,7 +205,7 @@ function choicesOf(spec: SidebarField, input: SidebarInput): SidebarChoice[] | u
     case 'suites':
       return input.suites.map(named);
     case 'types':
-      return [...new Set([...DOCUMENTED_TYPES, ...input.types])].map(named);
+      return offeredTypes(input.types).map(named);
     case 'php':
       return phpChoices(input);
     default:

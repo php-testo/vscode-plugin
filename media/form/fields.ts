@@ -1,14 +1,18 @@
 import type { EnvRow, FieldValue } from '../../src/form/model/drafts';
 import type { FieldView } from '../../src/form/model/fieldView';
+import type { FormView } from '../../src/form/model/formView';
 import { element } from '../panel/dom';
 
 /** What a field widget reports: the field's new value, null to unset it (criterion 15). */
 export type SetValue = (value: FieldValue | null) => void;
 
+/** The names the Filter lists offer, by kind. */
+type OfferedLists = FormView['names'];
+
 /** A field: its label, its editor, the flag note under it (criterion 13) and its error (criterion 17). */
-export function fieldRow(field: FieldView, groups: readonly string[], set: SetValue): HTMLElement {
+export function fieldRow(field: FieldView, names: OfferedLists, set: SetValue): HTMLElement {
   const label = element('label', 'field-label', field.label);
-  const editor = editorOf(field, groups, set);
+  const editor = editorOf(field, names, set);
   const row = element('div', `field field-${field.kind}`, label, editor, element('div', 'field-note', field.note));
   row.dataset['key'] = field.key;
   if (field.error !== undefined) {
@@ -18,14 +22,14 @@ export function fieldRow(field: FieldView, groups: readonly string[], set: SetVa
   return row;
 }
 
-function editorOf(field: FieldView, groups: readonly string[], set: SetValue): HTMLElement {
+function editorOf(field: FieldView, names: OfferedLists, set: SetValue): HTMLElement {
   switch (field.kind) {
     case 'text':
       return textEditor(field, set);
     case 'boolean':
       return booleanEditor(field, set);
     case 'list':
-      return withInherit(field, set, listEditor(field, groups, set));
+      return withInherit(field, set, listEditor(field, names, set));
     case 'env':
       return withInherit(field, set, envEditor(field, set));
     case 'choice':
@@ -115,8 +119,11 @@ function copyOf(value: FieldValue | undefined): FieldValue {
   return Array.isArray(value) ? [...(value as readonly string[])] : [];
 }
 
-/** Tags with a text box: Enter adds one; Groups suggest the `#[Group]` names of the test tree (criterion 14), a closed list its values. */
-function listEditor(field: FieldView, groups: readonly string[], set: SetValue): HTMLElement {
+/**
+ * Tags with a text box: Enter adds one, any text; Groups suggest the `#[Group]` names of the test tree (criterion 14),
+ * Suite and Type the folder's suites and types (spec S20, criteria 6–8), a closed list its values.
+ */
+function listEditor(field: FieldView, names: OfferedLists, set: SetValue): HTMLElement {
   const unset = field.value === null;
   const items = (unset ? field.placeholder ?? [] : field.value) as readonly string[];
   const tags = items.map((item, index) => {
@@ -139,9 +146,10 @@ function listEditor(field: FieldView, groups: readonly string[], set: SetValue):
   input.type = 'text';
   input.placeholder = 'Type a name and press Enter';
   focusKey(input, `${field.key}:new`);
-  const suggested = field.options ?? (field.offersGroups ? groups : undefined);
-  if (suggested !== undefined) {
-    const listId = `${field.options === undefined ? 'groups' : 'options'}-${field.key}`;
+  const source = field.options === undefined ? field.offers : 'options';
+  const suggested = field.options ?? (field.offers === undefined ? undefined : names[field.offers]);
+  if (source !== undefined && suggested !== undefined) {
+    const listId = `${source}-${field.key}`;
     input.setAttribute('list', listId);
     const options = suggested.map((value) => {
       const option = element('option', '');

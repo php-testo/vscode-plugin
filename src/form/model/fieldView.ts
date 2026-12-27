@@ -1,5 +1,5 @@
 import type { Draft, EnvRow, FieldValue, FolderDraft, WiderVariable } from './drafts';
-import { isFilterKey, type FieldKey, type FieldKind, type FieldSpec } from './fields';
+import { isFilterKey, type FieldKey, type FieldKind, type FieldSpec, type OfferedNames } from './fields';
 import type { FieldError } from './validation';
 
 /** A variable the field shows but does not hold: from a wider settings level, or a profile's folder (criteria 15, 16). */
@@ -21,7 +21,8 @@ export interface FieldView {
   readonly placeholder?: FieldValue;
   /** A profile's run-time key can be unset («inherit»); a folder's and a filter's cannot. */
   readonly inheritable: boolean;
-  readonly offersGroups: boolean;
+  /** The names the list offers besides typed text. */
+  readonly offers?: OfferedNames;
   /** A choice's values, or the only values a list takes. */
   readonly options?: readonly string[];
   readonly optionLabels?: Readonly<Record<string, string>>;
@@ -46,7 +47,7 @@ export function fieldView(
     label: field.label,
     kind: field.kind,
     note: field.note,
-    offersGroups: field.offersGroups === true,
+    ...(field.offers === undefined ? {} : { offers: field.offers }),
     ...(field.options === undefined ? {} : { options: field.options }),
     ...(field.optionLabels === undefined ? {} : { optionLabels: field.optionLabels }),
     ...(error === undefined ? {} : { error }),
