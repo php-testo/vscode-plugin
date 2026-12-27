@@ -1926,7 +1926,7 @@
           ],
           "default": "auto",
           "scope": "resource",
-          "description": "Testo's --coverage-level. auto sends branch for Xdebug with Cobertura or Clover, else none. Needs Testo 0.10.41 or later."
+          "description": "Testo's --coverage-level. auto sends branch for Xdebug or turbocov with Cobertura or Clover, else none. Needs Testo 0.10.41 or later."
         },
         "testo.coverage.engine": {
           "type": "string",

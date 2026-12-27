@@ -47,8 +47,8 @@ export function coverageArguments(plan: CoveragePlan): string[] {
 }
 
 /**
- * The `--coverage-level` to send; `auto` is `branch` only where IDEA sends it (`K:launch/TestoCoverageArguments.kt:45-50`),
- * so never for turbocov (S16 Q4).
+ * The `--coverage-level` to send; `auto` is `branch` for Xdebug, as IDEA sends it (`K:launch/TestoCoverageArguments.kt:45-50`),
+ * and for turbocov (S16 criterion 3, the person on ask #71), each with a Cobertura or Clover report.
  */
 export function coverageLevel({ settings, testoVersion }: Pick<CoveragePlan, 'settings' | 'testoVersion'>): string | undefined {
   if (!isAtLeast(testoVersion, COVERAGE_LEVEL_TESTO)) {
@@ -58,7 +58,7 @@ export function coverageLevel({ settings, testoVersion }: Pick<CoveragePlan, 'se
     return settings.level;
   }
   const branchFormat = settings.formats.includes('cobertura') || settings.formats.includes('clover');
-  return settings.engine === 'xdebug' && branchFormat ? 'branch' : undefined;
+  return (settings.engine === 'xdebug' || settings.engine === 'turbocov') && branchFormat ? 'branch' : undefined;
 }
 
 /** A report a coverage process is asked to write, and the file to read it from. */

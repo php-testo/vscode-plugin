@@ -41,7 +41,7 @@ Every setting of the extension. The Settings section of the Testo sidebar edits 
 | Setting | Default | Meaning |
 |---|---|---|
 | `testo.coverage.formats` | `["cobertura", "coverage-xml"]` | The reports a coverage run writes: `cobertura`, `clover`, `coverage-xml`. Empty: a bare `--coverage`. |
-| `testo.coverage.level` | `auto` | `--coverage-level`: `line`, `branch`, `path`, or `auto`, which sends `branch` for Xdebug with Cobertura or Clover, else none. |
+| `testo.coverage.level` | `auto` | `--coverage-level`: `line`, `branch`, `path`, or `auto`, which sends `branch` for Xdebug or turbocov with Cobertura or Clover, else none. |
 | `testo.coverage.engine` | `xdebug` | The extension a coverage run enables: `xdebug` (`XDEBUG_MODE=coverage`), `pcov` (`-dpcov.enabled=1`), `turbocov` or `none`. Testo picks the driver itself. |
 | `testo.coverage.turbocovPaths` | `[]` | For `turbocov`: the folders and files it collects, passed as `-dturbocov.collect_paths` joined with `:`; an empty list, or one of blank entries only, keeps the value from `php.ini`. Level `branch` or `path` also passes `-dturbocov.branches=1`. |
 | `testo.coverage.options` | `["--type=!bench"]` | Options added to coverage runs only. `--type=!bench` is left out for a run of a benchmark. |

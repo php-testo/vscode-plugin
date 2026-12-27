@@ -160,10 +160,22 @@ describe('the engine turbocov', () => {
     expect(enginePhpArguments(turbocov([]), 'branch')).toEqual(['-dturbocov.branches=1']);
   });
 
-  it('sends no level on auto, even with Cobertura or Clover', () => {
-    const settings = { ...turbocov(['src']), formats: ['cobertura', 'clover'] as const };
-    expect(coverageLevel({ settings, testoVersion: '0.10.41' })).toBeUndefined();
-    expect(coverageLevel({ settings: { ...settings, level: 'branch' }, testoVersion: '0.10.41' })).toBe('branch');
+  // S16 criterion 3, S6 criterion 3 (the person, ask #71): auto collects branches with turbocov under the same report
+  // condition as Xdebug, and turbocov then gets its branch mode.
+  it('sends auto as branch with Cobertura or Clover, and turns branches on', () => {
+    expect(args({ ...turbocov(['src']), formats: ['cobertura'] })).toEqual([COBERTURA, '--coverage-level=branch', '--type=!bench']);
+    expect(args({ ...turbocov(['src']), formats: ['clover'] })).toEqual([CLOVER, '--coverage-level=branch', '--type=!bench']);
+    const settings = { ...turbocov(['src']), formats: ['clover'] as const };
+    expect(enginePhpArguments(settings, coverageLevel({ settings, testoVersion: '0.10.41' }))).toEqual(['-dturbocov.collect_paths=src', '-dturbocov.branches=1']);
+  });
+
+  it('sends no auto level with coverage-xml alone, or before Testo 0.10.41', () => {
+    const xml = { ...turbocov(['src']), formats: ['coverage-xml'] as const };
+    expect(coverageLevel({ settings: xml, testoVersion: '0.10.41' })).toBeUndefined();
+    expect(enginePhpArguments(xml, coverageLevel({ settings: xml, testoVersion: '0.10.41' }))).toEqual(['-dturbocov.collect_paths=src']);
+    const cobertura = { ...turbocov(['src']), formats: ['cobertura'] as const };
+    expect(coverageLevel({ settings: cobertura, testoVersion: '0.10.40' })).toBeUndefined();
+    expect(enginePhpArguments(cobertura, coverageLevel({ settings: cobertura, testoVersion: '0.10.40' }))).toEqual(['-dturbocov.collect_paths=src']);
   });
 });
 
