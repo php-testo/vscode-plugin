@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { TestoExtensionApi } from '../../src/extension';
 import type { RunWithArgumentsResult } from '../../src/vscode/runWithArguments';
-import { activateTesto, recordOutcomes, useTestPhp } from './testItems';
+import { activateTesto, recordOutcomes, updateWorkspaceSetting, useTestPhp } from './testItems';
 
 function fixtureFolder(): vscode.WorkspaceFolder {
   const folder = vscode.workspace.workspaceFolders?.[0];
@@ -69,6 +69,57 @@ describe('Testo: Run with Arguments… (spec S8, criterion 16)', () => {
     assert.equal(third.prefilled, '--group "a b"', 'a repeat shows its own arguments');
     assert.deepEqual([...outcomes.entries()], [['adds', 'passed']], 'only the tests Testo reports are marked');
     assert.deepEqual(names, Array(3).fill('Run with arguments --group arithmetic'));
+  });
+
+  // Spec S21, criteria 4 and 6: a Debug rerun of a run with arguments opens the box filled with its arguments and named
+  // Debug; on confirm the arguments run as Debug, which a command prefix refuses before any process, as CI has no Xdebug.
+  it('reruns a run with arguments with Debug through the box filled with its arguments and named Debug', async function () {
+    this.timeout(180000);
+    await vscode.commands.executeCommand('testo.runWithArguments', { text: '--group "arithmetic"' });
+
+    const createTestRun = api.controller.createTestRun.bind(api.controller);
+    const output: string[] = [];
+    api.controller.createTestRun = (request, name, persist) => {
+      const run = createTestRun(request, name, persist);
+      return new Proxy(run, {
+        get(target, property, receiver) {
+          const original: unknown = Reflect.get(target, property, receiver);
+          if (property !== 'appendOutput' || typeof original !== 'function') {
+            return original;
+          }
+          return (...args: unknown[]) => {
+            output.push(String(args[0]));
+            return (original as (...values: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+    };
+    const window = vscode.window as { showInputBox: unknown; showInformationMessage: unknown };
+    const { showInputBox, showInformationMessage } = window;
+    const boxes: { readonly title: string | undefined; readonly value: string | undefined }[] = [];
+    const messages: string[] = [];
+    window.showInputBox = (options?: vscode.InputBoxOptions) => {
+      boxes.push({ title: options?.title, value: options?.value });
+      return Promise.resolve(options?.value);
+    };
+    window.showInformationMessage = (message: string) => {
+      messages.push(message);
+      return Promise.resolve(undefined);
+    };
+    await updateWorkspaceSetting('commandPrefix', ['docker', 'exec', 'c1']);
+    try {
+      await vscode.commands.executeCommand('testo.rerun.debug');
+    } finally {
+      api.controller.createTestRun = createTestRun;
+      window.showInputBox = showInputBox;
+      window.showInformationMessage = showInformationMessage;
+      await updateWorkspaceSetting('commandPrefix', undefined);
+    }
+    assert.deepEqual(boxes, [{ title: 'Testo: Run with Arguments (Debug)', value: '--group arithmetic' }]);
+    assert.deepEqual(messages.filter((message) => message.includes('repeats only as a Run')), [], 'criterion 6');
+    const text = output.join('');
+    assert.ok(text.includes('Debugging through testo.commandPrefix is not supported yet.'), text);
+    assert.ok(!text.split('\r\n').some((line) => line.startsWith('> ')), 'no Testo process starts');
   });
 });
 

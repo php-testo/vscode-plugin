@@ -201,7 +201,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
     ['coverage', (request, token) => runner.coverage(request, token)],
     ['mutation', (request, token) => runner.mutation(request, token)],
   ]), (folder, scope, presets, kind) =>
-    scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments) : runner.runScope(folder, scope, presets === undefined ? undefined : runPresets.presetOf(presets), kind), () => inProgress.any, (run) =>
+    scope.kind === 'arguments' ? repeatWithArguments(folder, scope.arguments, kind) : runner.runScope(folder, scope, presets === undefined ? undefined : runPresets.presetOf(presets), kind), () => inProgress.any, (run) =>
     latestReport(mutationCatalog([run], mutationArchive), run.id, existsSync) !== undefined);
   const historyLens = new HistoryLens(history, tree, (keys, folders) => {
     const nodes = panel.session.state().nodes;
@@ -260,7 +260,7 @@ async function buildTesto(context: vscode.ExtensionContext, log: DiscoveryChanne
       const folder = vscode.workspace.getWorkspaceFolder(folderUri);
       return folder === undefined ? undefined : runner.runScope(folder, scope);
     }),
-    registerRunWithArguments(context.workspaceState, (folder, scope) => runner.runScope(folder, scope)),
+    registerRunWithArguments(context.workspaceState, (folder, scope, kind) => runner.runScope(folder, scope, undefined, kind)),
     vscode.tasks.registerTaskProvider('testo', new TestoTaskProvider(phpLocator)),
     vscode.window.registerWebviewViewProvider(RESULTS_VIEW_ID, panel.tests),
     vscode.window.registerWebviewViewProvider(PANEL_VIEW_ID, panel.output),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CommandOptions } from '../../src/testo/commandLine';
 import { freeArguments } from '../../src/testo/commandLine';
-import { argumentsText, scopeInContainer, scopeInvocation, scopeLabel, scopeTitle } from '../../src/testo/runScope';
+import { argumentsBoxTitle, argumentsText, scopeInContainer, scopeInvocation, scopeLabel, scopeTitle } from '../../src/testo/runScope';
 
 // testo-plugin testData/baseline/command-run.txt: `run -q -n --teamcity` with the default runner options.
 const OPTIONS: CommandOptions = { runnerOptions: ['-q', '-n', '--teamcity'] };
@@ -117,5 +117,14 @@ describe('argumentsText (S8.5 review 4)', () => {
   it('quotes a leading run, which freeArguments would drop', () => {
     expect(freeArguments(argumentsText(['run', 'x']))).toEqual(['run', 'x']);
     expect(freeArguments(argumentsText(['testo', 'run']))).toEqual(['testo', 'run']);
+  });
+});
+
+describe('argumentsBoxTitle (spec S21, criterion 4)', () => {
+  it('keeps the title of a Run and names any other kind', () => {
+    expect(argumentsBoxTitle('run')).toBe('Testo: Run with Arguments');
+    expect(argumentsBoxTitle('debug')).toBe('Testo: Run with Arguments (Debug)');
+    expect(argumentsBoxTitle('coverage')).toBe('Testo: Run with Arguments (Coverage)');
+    expect(argumentsBoxTitle('mutation')).toBe('Testo: Run with Arguments (Mutation)');
   });
 });

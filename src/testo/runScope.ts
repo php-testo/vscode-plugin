@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { baseArguments, namesConfig, type CommandOptions } from './commandLine';
 import { normalizePath } from './locationHint';
+import type { ProfileKind } from './profiles';
 
 /**
  * What a run from a CodeLens selects instead of test items (spec S2, criteria 29–31): the tests of some groups
@@ -48,6 +49,13 @@ export function scopeLabel(scope: RunScope): string {
 export function argumentsText(args: readonly string[]): string {
   const leading = args[0] === 'run' || (args[0] === 'testo' && args[1] === 'run');
   return args.map((arg, index) => quoted(arg, index === 0 && leading)).join(' ');
+}
+
+const KIND_NAMES: Readonly<Record<Exclude<ProfileKind, 'run'>, string>> = { debug: 'Debug', coverage: 'Coverage', mutation: 'Mutation' };
+
+/** The title of the «Run with Arguments» input box that runs in [kind] (spec S21, criterion 4): a kind other than Run is named. */
+export function argumentsBoxTitle(kind: ProfileKind): string {
+  return kind === 'run' ? 'Testo: Run with Arguments' : `Testo: Run with Arguments (${KIND_NAMES[kind]})`;
 }
 
 function quoted(arg: string, always: boolean): string {
