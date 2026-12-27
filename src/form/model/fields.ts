@@ -23,6 +23,24 @@ export type SettingKey =
 /** A named profile's filter lists (criterion 1); the folder defaults have none. */
 export type FilterKey = 'types' | 'suites' | 'groups' | 'excludeGroups';
 
+/** The names a Filter list offers: the `#[Group]` names of the test tree, or a folder's suite names or test types. */
+export type OfferedNames = 'groups' | 'suites' | 'types';
+
+/** The names of one folder that Suite and Type offer (spec S20, criteria 6, 7). */
+export interface FolderNames {
+  readonly suites: readonly string[];
+  /** The types of its discovered tests, such as `rector-fixture`. */
+  readonly types: readonly string[];
+}
+
+/** The test types Testo documents, which Type offers first (spec S20, criterion 7). */
+const DOCUMENTED_TYPES: readonly string[] = ['test', 'inline', 'bench'];
+
+/** What a Type field offers: Testo's documented types, then each other one of [discovered], once (spec S20, criterion 7). */
+export function offeredTypes(discovered: readonly string[]): string[] {
+  return [...new Set([...DOCUMENTED_TYPES, ...discovered])];
+}
+
 /** One field of the form. */
 export interface FieldSpec {
   readonly key: FieldKey;
@@ -31,8 +49,8 @@ export interface FieldSpec {
   readonly kind: FieldKind;
   /** The flag or variable the field produces, with IDEA's hint where IDEA has one (criterion 13). */
   readonly note: string;
-  /** Groups and Excluded groups offer the `#[Group]` names of the test tree (criterion 14). */
-  readonly offersGroups?: true;
+  /** The names a list offers besides typed text: groups (criterion 14), suites or types (spec S20, criteria 6, 7). */
+  readonly offers?: OfferedNames;
   /** A choice's values, or the only values a list takes; as package.json lists them. */
   readonly options?: readonly string[];
   /** What a choice shows for each of its [options]; an option without one shows its value. */
@@ -90,15 +108,16 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Type',
     kind: 'list',
     note: 'One --type=<name> per tag, e.g. test, inline, bench; !<name> excludes the type',
+    offers: 'types',
   },
-  { key: 'suites', section: 'Filter', label: 'Suite', kind: 'list', note: 'One --suite=<name> per tag; type a name and press Enter' },
+  { key: 'suites', section: 'Filter', label: 'Suite', kind: 'list', note: 'One --suite=<name> per tag; type a name and press Enter', offers: 'suites' },
   {
     key: 'groups',
     section: 'Filter',
     label: 'Group',
     kind: 'list',
     note: 'One --group=<name> per tag; names come from the #[Group] attributes of the project',
-    offersGroups: true,
+    offers: 'groups',
   },
   {
     key: 'excludeGroups',
@@ -106,7 +125,7 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Exclude group',
     kind: 'list',
     note: 'One --group=!<name> per tag: the CLI reads the ! prefix as an exclusion',
-    offersGroups: true,
+    offers: 'groups',
   },
   {
     key: 'reports.html',

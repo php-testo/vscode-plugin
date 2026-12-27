@@ -75,7 +75,23 @@ describe('Testo run configuration form (S11.2)', () => {
     api.namedProfiles.find('Arithmetic', 'run')?.configureHandler?.();
     assert.equal(view().selected, entry('Arithmetic'));
     assert.equal(view().header?.name, 'Arithmetic');
-    assert.ok(view().groups.includes('arithmetic'), 'the Group names come from the test tree (criterion 14)');
+    assert.ok(view().names.groups.includes('arithmetic'), 'the Group names come from the test tree (criterion 14)');
+  });
+
+  // S20 criteria 6, 7, 9 in the form (S11 criterion 14): Suite and Type offer the folder's values and follow a config edit.
+  it('offers the suite names of testo.php and the Testo types, and follows a config edit while open', async () => {
+    await vscode.commands.executeCommand('testo.editRunConfigurations');
+    assert.deepEqual(view().names.suites, ['Unit', 'Sources']);
+    assert.deepEqual(view().names.types.slice(0, 3), ['test', 'inline', 'bench']);
+    const config = path.join(folder, 'testo.php');
+    const original = fs.readFileSync(config, 'utf8');
+    try {
+      fs.writeFileSync(config, original.replace('suites: [', "suites: [ new SuiteConfig('Extra', ['missing']),"));
+      await until(() => JSON.stringify(view().names.suites) === JSON.stringify(['Extra', 'Unit', 'Sources']));
+    } finally {
+      fs.writeFileSync(config, original);
+    }
+    await until(() => JSON.stringify(view().names.suites) === JSON.stringify(['Unit', 'Sources']));
   });
 
   // Criterion 23: «Mutation Options…» of the Mutations view opens the folder defaults of the shown run's folder.
@@ -205,14 +221,14 @@ describe('Testo run configuration form (S11.2)', () => {
     this.timeout(60000);
     const file = path.join(folder, 'tests', 'FormGroupTest.php');
     await vscode.commands.executeCommand('testo.editRunConfigurations');
-    assert.ok(!view().groups.includes('form-scratch'));
+    assert.ok(!view().names.groups.includes('form-scratch'));
     try {
       fs.writeFileSync(file, [
         '<?php', '', 'declare(strict_types=1);', '', 'namespace Fixture\\Tests;', '', 'use Testo\\Assert;', 'use Testo\\Test;', '',
         'final class FormGroupTest', '{', "    #[Test, \\Testo\\Filter\\Group('form-scratch')]", '    public function holds(): void', '    {',
         '        Assert::same(1, 1);', '    }', '}', '',
       ].join('\n'));
-      await until(() => view().groups.includes('form-scratch'), 30000);
+      await until(() => view().names.groups.includes('form-scratch'), 30000);
     } finally {
       fs.rmSync(file, { force: true });
     }
