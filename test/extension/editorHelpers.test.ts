@@ -308,4 +308,26 @@ describe('Testo editor helpers (spec S8)', () => {
       assert.equal(source.offsetAt(target.range.start), source.getText().indexOf('function grade') + 'function '.length, 'at the name of grade');
     });
   });
+
+  describe('method names in #[DataProvider] (spec S24, criteria 4, 6)', () => {
+    afterEach(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
+    it('offers the methods of the test class, less the test method, and goes to the one named', async () => {
+      const document = await vscode.workspace.openTextDocument(fixture('tests/DataProviderTest.php'));
+      await vscode.window.showTextDocument(document);
+      const inside = document.getText().indexOf("'pairs'") + 1;
+
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, document.positionAt(inside), "'");
+      const methods = list.items.filter((item) => typeof item.label !== 'string' && item.label.description === 'method').map((item) => (typeof item.label === 'string' ? item.label : item.label.label));
+      assert.ok(methods.includes('pairs'), JSON.stringify(methods));
+      assert.ok(!methods.includes('doubles'), 'the test method is not offered');
+
+      const definitions = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', document.uri, document.positionAt(inside + 2));
+      const target = definitions.map((each) => (each instanceof vscode.Location ? { uri: each.uri, range: each.range } : { uri: each.targetUri, range: each.targetSelectionRange ?? each.targetRange })).find((each) => each.uri.fsPath === document.uri.fsPath);
+      assert.ok(target, JSON.stringify(definitions));
+      assert.equal(document.offsetAt(target.range.start), document.getText().indexOf('function pairs') + 'function '.length, 'at the name of pairs');
+    });
+  });
 });
