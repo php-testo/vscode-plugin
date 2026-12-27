@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Version | 0.3 |
-| Date | 2026-12-23 |
+| Version | 0.4 (#787: criterion 3, `auto` sends `branch` for turbocov too, the person's decision through `S16:` 0.3; 0.3 and earlier: no note) |
+| Date | 2026-12-28 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-23 (#494, note rev 13) |
-| Item | #494 (parent #490); map `docs/feature-map.md` rows F5, V1–V6, slice S6, §1.6, §1.7, §1.9 |
+| Approved by | the lead, under the person's delegation, 2026-12-23 (#494, note rev 13); v0.4: the person, 2026-12-28 (#787), their pick on the dashboard: «Yes, auto collects branches for turbocov too», to the question «Should «auto» collect branches for turbocov too, under the same report condition?» |
+| Item | #494 (parent #490), #787; map `docs/feature-map.md` rows F5, V1–V6, slice S6, §1.6, §1.7, §1.9 |
 
 Prefixes:
 
@@ -20,6 +20,7 @@ Prefixes:
 | `V:` | this extension, `main` @ `d8f56c9` |
 | `API:` | `@types/vscode` 1.100 `index.d.ts` |
 | `S5:` | `docs/specs/s5-reports.md` v0.4 |
+| `S16:` | `docs/specs/s16-turbocov.md` 0.3 |
 
 ## Goal
 
@@ -58,7 +59,7 @@ Every setting is read from the process's workspace folder.
 
 1. When the extension activates, it shall register a test run profile «Coverage» of kind `Coverage` that accepts every item the Run profile accepts.
 2. When the user runs items with coverage, the extension shall start each Testo process with the Run profile's arguments plus one flag per format in `testo.coverage.formats`: `--coverage-cobertura=<p>/cobertura.xml`, `--coverage-clover=<p>/clover.xml`, `--coverage-xml=<p>/coverage-xml`, where `<p>` is the process's folder `<run folder>/p<N>` (`S5:` criteria 1, 5); with an empty list, a bare `--coverage`.
-3. When `testo.coverage.level` is `line`, `branch` or `path`, the extension shall add `--coverage-level=<level>` after the report flags; when `auto`, `--coverage-level=branch` only if the engine is `xdebug` and the formats include `cobertura` or `clover`. If the Testo version is older than 0.10.41 or unknown (`S5:` Q4), it shall add no `--coverage-level`.
+3. When `testo.coverage.level` is `line`, `branch` or `path`, the extension shall add `--coverage-level=<level>` after the report flags; when `auto`, `--coverage-level=branch` only if the engine is `xdebug` or `turbocov` and the formats include `cobertura` or `clover` (`S16:` 3). If the Testo version is older than 0.10.41 or unknown (`S5:` Q4), it shall add no `--coverage-level`.
 4. When the extension starts a coverage process, it shall add the strings of `testo.coverage.options` after the level, leaving out `--type=!bench` when the process targets a bench item: a `@bench` child, an `:i:N@bench` child, or a method or function whose only kind is bench (S2 criteria 5, 9).
 5. When `testo.coverage.engine` is `xdebug`, the extension shall set `XDEBUG_MODE=coverage`; when `pcov`, add `-dpcov.enabled=1` before the Testo script; when `none`, neither.
 6. When the extension starts a coverage process, it shall add no Xdebug debug argument or variable (`xdebug.mode=debug`, `XDEBUG_SESSION`, `start_with_request`).
