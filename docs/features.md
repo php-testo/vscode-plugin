@@ -108,7 +108,10 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   after the other imports, or after the namespace or the `declare` statements; when its short name is taken by another
   class, the fully qualified name is written instead. **Source Action… › Generate Testo Test Method** adds an empty
   `#[Test]` method after the member at the cursor, or after the last member. Inside a string of `#[Group(…)]`,
-  completion offers the group names the folder's tests use, less those the attribute already holds.
+  completion offers the group names the folder's tests use, less those the attribute already holds. Inside the method
+  string of `#[Covers(X::class, '…')]`, completion offers the methods X has (declared, from its traits, inherited), and
+  Go to Definition on a method name opens it where it is declared; X must be a class, trait, interface or enum of the
+  workspace that `testo.include` covers, so with the default `testo.include` classes under `vendor/` get neither.
   **Testo: New Test…** in a folder's context menu creates `<Name>Test.php` with the namespace composer.json's PSR-4
   map gives that folder. **Testo: New Test for Class** (editor or Explorer) creates the test of a class that is not a
   Testo test, with an empty `#[Test]` method per chosen public method, in the first `autoload-dev` folder by default.

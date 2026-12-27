@@ -281,4 +281,31 @@ describe('Testo editor helpers (spec S8)', () => {
       assert.equal(document.getText(group.range), 'x');
     });
   });
+
+  describe('method names in #[Covers] (spec S24, criteria 1-2)', () => {
+    afterEach(async () => {
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
+    it('offers the methods of the covered class and goes to the one named', async () => {
+      const document = await vscode.workspace.openTextDocument(fixture('tests/GreeterTest.php'));
+      const editor = await vscode.window.showTextDocument(document);
+      const anchor = document.getText().indexOf('#[Test]');
+      await editor.edit((edit) => { edit.replace(new vscode.Range(document.positionAt(anchor), document.positionAt(anchor + '#[Test]'.length)), "#[Test, \\Testo\\Codecov\\Covers(\\Fixture\\Grader::class, 'grade')]"); });
+      const inside = document.getText().indexOf("'grade'") + 1;
+
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, document.positionAt(inside), "'");
+      const grade = list.items.find((item) => typeof item.label !== 'string' && item.label.label === 'grade' && item.label.description === 'method');
+      assert.ok(grade, 'grade of src/Grader.php is offered');
+      assert.ok(grade.range instanceof vscode.Range, 'the item replaces a range');
+      assert.equal(document.getText(grade.range), 'grade');
+
+      const definitions = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', document.uri, document.positionAt(inside + 2));
+      const grader = fixture('src/Grader.php');
+      const target = definitions.map((each) => (each instanceof vscode.Location ? { uri: each.uri, range: each.range } : { uri: each.targetUri, range: each.targetSelectionRange ?? each.targetRange })).find((each) => each.uri.fsPath === grader.fsPath);
+      assert.ok(target, JSON.stringify(definitions));
+      const source = await vscode.workspace.openTextDocument(grader);
+      assert.equal(source.offsetAt(target.range.start), source.getText().indexOf('function grade') + 'function '.length, 'at the name of grade');
+    });
+  });
 });
