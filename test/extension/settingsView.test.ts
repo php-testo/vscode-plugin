@@ -115,6 +115,22 @@ describe('Settings view of the Testo sidebar (S12.4)', () => {
     assert.equal(configuration().inspect('filter.groups')?.workspaceValue, undefined);
   });
 
+  // S20 criteria 6, 7, 9: Suites offers the config's suite names and follows an edit of the config file.
+  it('offers the suite names of testo.php and the Testo types, and follows a config edit', async () => {
+    const offered = async (key: string): Promise<string[]> => ((await row(key)).choices ?? []).map((choice) => choice.value);
+    assert.deepEqual(await offered('suites'), ['Unit', 'Sources']);
+    assert.deepEqual((await offered('types')).slice(0, 3), ['test', 'inline', 'bench']);
+    const config = path.join(folder?.uri.fsPath ?? '', 'testo.php');
+    const original = fs.readFileSync(config, 'utf8');
+    try {
+      fs.writeFileSync(config, original.replace('suites: [', "suites: [ new SuiteConfig('Extra', ['missing']),"));
+      await until(async () => JSON.stringify(await offered('suites')) === JSON.stringify(['Extra', 'Unit', 'Sources']));
+    } finally {
+      fs.writeFileSync(config, original);
+    }
+    await until(async () => JSON.stringify(await offered('suites')) === JSON.stringify(['Unit', 'Sources']));
+  });
+
   // S12 criterion 24: «All options…» opens the run configuration form at the folder defaults.
   it('opens the run configuration form at the folder defaults', async () => {
     await api.settingsView.receive({ type: 'allOptions' });

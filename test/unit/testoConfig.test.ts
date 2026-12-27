@@ -112,6 +112,35 @@ describe('readTestoConfig (spec S2, assumptions 5 and 6)', () => {
   });
 });
 
+describe('suite names (spec S20, criterion 6)', () => {
+  it('lists the literal names of the root config, by position or name:, in config order', () => {
+    expect(read(`${ROOT}/plugins`, `${ROOT}/plugins/testo.php`).suiteNames).toEqual(['Unit', 'Feature', 'Rector']);
+  });
+
+  it('lists the names of a required list of suites', () => {
+    expect(read(`${ROOT}/required`, `${ROOT}/required/testo.php`).suiteNames).toEqual(['A', 'B']);
+  });
+
+  it("lists the names of a required module's suites", () => {
+    expect(read(`${ROOT}/module`, `${ROOT}/module/testo.php`).suiteNames).toEqual(['X']);
+  });
+
+  it('lists a spread list in place and a repeated name once', () => {
+    expect(read(`${ROOT}/names`, `${ROOT}/names/testo.php`).suiteNames).toEqual(['Unit', 'Feature']);
+  });
+
+  it('leaves out a name built in code, and keeps the literal ones when the whole workspace is taken', () => {
+    const suites = read(`${ROOT}/../baseline`, `${ROOT}/../baseline/testo.php`);
+    expect(suites.suites).toBeUndefined();
+    expect(suites.suiteNames).toEqual(['Unit']);
+  });
+
+  it('has no names with no config file or no suites argument', () => {
+    expect(read(`${ROOT}/defaults`, undefined).suiteNames).toEqual([]);
+    expect(read(`${ROOT}/defaults`, `${ROOT}/defaults/testo.php`).suiteNames).toEqual([]);
+  });
+});
+
 describe('configFileOf', () => {
   it('takes the configured file, else testo.php of the run directory when it exists, else none', () => {
     expect(configFileOf({ runDirectory: '/p', config: 'conf/t.php', exists: () => false })).toBe('/p/conf/t.php');

@@ -18,6 +18,7 @@ describe('discovery log lines', () => {
         ],
         workspaceRules: {},
         files: ['d:/ws/testo.php'],
+        suiteNames: [],
       },
     });
     expect(lines).toEqual([
@@ -34,7 +35,7 @@ describe('discovery log lines', () => {
         folder: 'd:/ws',
         runDirectory: 'd:/ws/app',
         configFile: undefined,
-        config: { suites: [{ include: ['d:/ws/app/tests'], exclude: [], rules: {} }], workspaceRules: {}, files: [] },
+        config: { suites: [{ include: ['d:/ws/app/tests'], exclude: [], rules: {} }], workspaceRules: {}, files: [], suiteNames: [] },
       }),
     ).toEqual(['Folder d:/ws, run directory d:/ws/app', 'Config file: none', 'Suite 1: d:/ws/app/tests']);
     expect(
@@ -42,7 +43,7 @@ describe('discovery log lines', () => {
         folder: 'd:/ws',
         runDirectory: 'd:/ws',
         configFile: 'd:/ws/testo.php',
-        config: { workspaceRules: {}, files: ['d:/ws/testo.php'] },
+        config: { workspaceRules: {}, files: ['d:/ws/testo.php'], suiteNames: [] },
       }),
     ).toEqual([
       'Folder d:/ws, run directory d:/ws',

@@ -38,7 +38,7 @@ describe('checkbox layout (#618)', () => {
     document.body.innerHTML = '<div id="settings"></div>';
     const container = document.getElementById('settings') as HTMLElement;
     const settings = createSettings(container, () => undefined);
-    const rows = sidebarRows({ values: {}, detectedPhp: undefined, typedPhp: [], problems: {}, groups: [] });
+    const rows = sidebarRows({ values: {}, detectedPhp: undefined, typedPhp: [], problems: {}, groups: [], suites: [], types: [] });
     settings.receive({ type: 'view', view: { folders: [{ uri: 'file:///app', name: 'app' }], folder: 'file:///app', presets: [], preset: '', rows, notes: {}, edited: false, changedOnDisk: false } });
     const box = container.querySelector<HTMLInputElement>('input.check');
     expect(box).not.toBeNull();

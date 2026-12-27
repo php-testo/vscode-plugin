@@ -13,6 +13,8 @@ const input: SidebarInput = {
   typedPhp: ['/opt/php/bin/php'],
   problems: {},
   groups: ['slow', 'db, write'],
+  suites: ['Unit', 'Feature'],
+  types: ['rector-fixture'],
 };
 
 const one: SettingsView = {
@@ -57,6 +59,12 @@ function row(key: string): HTMLElement {
     throw new Error(`no row ${key}`);
   }
   return found;
+}
+
+/** The values of the datalist a list row offers. */
+function options(key: string): string[] {
+  const id = control(key, 'input').getAttribute('list');
+  return [...(id === null ? [] : container.querySelectorAll(`datalist[id="${id}"] option`))].map((option) => (option as HTMLOptionElement).value);
 }
 
 function control(key: string, selector: 'input'): HTMLInputElement;
@@ -291,16 +299,22 @@ describe('the Filter fields (S14 criterion 22, S20 criterion 1)', () => {
     }
   });
 
-  it('posts a typed «!bench» and a name with a comma on «Default», each as its own entry', () => {
+  it('posts a typed «!bench» and a name with a comma on «Default», each as its own entry, next to the offered names (S20 criterion 8)', () => {
+    expect(options('types')).toEqual(['test', 'inline', 'bench', 'rector-fixture']);
+    expect(options('suites')).toEqual(['Unit', 'Feature']);
     const types = control('types', 'input');
     types.value = '!bench';
     types.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const groups = control('groups', 'input');
     groups.value = 'db, write';
     groups.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const suites = control('suites', 'input');
+    suites.value = 'Api, v2';
+    suites.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     expect(posted).toEqual([
       { type: 'set', key: 'types', value: ['!bench'] },
       { type: 'set', key: 'groups', value: ['db, write'] },
+      { type: 'set', key: 'suites', value: ['Api, v2'] },
     ]);
   });
 
@@ -313,13 +327,8 @@ describe('the Filter fields (S14 criterion 22, S20 criterion 1)', () => {
 
   it('offers the #[Group] names of the test tree on Groups and Exclude groups', () => {
     draw(withPreset);
-    const listOf = (key: string): string[] => {
-      const id = control(key, 'input').getAttribute('list');
-      return [...(id === null ? [] : container.querySelectorAll(`datalist[id="${id}"] option`))].map((option) => (option as HTMLOptionElement).value);
-    };
-    expect(listOf('groups')).toEqual(['slow', 'db, write']);
-    expect(listOf('excludeGroups')).toEqual(['slow', 'db, write']);
-    expect(control('types', 'input').getAttribute('list')).toBeNull();
+    expect(options('groups')).toEqual(['slow', 'db, write']);
+    expect(options('excludeGroups')).toEqual(['slow', 'db, write']);
   });
 
   it('adds an entry on Enter and removes one with its button on a preset, each posted as the whole list', () => {

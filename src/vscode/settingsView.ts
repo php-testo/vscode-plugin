@@ -26,6 +26,18 @@ export interface SettingsPresets {
   readonly onDidChange: vscode.Event<void>;
 }
 
+/** The names the Filter fields offer (spec S14, criterion 22; S20, criteria 6, 7, 9). */
+export interface FilterNames {
+  /** The `#[Group]` names of the test tree. */
+  groups(): readonly string[];
+  /** The suite names of the folder's Testo config. */
+  suites(folder: vscode.WorkspaceFolder): readonly string[];
+  /** The types of the folder's discovered tests beyond Testo's documented ones. */
+  types(folder: vscode.WorkspaceFolder): readonly string[];
+  /** Fire when the tree or the config reading changes, so the offered names follow. */
+  readonly changes: readonly vscode.Event<unknown>[];
+}
+
 export const SETTINGS_VIEW_ID = 'testo.settings';
 
 /** The Settings view of the Testo sidebar (spec S12, criteria 19–24; S14, 9–11, 20–24); its rows and checks live in `sidebarFields`. */
@@ -51,15 +63,14 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
     /** Opens the S11 form at the folder defaults of the folder with this URI (criterion 24). */
     private readonly openOptions: (folder: string) => void,
     private readonly presets: SettingsPresets,
-    /** The `#[Group]` names of the test tree (S14, criterion 22). */
-    private readonly groups: () => readonly string[],
-    /** Fires when the test tree changes, so the offered `#[Group]` names follow it. */
-    groupsChanged: vscode.Event<unknown>,
+    private readonly names: FilterNames,
   ) {
     this.disposables.push(
-      groupsChanged(() => {
-        void this.post();
-      }),
+      ...names.changes.map((changed) =>
+        changed(() => {
+          void this.post();
+        }),
+      ),
       presets.onDidChange(() => {
         void this.post();
       }),
@@ -422,7 +433,9 @@ export class SettingsView implements vscode.WebviewViewProvider, vscode.Disposab
         detectedPhp: await detected,
         typedPhp: typedPhpPaths(typed),
         problems: this.problems.get(folder.uri.toString()) ?? {},
-        groups: this.groups(),
+        groups: this.names.groups(),
+        suites: this.names.suites(folder),
+        types: this.names.types(folder),
         ...(shown === undefined ? {} : { preset: shown }),
       }),
       notes: sidebarNotes(shown),

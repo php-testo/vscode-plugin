@@ -120,6 +120,20 @@ export class TestTree implements vscode.Disposable {
     });
   }
 
+  /** The run types of the items in [uri] other than a method's or a function's, such as `rector-fixture` (spec S20, criterion 7). */
+  runTypesUnder(uri: vscode.Uri): string[] {
+    const types = new Set<string>();
+    const visit = (item: vscode.TestItem): void => {
+      const runType = this.locations.get(item)?.runType;
+      if (runType !== undefined) {
+        types.add(runType);
+      }
+      item.children.forEach(visit);
+    };
+    this.itemsUnder(uri).forEach(visit);
+    return [...types];
+  }
+
   /** Rebuilds the tree from the files in scope; a file that left the scope or the disk leaves the tree. */
   async discoverAll(): Promise<void> {
     this.configs.clear();
