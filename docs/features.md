@@ -183,6 +183,8 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   «Default» they hold the folder's `testo.filter.*`, which applies only when the whole folder runs and no preset is
   active. On «Default» a change is written when the field is left or Enter is pressed; an empty field falls back to the
   default.
+  These fields, and the tag fields of the run configuration form, suggest the project's suites, types and groups less
+  the ones already added: a picked suggestion becomes an entry at once, and typed text on Enter.
   With several folders, a picker chooses the folder. The other options are in **All options…**, which opens the run
   configuration form at that folder's defaults.
 - **Preset dropdown.** Under the folder picker, **Preset** lists «Default» (the folder settings) and the folder's run

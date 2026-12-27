@@ -1,6 +1,7 @@
 import type { EnvRow, FieldValue } from '../../src/form/model/drafts';
 import type { FieldView } from '../../src/form/model/fieldView';
 import type { FormView } from '../../src/form/model/formView';
+import { offeredBesides, pickedValue } from '../../src/form/model/tagPick';
 import { element } from '../panel/dom';
 
 /** What a field widget reports: the field's new value, null to unset it (criterion 15). */
@@ -120,7 +121,7 @@ function copyOf(value: FieldValue | undefined): FieldValue {
 }
 
 /**
- * Tags with a text box: Enter adds one, any text; Groups suggest the `#[Group]` names of the test tree (criterion 14),
+ * Tags with a text box: Enter adds one, any text, and a pick of a suggestion adds it at once (spec S23); Groups suggest the `#[Group]` names of the test tree (criterion 14),
  * Suite and Type the folder's suites and types (spec S20, criteria 6–8), a closed list its values.
  */
 function listEditor(field: FieldView, names: OfferedLists, set: SetValue): HTMLElement {
@@ -148,16 +149,24 @@ function listEditor(field: FieldView, names: OfferedLists, set: SetValue): HTMLE
   focusKey(input, `${field.key}:new`);
   const source = field.options === undefined ? field.offers : 'options';
   const suggested = field.options ?? (field.offers === undefined ? undefined : names[field.offers]);
+  const offered = offeredBesides(suggested ?? [], items);
   if (source !== undefined && suggested !== undefined) {
     const listId = `${source}-${field.key}`;
     input.setAttribute('list', listId);
-    const options = suggested.map((value) => {
+    const options = offered.map((value) => {
       const option = element('option', '');
       option.value = value;
       return option;
     });
     list.append(Object.assign(element('datalist', '', ...options), { id: listId }));
   }
+  input.addEventListener('input', (event) => {
+    const picked = pickedValue(event instanceof InputEvent ? event.inputType : undefined, input.value, offered);
+    if (picked !== undefined) {
+      set([...items, picked]);
+      input.value = '';
+    }
+  });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing && input.value.trim() !== '') {
       event.preventDefault();

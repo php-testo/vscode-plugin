@@ -325,10 +325,38 @@ describe('the Filter fields (S14 criterion 22, S20 criterion 1)', () => {
     expect(container.querySelector('.heading')?.nextElementSibling).toBe(row('types'));
   });
 
-  it('offers the #[Group] names of the test tree on Groups and Exclude groups', () => {
+  it('offers the #[Group] names of the test tree on Groups and Exclude groups, less the field\'s own tags (S23 criterion 4)', () => {
     draw(withPreset);
-    expect(options('groups')).toEqual(['slow', 'db, write']);
+    expect(options('groups')).toEqual(['slow']);
     expect(options('excludeGroups')).toEqual(['slow', 'db, write']);
+  });
+
+  it('adds an offered value picked from the suggestions at once, posted as the whole list, and clears the box (S23 criterion 1)', () => {
+    draw(withPreset);
+    const groups = control('groups', 'input');
+    groups.value = 'slow';
+    groups.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText' }));
+    const suites = control('suites', 'input');
+    suites.value = 'Feature';
+    suites.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText' }));
+
+    expect(posted).toEqual([
+      { type: 'set', key: 'groups', value: ['db, write', 'slow'] },
+      { type: 'set', key: 'suites', value: ['Feature'] },
+    ]);
+    expect(groups.value).toBe('');
+    expect(suites.value).toBe('');
+  });
+
+  it('adds nothing while the user types, even an offered name, until Enter (S23 criterion 3)', () => {
+    const suites = control('suites', 'input');
+    suites.value = 'Unit';
+    suites.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+    expect(posted).toEqual([]);
+    expect(suites.value).toBe('Unit');
+
+    suites.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(posted).toEqual([{ type: 'set', key: 'suites', value: ['Unit'] }]);
   });
 
   it('adds an entry on Enter and removes one with its button on a preset, each posted as the whole list', () => {
