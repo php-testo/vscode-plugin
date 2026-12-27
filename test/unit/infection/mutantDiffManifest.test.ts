@@ -23,6 +23,7 @@ interface Manifest {
     readonly views: Readonly<Record<string, readonly View[]>>;
     readonly commands: readonly { readonly command: string; readonly title: string; readonly icon?: string }[];
     readonly menus: Readonly<Record<string, readonly MenuEntry[]>>;
+    readonly keybindings?: readonly { readonly command: string; readonly key: string; readonly when?: string }[];
   };
 }
 
@@ -76,5 +77,15 @@ describe('the title of «Mutant Diff» (spec S18, criteria 4–6)', () => {
       expect(titleEntry(each.command)?.group, each.command).toMatch(/^navigation/);
       expect(menus.commandPalette?.find((entry) => entry.command === each.command)?.when, each.command).toBe('false');
     }
+  });
+});
+
+describe('Enter on «Mutations» (spec S18, criterion 8)', () => {
+  it('opens the selected mutant\'s source while the tree, not an input, has focus', () => {
+    expect(manifest.contributes.keybindings ?? []).toContainEqual({
+      command: 'testo.mutations.openSelected',
+      key: 'enter',
+      when: 'testo.enabled && focusedView == testo.mutations && !inputFocus',
+    });
   });
 });

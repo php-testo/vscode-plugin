@@ -14,6 +14,7 @@ import { mutantTooltip, type MutantTests } from '../../testo/infection/viewText'
 import type { RerunState } from '../../testo/infection/activeReruns';
 import type { MutantContext } from '../../testo/infection/apply';
 import { isSetupRow, type MutationSetup, type SetupTreeRow } from './mutationSetup';
+import { ROW_CLICK_COMMAND } from './mutationOpeners';
 
 export const MUTATIONS_VIEW_ID = 'testo.mutations';
 
@@ -241,7 +242,7 @@ export class MutationsView implements vscode.TreeDataProvider<MutationsTreeRow>,
     } else {
       item.contextValue = this.contextOf(row.mutant);
       item.tooltip = this.tooltip(row.mutant);
-      item.command = { command: 'testo.mutations.showDiff', title: 'Show Diff', arguments: [row] };
+      item.command = { command: ROW_CLICK_COMMAND, title: 'Select', arguments: [row] };
     }
     return item;
   }

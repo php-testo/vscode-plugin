@@ -42,6 +42,9 @@ function reachable(command: string): boolean {
   );
 }
 
+/** Show Diff has no menu entry: «Open Diff in Editor» of «Mutant Diff» opens the same diff (spec S18, criterion 6). */
+const SHOW_DIFF = 'testo.mutations.showDiff';
+
 /** The commands of a marked line's hover and Code Actions (criterion 24): they take a run folder and node ids, not a row. */
 const LINE_COMMANDS = ['testo.mutations.revealMutant', 'testo.mutations.rerunLine', 'testo.mutations.applyMutant', 'testo.mutations.ignoreMutant'];
 
@@ -53,7 +56,7 @@ describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
   });
 
   it('puts each of them in the view title, a row menu or the Group By submenu', () => {
-    const unreachable = mutationCommands.filter((id) => id !== 'testo.mutations.showDiff' && !LINE_COMMANDS.includes(id) && !reachable(id));
+    const unreachable = mutationCommands.filter((id) => id !== SHOW_DIFF && !LINE_COMMANDS.includes(id) && !reachable(id));
     expect(unreachable).toEqual([]);
   });
 });
