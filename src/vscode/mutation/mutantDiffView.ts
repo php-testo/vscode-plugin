@@ -84,6 +84,11 @@ export class MutantDiffView implements vscode.WebviewViewProvider, vscode.Dispos
     return this.viewState().content;
   }
 
+  /** What the view and its title offer now, for the extension tests. */
+  currentState(): MutantDiffState {
+    return this.viewState();
+  }
+
   private viewState(): MutantDiffState {
     return mutantDiffState(this.shown(), this.mode, (file) => this.mutations.fileName(file), (mutant) => this.mutations.contextOf(mutant));
   }

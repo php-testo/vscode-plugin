@@ -6,7 +6,7 @@ import type { FormTarget } from '../../form/target';
 import type { MutationArchive } from '../../testo/infection/archive';
 import { mutationCatalog } from '../../testo/infection/catalog';
 import { HTML_REPORT } from '../../testo/infection/launch';
-import type { MutantDiffContent } from '../../testo/infection/mutantDiffPage';
+import type { MutantDiffContent, MutantDiffState } from '../../testo/infection/mutantDiffPage';
 import type { MutationViewRow } from '../../testo/infection/view';
 import type { ListedRun } from '../../testo/runFolders';
 import type { TestoProfile } from '../../testo/profiles';
@@ -48,6 +48,8 @@ export interface MutationsApi {
   readonly marks: MutationMarks;
   /** What «Mutant Diff» shows now (spec S18). */
   mutantDiff(): MutantDiffContent;
+  /** What «Mutant Diff» and its title offer now: the mode, and Apply or Revert by the shown mutant's context (spec S18). */
+  mutantDiffState(): MutantDiffState;
   /** Runs the mutation setup checks and gives them (spec S13, criteria 12, 14). */
   checkSetup(): Promise<readonly SetupCheck[]>;
 }
@@ -190,6 +192,7 @@ export function registerMutations(host: MutationHost): Mutations {
       openReport: (report) => reportTabs.open(report),
       marks,
       mutantDiff: () => diffView.current(),
+      mutantDiffState: () => diffView.currentState(),
       checkSetup: async () => {
         await setup.refresh();
         return setup.checks();

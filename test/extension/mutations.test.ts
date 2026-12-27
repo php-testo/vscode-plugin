@@ -7,6 +7,7 @@ import type { TestoExports, TestoExtensionApi } from '../../src/extension';
 import type { MutationRunResult } from '../../src/testo/infection/launch';
 import { MutationRun } from '../../src/testo/infection/model';
 import { ONE_PROCESS_PER_FOLDER } from '../../src/testo/infection/mutationProfile';
+import type { MutationViewRow } from '../../src/testo/infection/view';
 import type { MutationRunRow } from '../../src/vscode/mutation/mutationRunsView';
 import { useTestPhp } from './testItems';
 
@@ -15,11 +16,11 @@ import { useTestPhp } from './testItems';
 const ESCAPED_HASH = '7fef23dae843ecb8be780d94655a9f77';
 
 /** A kept mutation run of the fixture stream and text log in a fresh folder. */
-function keptRun(localPaths: Readonly<Record<string, string>> = {}, processFolder?: string): string {
+function keptRun(localPaths: Readonly<Record<string, string>> = {}, processFolder?: string, name = '1000'): string {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   assert.ok(workspace !== undefined);
   const fixtures = path.join(workspace, '..', 'infection');
-  const dir = path.join(processFolder ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testo-mutations-')), 'p1'), 'infection', '1000');
+  const dir = path.join(processFolder ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'testo-mutations-')), 'p1'), 'infection', name);
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(fixtures, 'retry.teamcity.txt'), path.join(dir, 'stream.log'));
   fs.copyFileSync(path.join(fixtures, 'retry.mutations.log'), path.join(dir, 'mutations.log'));
@@ -446,29 +447,40 @@ describe('the Mutation Runs view (S15.1)', () => {
     assert.equal(rowOf(dir), undefined);
   });
 
-  // Criterion 7: a change of the history redraws the list; a Testo run that is gone takes its mutation runs with it.
+  // Criterion 7: a change of the history redraws the list; a Testo run the extension deletes takes its mutation runs
+  // with it, on the change event of the deletion. Discard only marks a run; Clear History deletes it.
   it('follows the history', async function () {
     this.timeout(180000);
     const { p0, folder } = await freshRun();
     const dir = keptRun({}, p0);
     assert.ok(rowOf(dir) !== undefined);
-    const redrawn = new Promise<void>((resolve) => {
-      const listener = api.mutations.onDidChangeRunRows(() => {
-        listener.dispose();
-        resolve();
-      });
-    });
+    const locked = nextChange('Lock');
     await vscode.commands.executeCommand('testo.history.lock');
-    await redrawn;
+    await locked;
     await vscode.commands.executeCommand('testo.history.keep');
-    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    // A newer run for the panel to show, as Clear History leaves the shown run in place.
+    await freshRun();
+
+    const window = vscode.window as { showWarningMessage: unknown };
+    const original = window.showWarningMessage;
+    window.showWarningMessage = () => Promise.resolve('Delete Unlocked');
+    const deleted = nextChange('the deletion');
+    try {
+      await vscode.commands.executeCommand('testo.history.clear');
+    } finally {
+      window.showWarningMessage = original;
+    }
+    await deleted;
+    assert.equal(fs.existsSync(folder), false, 'the Testo run is deleted');
     assert.equal(rowOf(dir), undefined);
   });
 
-  // Criterion 7: a mutation run that starts is a running row at once, and the same row once it finished and was kept.
+  // Criterion 7: a mutation run that starts is a running row at once, and the same row once it finished and was kept;
+  // the prune it ends with (`launch.ts:236-240`, tested in `archive.test.ts`) takes the oldest of six runs away.
   it('changes when a mutation run starts and when it finishes', async function () {
     this.timeout(180000);
     const { p0 } = await freshRun();
+    const older = ['0001', '0002', '0003', '0004', '0005'].map((name) => keptRun({}, p0, name));
     const dir = path.join(p0, 'infection', '1000');
     const run = new MutationRun();
     run.expected = 19;
@@ -480,13 +492,18 @@ describe('the Mutation Runs view (S15.1)', () => {
     await started;
     assert.equal(rowOf(dir)?.icon, 'running');
 
-    // What the launch leaves in the folder before it settles: the kept run.
+    // What the launch leaves in the folder before it settles: the kept run, and the oldest pruned.
     assert.equal(keptRun({}, p0), dir);
+    const [oldest] = older;
+    assert.ok(oldest !== undefined && rowOf(oldest) !== undefined);
+    fs.rmSync(oldest, { recursive: true, force: true });
     const ended = nextChange('the end');
     end({ run, info: { title: 'All tests', startedAt: 1_000, finishedAt: 13_000, exitCode: 0, stopped: false, rerunStopped: false, unconfirmedAt: 0, localPaths: new Map(), fingerprints: new Map() }, outcome: { kind: 'exited', exitCode: 0 }, fate: 'keep' });
     await finished;
     await ended;
     assert.equal(rowOf(dir)?.icon, 'failed');
+    assert.equal(rowOf(oldest), undefined, 'the pruned run leaves the list');
+    assert.deepEqual(older.slice(1).map((each) => rowOf(each) !== undefined), [true, true, true, true]);
   });
 
   // Criterion 7: Discard of a Testo run is a change of the history; Clear History takes its mutation runs away.
@@ -611,6 +628,35 @@ describe('the row menu of Mutation Runs (S15.2)', () => {
   });
 });
 
+/** The title of the diff «Mutant Diff» shows once it shows one, as it follows the selection a moment later. */
+async function diffTitle(api: TestoExtensionApi): Promise<string | undefined> {
+  for (let wait = 0; wait < 50 && api.mutations.mutantDiff().kind !== 'diff'; wait++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const shown = api.mutations.mutantDiff();
+  return shown.kind === 'diff' ? shown.title : undefined;
+}
+
+/**
+ * Runs «Mutants on This Line…» as the line-number menu does, with `{ lineNumber, uri }` (spec S18, assumption 4), and
+ * picks the entry labelled [label]; gives each Quick Pick it showed.
+ */
+async function pickOnLine(uri: vscode.Uri, lineNumber: number, label: string): Promise<{ readonly title: string | undefined; readonly labels: readonly string[] }[]> {
+  const window = vscode.window as { showQuickPick: unknown };
+  const original = window.showQuickPick;
+  const shown: { title: string | undefined; labels: string[] }[] = [];
+  window.showQuickPick = (items: readonly vscode.QuickPickItem[], options?: vscode.QuickPickOptions) => {
+    shown.push({ title: options?.title, labels: items.map((item) => item.label) });
+    return Promise.resolve(items.find((item) => item.label === label));
+  };
+  try {
+    await vscode.commands.executeCommand('testo.mutations.lineMutants', { lineNumber, uri });
+  } finally {
+    window.showQuickPick = original;
+  }
+  return shown;
+}
+
 // Criteria 23, 24 on the fixture run: a file laid out so that the escaped mutant's code is the whole of line 2.
 describe('the mutants in the editor (S9.5)', () => {
   let api: TestoExtensionApi;
@@ -655,6 +701,19 @@ describe('the mutants in the editor (S9.5)', () => {
       assert.equal(titles[0], 'Escaped · ReturnRemoval');
       assert.ok(titles.some((title) => /^Rerun These Mutants \(\d+\)$/.test(title)), titles.join(', '));
 
+      // Spec S18, criterion 10: the line-number menu shows on the escaped line, and its Quick Pick lists the hover's
+      // entries. The fixture's other mutants mark lines 1 and 3 too; line 4, empty after the last newline, has none.
+      assert.ok(api.mutations.marks.markedLines.includes(2), String(api.mutations.marks.markedLines));
+      assert.ok(!api.mutations.marks.markedLines.includes(4), String(api.mutations.marks.markedLines));
+      const picks = await pickOnLine(document.uri, 2, 'Escaped · ReturnRemoval');
+      const [pick, ...more] = picks;
+      assert.ok(pick !== undefined && more.length === 0, 'one Quick Pick');
+      assert.equal(pick.title, 'Mutants on Line 2');
+      assert.equal(pick.labels[0], 'Escaped · ReturnRemoval');
+      assert.ok(pick.labels.some((label) => /^Rerun These Mutants \(\d+\)$/.test(label)), pick.labels.join(', '));
+      assert.equal(await diffTitle(api), 'ReturnRemoval · RetryPolicyRunInterceptor.php', 'the picked entry reveals the mutant');
+      assert.deepEqual(await pickOnLine(document.uri, 4, 'Escaped · ReturnRemoval'), [], 'an unmarked line offers nothing');
+
       await vscode.commands.executeCommand('testo.mutations.hideMarks');
       assert.equal(api.mutations.marks.marksOf(local), undefined);
       await vscode.commands.executeCommand('testo.mutations.showMarks');
@@ -663,5 +722,137 @@ describe('the mutants in the editor (S9.5)', () => {
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await removeMutatedFolder(folder);
     }
+  });
+});
+
+// Spec S18, criterion 11 and criteria 4-6 on the fixture's escaped mutant: Infection read its snippet from line 77 and
+// mutated line 80, `return $result->withSummary(...)`, into an empty line (`retry.mutations.log`). The file below holds
+// that snippet at line 77 inside a method, so that it parses and its statement can be ignored.
+describe('Apply, Revert and Ignore of a mutant, end to end (S18.3)', () => {
+  let api: TestoExtensionApi;
+  let folder: string;
+  let local: string;
+  let dir: string;
+
+  const RETURN = '            return $result->withSummary($result->summary->merge($discarded));\n';
+  const HEAD = '<?php\nclass A\n{\n    public function f($result, $discarded, $isFlaky)\n    {\n        while (true) {\n            if (true) {\n';
+  const TAIL = '                goto run;\n            }\n\n'
+    + RETURN
+    + '        }\n\n        $result = $isFlaky && $this->options->markFlaky && $result->status->isSuccessful()\n            ? 1 : 2;\n    }\n}\n';
+  // Lines 1-7 are HEAD, 8-76 filler, 77 «goto run;», 80 the return.
+  const ORIGINAL = `${HEAD}${'                // filler\n'.repeat(69)}${TAIL}`;
+  const MUTATED = ORIGINAL.replace(RETURN, '\n');
+  const IGNORED = ORIGINAL.replace(RETURN, `            // @infection-ignore-all\n${RETURN}`);
+
+  before(async () => {
+    const extension = vscode.extensions.getExtension<TestoExports>('Testo.testo-vscode');
+    assert.ok(extension, 'the extension is installed');
+    api = await (await extension.activate()).api;
+  });
+
+  beforeEach(() => {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    assert.equal(ORIGINAL.split('\n')[79], RETURN.slice(0, -1), 'the return is line 80');
+    folder = fs.mkdtempSync(path.join(workspace, MUTATED_PREFIX));
+    local = path.join(folder, 'RetryPolicyRunInterceptor.php');
+    fs.writeFileSync(local, ORIGINAL);
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    const fixture = escapedRow();
+    dir = keptRun({ [fixture.mutant.file]: local });
+    assert.equal(api.mutations.showArchived(dir), true);
+  });
+
+  afterEach(async () => {
+    await vscode.commands.executeCommand('testo.mutantDiff.unified');
+    for (let open = 0; open < 5 && vscode.window.activeTextEditor !== undefined; open++) {
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    }
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await removeMutatedFolder(folder);
+  });
+
+  function escapedRow(): Extract<MutationViewRow, { kind: 'mutant' }> {
+    const file = api.mutations.rows()[0];
+    assert.ok(file !== undefined);
+    const row = api.mutations.rows(file).find((each) => each.kind === 'mutant' && each.mutant.hash === ESCAPED_HASH);
+    assert.ok(row?.kind === 'mutant');
+    return row;
+  }
+
+  function textOfFile(): string | undefined {
+    return vscode.workspace.textDocuments.find((document) => document.uri.fsPath === vscode.Uri.file(local).fsPath)?.getText();
+  }
+
+  /** Selects the escaped mutant in «Mutations» and waits for «Mutant Diff» to show it. */
+  async function selectEscaped(): Promise<void> {
+    await vscode.commands.executeCommand('testo.mutations.revealMutant', dir, escapedRow().mutant.nodeId);
+    assert.equal(await diffTitle(api), 'ReturnRemoval · RetryPolicyRunInterceptor.php');
+  }
+
+  /** The context of the mutant «Mutant Diff» shows once it is [wanted]: the view redraws a moment after an edit. */
+  async function diffContext(wanted: string): Promise<string> {
+    for (let wait = 0; wait < 50 && api.mutations.mutantDiffState().context !== wanted; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return api.mutations.mutantDiffState().context;
+  }
+
+  it('applies and reverts a mutant from its row, each undone by one undo', async () => {
+    await vscode.commands.executeCommand('testo.mutations.apply', escapedRow());
+    assert.equal(textOfFile(), MUTATED, 'Apply writes the mutant');
+    await vscode.commands.executeCommand('undo');
+    assert.equal(textOfFile(), ORIGINAL, 'one undo takes Apply back');
+
+    await vscode.commands.executeCommand('testo.mutations.apply', escapedRow());
+    assert.equal(textOfFile(), MUTATED);
+    await vscode.commands.executeCommand('testo.mutations.revert', escapedRow());
+    assert.equal(textOfFile(), ORIGINAL, 'Revert writes the original');
+    await vscode.commands.executeCommand('undo');
+    assert.equal(textOfFile(), MUTATED, 'one undo takes Revert back');
+  });
+
+  it('ignores the statement of a mutant, undone by one undo', async () => {
+    await vscode.commands.executeCommand('testo.mutations.ignore', escapedRow());
+    assert.equal(textOfFile(), IGNORED, 'Ignore puts the annotation above the statement');
+    await vscode.commands.executeCommand('undo');
+    assert.equal(textOfFile(), ORIGINAL, 'one undo takes Ignore back');
+  });
+
+  // Spec S18, criterion 5: Apply and Revert in the view's title, which offers the other once the file changed.
+  it('applies and reverts the mutant «Mutant Diff» shows from its title', async () => {
+    await selectEscaped();
+    assert.equal(await diffContext('testoMutant.apply'), 'testoMutant.apply', 'the title offers Apply');
+    await vscode.commands.executeCommand('testo.mutantDiff.apply');
+    assert.equal(textOfFile(), MUTATED);
+    assert.equal(await diffContext('testoMutant.revert'), 'testoMutant.revert', 'the title offers Revert');
+    await vscode.commands.executeCommand('testo.mutantDiff.revert');
+    assert.equal(textOfFile(), ORIGINAL);
+    assert.equal(await diffContext('testoMutant.apply'), 'testoMutant.apply', 'the title offers Apply again');
+  });
+
+  // Spec S18, criterion 4: the mode chosen stays for the next mutant shown.
+  it('keeps side by side for another mutant', async () => {
+    await selectEscaped();
+    await vscode.commands.executeCommand('testo.mutantDiff.sideBySide');
+    assert.equal(api.mutations.mutantDiffState().mode, 'sideBySide');
+    const other = api.mutations.rows(api.mutations.rows()[0]).find((row) => row.kind === 'mutant' && row.mutant.hash !== ESCAPED_HASH && row.mutant.original !== undefined);
+    assert.ok(other?.kind === 'mutant');
+    await vscode.commands.executeCommand('testo.mutations.revealMutant', dir, other.mutant.nodeId);
+    const isOther = (): boolean => { const shown = api.mutations.mutantDiff(); return shown.kind === 'diff' && shown.title.startsWith(`${other.mutant.mutator} · `); };
+    for (let wait = 0; wait < 50 && !isOther(); wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(isOther(), 'the other mutant is shown');
+    assert.equal(api.mutations.mutantDiffState().mode, 'sideBySide', 'the other mutant is shown side by side');
+  });
+
+  // Spec S18, criterion 6: «Open Diff in Editor» opens the editor diff of the shown mutant.
+  it('opens the diff of the shown mutant in an editor', async () => {
+    await selectEscaped();
+    await vscode.commands.executeCommand('testo.mutantDiff.openInEditor');
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    assert.ok(tab?.input instanceof vscode.TabInputTextDiff, 'a diff editor is open');
+    assert.equal(tab.label, 'ReturnRemoval · RetryPolicyRunInterceptor.php: Original ↔ Mutant');
   });
 });

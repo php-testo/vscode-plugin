@@ -86,6 +86,17 @@ export function fileMarks(mutants: readonly Mutant[], content: Buffer, hidden: R
   return { lines, underlines };
 }
 
+/** The numbers the editor shows for the marked lines of a file, from 1, as VS Code's `editorLineNumber` (spec S18, criterion 10). */
+export function markedLineNumbers(marks: FileMarks | undefined): number[] {
+  return (marks?.lines ?? []).map((each) => each.line + 1);
+}
+
+/** The 0-based line of the line-number menu's argument `{ lineNumber, uri }`, whose number starts at 1 (spec S18, assumption 4). */
+export function lineOfMenuArgument(argument: unknown): number | undefined {
+  const lineNumber: unknown = typeof argument === 'object' && argument !== null && 'lineNumber' in argument ? argument.lineNumber : undefined;
+  return typeof lineNumber === 'number' && Number.isInteger(lineNumber) && lineNumber >= 1 ? lineNumber - 1 : undefined;
+}
+
 /** What a marked line offers (criterion 24): its title, its mutants worst first, and their rerun. */
 export interface LineMenu {
   readonly title: string;

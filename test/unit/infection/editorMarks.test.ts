@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileMarks, lineActions, lineMenu, MARK_STATUSES, markedRun, parseHiddenStatuses } from '../../../src/testo/infection/editorMarks';
+import { fileMarks, lineActions, lineMenu, lineOfMenuArgument, MARK_STATUSES, markedLineNumbers, markedRun, parseHiddenStatuses } from '../../../src/testo/infection/editorMarks';
 import type { Mutant } from '../../../src/testo/infection/model';
 
 // Spec S9 criteria 23 and 24, from testo-plugin `TestoMutationEditorMarksPsiTest.kt:17` and `TestoMutationEditorMarks.kt`.
@@ -113,5 +113,29 @@ describe('lineActions (criterion 24)', () => {
   it('offers no Apply or Ignore for two mutants, and no rerun while Infection runs', () => {
     const two = lineActions('/r/1', 2, [killed, escaped], { apply: true, ignore: true, rerun: false });
     expect(two.actions.map((each) => each.title)).toEqual(['Escaped · GreaterThan', 'Killed · DecrementInteger']);
+  });
+});
+
+// Spec S18, criterion 10: the line-number menu offers «Mutants on This Line…» only on a marked line. VS Code numbers
+// the lines it passes from 1 (`editorLineNumber`, and `{ lineNumber, uri }` as the command's argument).
+describe('markedLineNumbers (spec S18, criterion 10)', () => {
+  it('gives the line numbers the editor shows for the marked lines', () => {
+    // The mutants sit on «return $a > 1;», the third line of CODE.
+    expect(markedLineNumbers(fileMarks([killed, escaped], Buffer.from(CODE), new Set()))).toEqual([3]);
+  });
+
+  it('gives none for a file without marks', () => {
+    expect(markedLineNumbers(undefined)).toEqual([]);
+    expect(markedLineNumbers(fileMarks([escaped], Buffer.from(CODE), new Set(['escaped'])))).toEqual([]);
+  });
+});
+
+describe('lineOfMenuArgument (spec S18, criterion 10)', () => {
+  it('reads the 0-based line from the line-number menu argument', () => {
+    expect(lineOfMenuArgument({ lineNumber: 3, uri: {} })).toBe(2);
+  });
+
+  it.each([undefined, null, 3, {}, { lineNumber: '3' }, { lineNumber: 0 }, { lineNumber: 1.5 }])('refuses %j', (argument) => {
+    expect(lineOfMenuArgument(argument)).toBeUndefined();
   });
 });

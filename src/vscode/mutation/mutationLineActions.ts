@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Parser } from 'web-tree-sitter';
 import { mutantContext } from '../../testo/infection/apply';
-import { lineActions, type LineAction } from '../../testo/infection/editorMarks';
+import { lineActions, lineOfMenuArgument, type LineAction } from '../../testo/infection/editorMarks';
 import { ignoreInsertion } from '../../testo/infection/ignore';
 import type { Mutant } from '../../testo/infection/model';
 import { canRerun } from '../../testo/infection/shownRun';
@@ -13,7 +13,10 @@ import { MUTATIONS_VIEW_ID, type MutationsView } from './mutationsView';
 const COMMANDS = ['testo.mutations.revealMutant', 'testo.mutations.rerunLine', 'testo.mutations.applyMutant', 'testo.mutations.ignoreMutant'];
 const CODE_ACTION_KIND = vscode.CodeActionKind.QuickFix.append('testo.mutation');
 
-/** The hover and Code Actions of a marked line, and the commands they run (spec S9, criterion 24). */
+/**
+ * The hover, Code Actions and line-number menu of a marked line, and the commands they run (spec S9, criterion 24;
+ * spec S18, criterion 10).
+ */
 export class MutationLineActions implements vscode.HoverProvider, vscode.CodeActionProvider {
   private lastEdits: { readonly uri: string; readonly version: number; readonly mutant: Mutant; readonly apply: boolean; readonly ignore: boolean } | undefined;
 
@@ -36,6 +39,7 @@ export class MutationLineActions implements vscode.HoverProvider, vscode.CodeAct
       vscode.commands.registerCommand('testo.mutations.rerunLine', (dir: string, nodeIds: readonly string[]) => this.withMutants(dir, nodeIds, (mutants) => this.rerun(mutants))),
       vscode.commands.registerCommand('testo.mutations.applyMutant', (dir: string, nodeId: string) => this.withMutants(dir, [nodeId], ([mutant]) => this.edits.edit(mutant, 'apply'))),
       vscode.commands.registerCommand('testo.mutations.ignoreMutant', (dir: string, nodeId: string) => this.withMutants(dir, [nodeId], ([mutant]) => this.edits.ignore(mutant))),
+      vscode.commands.registerCommand('testo.mutations.lineMutants', (argument: unknown) => this.pickOnLine(argument)),
     ];
   }
 
@@ -82,6 +86,21 @@ export class MutationLineActions implements vscode.HoverProvider, vscode.CodeAct
     const insertion = apply ? ignoreInsertion(text, mutant, this.parser) : undefined;
     this.lastEdits = { uri: document.uri.toString(), version: document.version, mutant, apply, ignore: insertion !== undefined && insertion !== 'ignored' };
     return this.lastEdits;
+  }
+
+  /** «Mutants on This Line…»: the entries of the hover in a Quick Pick, for the line-number menu's `{ lineNumber, uri }`. */
+  private async pickOnLine(argument: unknown): Promise<void> {
+    const line = lineOfMenuArgument(argument);
+    const uri = typeof argument === 'object' && argument !== null && 'uri' in argument && argument.uri instanceof vscode.Uri ? argument.uri : undefined;
+    const document = uri === undefined ? undefined : vscode.workspace.textDocuments.find((each) => each.uri.toString() === uri.toString());
+    const marked = line === undefined || document === undefined ? undefined : this.actionsAt(document, line);
+    if (marked === undefined) {
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(marked.actions.map((action) => ({ label: action.title, action })), { title: marked.title });
+    if (picked !== undefined) {
+      await vscode.commands.executeCommand(picked.action.command, ...picked.action.arguments);
+    }
   }
 
   private async reveal(dir: string, nodeId: string): Promise<void> {

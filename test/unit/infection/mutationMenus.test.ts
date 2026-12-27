@@ -12,7 +12,7 @@ interface MenuEntry {
 
 interface Manifest {
   readonly contributes: {
-    readonly commands: readonly { readonly command: string; readonly enablement?: string }[];
+    readonly commands: readonly { readonly command: string; readonly title?: string; readonly enablement?: string }[];
     readonly menus: Readonly<Record<string, readonly MenuEntry[]>>;
   };
 }
@@ -48,6 +48,9 @@ const SHOW_DIFF = 'testo.mutations.showDiff';
 /** The commands of a marked line's hover and Code Actions (criterion 24): they take a run folder and node ids, not a row. */
 const LINE_COMMANDS = ['testo.mutations.revealMutant', 'testo.mutations.rerunLine', 'testo.mutations.applyMutant', 'testo.mutations.ignoreMutant'];
 
+/** «Mutants on This Line…» of the line-number menu (spec S18, criterion 10): it takes the menu's line, not a row. */
+const LINE_NUMBER_COMMAND = 'testo.mutations.lineMutants';
+
 describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
   const mutationCommands = commands.map((each) => each.command).filter((id) => id.startsWith('testo.mutations.'));
 
@@ -56,7 +59,7 @@ describe('the commands of the Mutations view (spec S9, criteria 13-16)', () => {
   });
 
   it('puts each of them in the view title, a row menu or the Group By submenu', () => {
-    const unreachable = mutationCommands.filter((id) => id !== SHOW_DIFF && !LINE_COMMANDS.includes(id) && !reachable(id));
+    const unreachable = mutationCommands.filter((id) => id !== SHOW_DIFF && !LINE_COMMANDS.includes(id) && id !== LINE_NUMBER_COMMAND && !reachable(id));
     expect(unreachable).toEqual([]);
   });
 });
@@ -136,5 +139,19 @@ describe('Mutate a file or folder (spec S9, criterion 2)', () => {
     for (const id of ['testo.mutateFile', 'testo.mutateFolder']) {
       expect(commands.find((each) => each.command === id)?.enablement).toBe('resourcePath not in testo.mutate.busy');
     }
+  });
+});
+
+// Spec S18, criterion 10 and assumption 4: VS Code opens `editor/lineNumber/context` with `editorLineNumber` set to the
+// line's number; `in` matches it against the numbers of the active editor's marked lines.
+describe('Mutants on This Line… in the line-number menu (spec S18, criterion 10)', () => {
+  it('is a command titled as in the spec, kept out of the palette', () => {
+    expect(commands.find((each) => each.command === LINE_NUMBER_COMMAND)).toMatchObject({ title: 'Mutants on This Line…' });
+    expect(menus.commandPalette?.find((entry) => entry.command === LINE_NUMBER_COMMAND)?.when).toBe('false');
+  });
+
+  it('shows on a marked line number only', () => {
+    expect(menus['editor/lineNumber/context']?.filter((entry) => entry.command === LINE_NUMBER_COMMAND).map((entry) => entry.when))
+      .toEqual(['testo.enabled && editorLineNumber in testo.mutations.markedLines']);
   });
 });
