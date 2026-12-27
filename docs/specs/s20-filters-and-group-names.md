@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Version | 0.2 (the Amends row names `S14:` 22 too, and both amended specs now carry the change: S14 0.7, S11 0.4; no criterion changed) |
+| Version | 0.3 (criteria 6–9 cover the run configuration form's Filter section too, the lead's ruling on #694: a Changes row, a test plan row, slice S20.4 and `S11:` 14 in Amends; no criterion text changed; 0.2: the Amends row names `S14:` 22 too, and both amended specs now carry the change: S14 0.7, S11 0.4; no criterion changed) |
 | Date | 2026-12-27 |
 | Status | Approved |
-| Approved by | the lead, under the person's delegation, 2026-12-26 (#694, note rev 8): «S20 v0.1 approved by the lead, 2026-12-26 (covers #694 and #695). Q1: (a) folder keys testo.filter.types/suites/groups/excludeGroups, editable on «Default» in the Settings view, sent only when the whole folder runs. Q2: yes, the S11 form «Folder defaults» gets the same Filter section. Q3: group names from the test tree.» |
+| Approved by | the lead, under the person's delegation, 2026-12-26 (#694, note rev 8): «S20 v0.1 approved by the lead, 2026-12-26 (covers #694 and #695). Q1: (a) folder keys testo.filter.types/suites/groups/excludeGroups, editable on «Default» in the Settings view, sent only when the whole folder runs. Q2: yes, the S11 form «Folder defaults» gets the same Filter section. Q3: group names from the test tree.» 0.3: the lead, 2026-12-27 (#694): «"while the Suites/Types field is shown" covers every place it is shown, so also the S11 form's Folder defaults Filter section (#699), not only the Settings view.» |
 | Item | #694, #695; map `docs/feature-map.md` row E4, slice S20 |
-| Amends | `S14:` criteria 22 (choices for Suites and Types) and 23 (Filter fields on «Default»), and Q4; `S11:` criterion 12 (Filter for «Folder defaults», Q2) |
+| Amends | `S14:` criteria 22 (choices for Suites and Types) and 23 (Filter fields on «Default»), and Q4; `S11:` criteria 12 (Filter for «Folder defaults», Q2) and 14 (the form's Suite and Type offer the values of criteria 6–7, 0.3) |
 
 Prefixes:
 
@@ -16,7 +16,7 @@ Prefixes:
 | `P:` | IDEA plugin repo root `github.com/j-plugins/testo-plugin` @ `922ffea`; `K:` is `P:src/main/kotlin/com/github/xepozz/testo/`; `Kp:` is `P:src/phpstorm/kotlin/com/github/xepozz/testo/phpstorm/` |
 | `T:` | Testo 0.10.63 (`aa5911c`), as installed in `test/fixtures/workspace/vendor/testo/testo/` |
 | `TD:` | Testo docs `github.com/php-testo/php-testo.github.io` @ `7b86936`, folder `docs/` |
-| `V:` | this extension, `1.x` @ `11f99ec` |
+| `V:` | this extension, `1.x` @ `11f99ec`; `W:` the same @ `b489a8e` (rows added in 0.3) |
 | `S2:` `S11:` `S14:` | `docs/specs/s2-discovery-selectors.md`, `s11-run-configurations.md`, `s14-run-presets.md` |
 
 ## Goal
@@ -78,6 +78,7 @@ Group names in code (#695):
 | `src/form/model/sidebarFields.ts`, `presetDraft.ts` | Criteria 1, 5–8: write target, heading, choices; Save As… copies the filters. |
 | `src/testo/runPresets/activePreset.ts`, `src/vscode/runJob.ts` | Criteria 2–4: a folder profile with the filters for a whole-folder run. |
 | `src/discovery/testoConfig.ts` | Criterion 6: suite names kept. |
+| `src/form/model/fields.ts`, `formModel.ts`, `formView.ts`, `src/vscode/configForm.ts`, `media/form/fields.ts` | Criteria 6–9 in the form's Filter section, for «Folder defaults» and a named configuration alike (one field list, `W:src/form/model/fields.ts:86-110`): Suite and Type offer the values the Settings view offers. Today only Groups and Exclude group offer names (`W:src/form/model/fields.ts:34-35,101,109`), and a list field's `options` is a closed list (`:36-37`; `W:media/form/fields.ts:142`); the values follow discovery as the group names do (`W:src/vscode/configForm.ts:53-55,234-243`). |
 | new `src/discovery/groupCompletion.ts`, `src/vscode/editorHelpers.ts` | Criteria 10–12: the string under the cursor and the names to offer (no `vscode`); a completion provider. |
 
 ## Risks
@@ -99,6 +100,7 @@ Group names in code (#695):
 | 2–4 | `test/unit/runPresets/activePreset.test.ts`, `test/unit/profileRun.test.ts`: argv of a whole-folder run with folder filters, of an item run (none), with a preset (its own). |
 | 6 | `test/unit/testoConfig.test.ts`: names from the root, a required list, a `->suites` module; none for a non-literal. |
 | 9 | `test/extension/`: the Suites choices change after the config file is edited. |
+| 6–9, form | `test/unit/form/formModel.test.ts`: the view of «Folder defaults» and of a named configuration carries the Suite and Type values. `test/unit/panel/dom/form.test.ts`: both fields offer them, and a typed `!bench` and a value outside them are posted. |
 | 10–12 | `test/unit/groupCompletion.test.ts`: positional, named, two names, cursor outside the string, another `Group` class. `test/extension/`: completion in a fixture test file offers a group of another file. |
 
 ## Task slices (build order)
@@ -106,3 +108,4 @@ Group names in code (#695):
 1. **S20.1, folder filters** (criteria 1–5, Q1, Q2): settings, view, runs, Save As…, the form. Needs nothing.
 2. **S20.2, choices** (criteria 6–9): suite names, types, refresh. Needs S20.1 (the fields enabled on «Default»).
 3. **S20.3, group completion** (criteria 10–12). Needs nothing; may run beside S20.1.
+4. **S20.4, choices in the form** (criteria 6–9 in the S11 form's Filter section, 0.3). Needs S20.2 on `1.x` (the suite and type values it builds).
