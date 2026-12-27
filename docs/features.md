@@ -33,7 +33,7 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
 - **Run with arguments.** **Testo: Run with Arguments…** asks for the arguments after `testo run` (the last ones are
   filled in), and runs one workspace folder with them in the Testing view; tests Testo does not report keep their
   state. A `--config` among them replaces `testo.config`. Repeating such a run from the history shows its arguments in
-  the same box first. Tasks of type `testo` run Testo in a terminal: the extension lists **testo run** per folder, and
+  the same box first, its title naming the mode when it reruns with Debug, Coverage or Mutation. Tasks of type `testo` run Testo in a terminal: the extension lists **testo run** per folder, and
   a task in `tasks.json` takes `args` and an optional `folder` name; `--config` is added from `testo.config` unless
   `args` name one.
 - **Code lenses.** **Run group a, b** stands above each `#[Group]` with a literal name, **Run suite X** above each
@@ -65,7 +65,7 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   button: its arrow, or a right-click, offers **Debug All Tests**, **Run All Tests with Coverage**, **Run All Tests with
   Mutation** and **Run All Tests with Configuration…**. **Rerun** repeats the run shown once it is complete, in its own
   mode, and its arrow reruns it as a plain run, **with Debugger**, **with Coverage** or **with Mutation**; a run started
-  from a CodeLens reruns in any of them too, and a run started with Run with Arguments reruns as a plain run only. Its
+  from a CodeLens or with Run with Arguments reruns in any of them too (Run with Arguments through its box). Its
   title has Expand All, Collapse All,
   **Repeat Run** and a **Rerun** submenu (Rerun, with Debugger, with Coverage, with Mutation) for a complete run, and
   the run actions below. A right-click on a test, a data set, a class or a file
@@ -77,8 +77,7 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   it was opened before.
 - **History.** The History view in the Testo sidebar lists the archived runs, newest first. **Replay** shows a run in
   the Tests view again, **Repeat Run** (its icon) starts it anew, the **Rerun** submenu of its menu starts it as a plain
-  run, with the debugger, with coverage or with mutation (a run started from a CodeLens too; one started with Run with
-  Arguments: as a plain run only), **Keep**, **Do Not Keep** and **Lock** set how long it stays
+  run, with the debugger, with coverage or with mutation (a run started from a CodeLens or with Run with Arguments too), **Keep**, **Do Not Keep** and **Lock** set how long it stays
   (`testo.history.keep` runs are kept, besides locked ones), and **Export Run…**, **Import Run…** and **Clear
   History** move runs in and out.
 - **Debug.** The Debug profile runs the same tests under Xdebug: a breakpoint in a test or in the code under test stops
