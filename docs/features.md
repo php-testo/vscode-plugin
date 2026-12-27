@@ -107,11 +107,11 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   Open editors follow a change at once.
 - **Mutations.** The Mutations view in the activity bar shows a mutation run of Infection kept with a Testo run:
   its mutants grouped by file, mutator or status, the MSI and covered MSI, each file's own MSI, and the files changed
-  since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; selecting a mutant opens the diff of
-  its code (the whole file while it is unchanged), **Show Output** what its tests printed, **Edit Source** its line.
-  The **Mutant Diff** view under it shows what the selected mutant changes, numbered from its first line, **Unified**
-  or **Side by Side** (kept across restarts), with **Apply Mutation** or **Revert Mutation** and **Open Diff in Editor**
-  in its title.
+  since the run. **Show Only Escaped** and **Filter by Mutator** narrow the list; a click selects a mutant, and a
+  double-click, Enter or **Edit Source** opens its source with the cursor where the mutation starts; **Show Output**
+  opens what its tests printed. The **Mutant Diff** view under it shows what the selected mutant changes, numbered from
+  its first line, **Unified** or **Side by Side** (kept across restarts), with **Apply Mutation** or **Revert Mutation**
+  and **Open Diff in Editor** (the whole file while it is unchanged) in its title.
   **Select Mutation Run…** lists the kept runs, pinned ones first, and so does the **Mutation Runs** view
   under it, where a click shows a run and the shown one is marked, and a right-click pins it, opens its report, reruns
   mutation testing of its process or selects its Testo run in the History view; **Mutation Options…** opens the run

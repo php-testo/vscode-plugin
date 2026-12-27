@@ -1,13 +1,20 @@
 import * as vscode from 'vscode';
 import { mutantDiff } from '../../testo/infection/diff';
 import type { Mutant } from '../../testo/infection/model';
-import { mutantLine } from '../../testo/infection/mutantLine';
+import { mutantColumn, mutantLine } from '../../testo/infection/mutantLine';
+import { listOpenMode, RowClicks } from '../../testo/infection/rowClicks';
 import type { MutationViewRow } from '../../testo/infection/view';
 import type { MutationDocuments } from './mutationDocuments';
+import { isSetupRow } from './mutationSetup';
 import type { MutationsView } from './mutationsView';
 
-/** Show Diff, Show Output and Edit Source of the Mutations view (spec S9, criteria 12, 16; Q4). */
+/** The command a mutant row of «Mutations» runs on each click. */
+export const ROW_CLICK_COMMAND = 'testo.mutations.rowClick';
+
+/** Show Diff, Show Output and Edit Source of the Mutations view (spec S9, criteria 12, 16; Q4); a row's click (S18, 7–9). */
 export class MutationOpeners {
+  private readonly clicks = new RowClicks(() => Date.now());
+
   constructor(
     private readonly view: MutationsView,
     private readonly documents: MutationDocuments,
@@ -23,6 +30,18 @@ export class MutationOpeners {
       vscode.commands.registerCommand('testo.mutations.showOutput', (row?: MutationViewRow) => this.showOutput(mutant(row))),
       vscode.commands.registerCommand('testo.mutations.editSource', (row?: MutationViewRow) => {
         const each = mutant(row);
+        return each === undefined ? undefined : this.editSource(each);
+      }),
+      // A mutant row's own command: a click only selects, a double-click opens the source (S18, criteria 7, 8).
+      vscode.commands.registerCommand(ROW_CLICK_COMMAND, (row?: MutationViewRow) => {
+        const each = mutant(row);
+        const mode = listOpenMode(vscode.workspace.getConfiguration('workbench.list').get<unknown>('openMode'));
+        return each !== undefined && this.clicks.click(each.nodeId, mode) ? this.editSource(each) : undefined;
+      }),
+      // Enter on the view (S18, criterion 8): the selected mutant's source.
+      vscode.commands.registerCommand('testo.mutations.openSelected', () => {
+        const [only, ...more] = this.view.selection;
+        const each = more.length === 0 && only !== undefined && !isSetupRow(only) ? mutant(only) : undefined;
         return each === undefined ? undefined : this.editSource(each);
       }),
     ];
@@ -48,15 +67,16 @@ export class MutationOpeners {
     await vscode.window.showTextDocument(this.documents.open(name, text ?? ''), { preview: true });
   }
 
-  /** Opens the file of [mutant] at its line (criterion 16). */
+  /** Opens the file of [mutant] at its line (criterion 16) and the column of its offset (S18, criterion 9). */
   async editSource(mutant: Mutant): Promise<void> {
     const local = this.view.localPath(mutant.file);
     if (local === undefined) {
       void vscode.window.showWarningMessage(`${mutant.file} is not in a workspace folder, so it is not opened.`);
       return;
     }
-    const line = mutantLine(mutant, this.view.savedContent(mutant.file)) ?? 0;
-    const position = new vscode.Position(line, 0);
+    const saved = this.view.savedContent(mutant.file);
+    const line = mutantLine(mutant, saved) ?? 0;
+    const position = new vscode.Position(line, mutantColumn(mutant, saved, line));
     await vscode.window.showTextDocument(vscode.Uri.file(local), { selection: new vscode.Range(position, position) });
   }
 }

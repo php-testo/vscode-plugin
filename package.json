@@ -1675,6 +1675,13 @@
         }
       ]
     },
+    "keybindings": [
+      {
+        "command": "testo.mutations.openSelected",
+        "key": "enter",
+        "when": "testo.enabled && focusedView == testo.mutations && !inputFocus"
+      }
+    ],
     "configuration": {
       "title": "Testo",
       "properties": {

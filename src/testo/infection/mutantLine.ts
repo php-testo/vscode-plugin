@@ -19,3 +19,26 @@ export function mutantLine(mutant: Mutant, content: Buffer | undefined): number 
   }
   return line;
 }
+
+/**
+ * The 0-based column of [mutant]'s UTF-8 byte offset on [line] of its file [content] as saved at the run, in UTF-16
+ * units (spec S18, criterion 9); 0 when the offset is unknown or lies on another line.
+ */
+export function mutantColumn(mutant: Mutant, content: Buffer | undefined, line: number): number {
+  if (mutant.start === undefined || content === undefined) {
+    return 0;
+  }
+  let lineStart = 0;
+  for (let index = 0; index < line; index++) {
+    const end = content.indexOf(NEWLINE, lineStart);
+    if (end < 0) {
+      return 0;
+    }
+    lineStart = end + 1;
+  }
+  const lineEnd = content.indexOf(NEWLINE, lineStart);
+  if (mutant.start < lineStart || mutant.start > (lineEnd < 0 ? content.length : lineEnd)) {
+    return 0;
+  }
+  return content.subarray(lineStart, mutant.start).toString('utf8').length;
+}

@@ -141,6 +141,52 @@ describe('the Mutations view (S9.2)', () => {
     assert.equal(removed.original, 80);
   });
 
+  // Spec S18 criteria 7-9: a click on a mutant row only selects it; a second click on it within 500 ms and Enter open
+  // its source at the line of the text log (80) and the column of its byte offset 2664 (from the fixture's stream).
+  it('opens the source of a mutant on a double-click and on Enter, at the mutated column', async () => {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(workspace !== undefined);
+    assert.equal(api.mutations.showArchived(keptRun()), true);
+    const fileRow = api.mutations.rows()[0];
+    assert.ok(fileRow !== undefined);
+    const fixture = api.mutations.rows(fileRow).find((row) => row.kind === 'mutant' && row.mutant.hash === ESCAPED_HASH);
+    assert.ok(fixture?.kind === 'mutant');
+    // Line 80 starts at byte 2652: «<?php», 77 lines of 33 characters, one of 27, each with its newline; then 12 spaces.
+    const openFile = (): string | undefined => vscode.window.activeTextEditor?.document.uri.fsPath;
+    const cursor = (): [number, number] | undefined => {
+      const active = vscode.window.activeTextEditor?.selection.active;
+      return active === undefined ? undefined : [active.line, active.character];
+    };
+    const folder = fs.mkdtempSync(path.join(workspace, MUTATED_PREFIX));
+    const local = path.join(folder, 'RetryPolicyRunInterceptor.php');
+    fs.writeFileSync(local, `<?php\n${`${'/'.repeat(33)}\n`.repeat(77)}${'/'.repeat(27)}\n${' '.repeat(12)}return $result->withSummary($result->summary->merge($discarded));\n`);
+    try {
+      const dir = keptRun({ [fixture.mutant.file]: local });
+      assert.equal(api.mutations.showArchived(dir), true);
+      const escaped = api.mutations.rows(api.mutations.rows()[0]).find((row) => row.kind === 'mutant' && row.mutant.hash === ESCAPED_HASH);
+      assert.ok(escaped?.kind === 'mutant');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+      await vscode.commands.executeCommand('testo.mutations.rowClick', escaped);
+      assert.equal(openFile(), undefined, 'one click opens no editor');
+      await vscode.commands.executeCommand('testo.mutations.rowClick', escaped);
+      assert.equal(openFile(), vscode.Uri.file(local).fsPath, 'a double-click opens the source');
+      assert.deepEqual(cursor(), [79, 12]);
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+      await vscode.commands.executeCommand('testo.mutations.revealMutant', dir, escaped.mutant.nodeId);
+      for (let wait = 0; wait < 50 && api.mutations.mutantDiff().kind !== 'diff'; wait++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      await vscode.commands.executeCommand('testo.mutations.openSelected');
+      assert.equal(openFile(), vscode.Uri.file(local).fsPath, 'Enter opens the source');
+      assert.deepEqual(cursor(), [79, 12]);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await removeMutatedFolder(folder);
+    }
+  });
+
   // Criterion 16, #556 point 5: while the mutated file is unchanged on disk, the diff compares the whole file.
   it('opens the diff of the whole file while the mutated file is unchanged', async () => {
     assert.equal(api.mutations.showArchived(keptRun()), true);
