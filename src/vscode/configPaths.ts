@@ -12,6 +12,7 @@ import {
   type ConfigPath,
   type DirectoryEntry,
 } from '../discovery/configPaths';
+import { RUN_DIRECTORY_SETTINGS } from '../testo/workingDirectory';
 import { runPathsOf } from './runPaths';
 import { readSettings } from './settings';
 
@@ -49,6 +50,12 @@ export function registerConfigPaths(parser: Parser): vscode.Disposable[] {
     vscode.workspace.onDidOpenTextDocument(check),
     vscode.workspace.onDidChangeTextDocument((event) => { check(event.document); }),
     vscode.workspace.onDidCloseTextDocument((document) => { collection.delete(document.uri); }),
+    // Entries resolve against the folder's run directory: follow it (#752).
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      vscode.workspace.textDocuments
+        .filter((document) => RUN_DIRECTORY_SETTINGS.some((key) => event.affectsConfiguration(`testo.${key}`, document.uri)))
+        .forEach(check);
+    }),
     vscode.languages.registerDocumentLinkProvider(PHP_FILES, {
       provideDocumentLinks: (document) =>
         pathTargets(pathsOf(document), kindAt).links.map((each) => {

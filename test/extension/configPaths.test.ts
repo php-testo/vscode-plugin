@@ -63,6 +63,21 @@ describe('paths in a Testo config (spec S19, criteria 5-7)', () => {
     assert.deepEqual(fromTesto(await diagnosticsUntil(file, (each) => fromTesto(each).length === 0)), []);
   });
 
+  // #752: entries resolve against the run directory, so a change of testo.cwd checks them again without an edit.
+  it('warns again when testo.cwd moves the run directory, and clears when it moves back', async () => {
+    await vscode.window.showTextDocument(file);
+    const onTests = (diagnostics: readonly vscode.Diagnostic[]): vscode.Diagnostic[] => fromTesto(diagnostics).filter((each) => each.range.start.character === 15);
+    const testo = vscode.workspace.getConfiguration('testo');
+    try {
+      await testo.update('cwd', path.basename(folder), vscode.ConfigurationTarget.Global);
+      const shown = onTests(await diagnosticsUntil(file, (each) => onTests(each).length > 0));
+      assert.deepEqual(shown.map((each) => each.message.toLowerCase()), [`file or directory not found: ${path.join(folder, 'tests')}`.toLowerCase()]);
+    } finally {
+      await testo.update('cwd', undefined, vscode.ConfigurationTarget.Global);
+    }
+    assert.deepEqual(onTests(await diagnosticsUntil(file, (each) => onTests(each).length === 0)), []);
+  });
+
   it('offers the folders and files of the run directory inside the string (criterion 6)', async () => {
     await vscode.window.showTextDocument(file);
     const items = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', file, new vscode.Position(2, 17));
