@@ -91,8 +91,8 @@ Every feature of the extension in detail. The [README](../README.md) shows them 
   Before the session starts, the run checks that PHP Debug is enabled and that `testo.php` loads Xdebug
   (`php --ri xdebug`), and it names the port when the session cannot listen. One debug run goes at a time.
 - **Coverage.** The Coverage profile runs the same tests with coverage and fills VS Code's Test Coverage view and the
-  editor gutter: covered lines, and branches with Xdebug (Testo 0.10.41 or later). Testo writes the reports of
-  `testo.coverage.formats` into the run's own folder; the extension reads them (Cobertura, Clover, coverage-xml), and
+  editor gutter: covered lines, and branches with Xdebug or turbocov (Testo 0.10.41 or later). Testo writes the reports
+  of `testo.coverage.formats` into the run's own folder; the extension reads them (Cobertura, Clover, coverage-xml), and
   the coverage reports `testo.php` writes itself, when the last process ends. With coverage-xml, the coverage view
   filters a file by the test that covers it. Files under the working directory's `vendor/` and outside the workspace
   folder are left out. Before the run, `php -m` checks that the engine of `testo.coverage.engine` is loaded; with

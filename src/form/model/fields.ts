@@ -163,7 +163,7 @@ export const FIELDS: readonly FieldSpec[] = [
     label: 'Level',
     kind: 'choice',
     options: COVERAGE_LEVELS,
-    note: '--coverage-level=<line|branch|path>; auto leaves it to testo.php, or collects branches when Xdebug and Cobertura or Clover are on. Branch and path need Xdebug, or turbocov, which then gets -dturbocov.branches=1',
+    note: '--coverage-level=<line|branch|path>; auto leaves it to testo.php, or collects branches when Xdebug or turbocov and Cobertura or Clover are on. Branch and path need Xdebug, or turbocov, which then gets -dturbocov.branches=1',
   },
   {
     key: 'coverage.formats',
