@@ -29,7 +29,10 @@ Run, debug and measure your [Testo](https://php-testo.github.io) PHP tests witho
 next to a test and see the result right there: every status Testo knows, the output of each test, coverage in the
 gutter and mutants in your code.
 
-![The Testo sidebar after a run: the toolbar, the status counters and the tree of tests, with the output below](docs/images/tests-view.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/tests-view-dark.png">
+  <img alt="The Testo sidebar after a run: the toolbar, the status counters and the tree of tests, with the output below" src="docs/images/tests-view.png">
+</picture>
 
 - **Zero setup.** Open a project with `testo/testo` installed, and its tests are in the Testing view.
 - **Every way to run.** From the gutter, the Testing view, the Explorer, a launch configuration or a task.
@@ -57,15 +60,24 @@ Each test, class and data set gets a run icon in the gutter and a row in the Tes
 a file or everything; rerun the failed tests; stop a run at any time. A failure shows Testo's message, the diff of
 expected and actual values and the line of the failed assertion, right in the editor.
 
-![Running a test from the gutter](docs/images/run-from-editor.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/run-from-editor-dark.gif">
+  <img alt="Running a test from the gutter" src="docs/images/run-from-editor.gif">
+</picture>
 
 The tree follows your edits as you type and knows Testo's rules: `#[Test]`, test classes, `#[TestInline]`,
 `#[Bench]`, naming conventions, inherited tests and data providers. Code lenses run a `#[Group]`, a suite of the
 config file or everything, and show which tests cover a method and which past runs hold a test.
 
-![Code lenses above a group and a suite](docs/images/codelens.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/codelens-dark.png">
+  <img alt="Code lenses above a group and a suite" src="docs/images/codelens.png">
+</picture>
 
-![The Testing view with a failed test and its diff in the editor](docs/images/test-explorer.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/test-explorer-dark.png">
+  <img alt="The Testing view with a failed test and its diff in the editor" src="docs/images/test-explorer.png">
+</picture>
 
 ## See the whole run in the Testo sidebar
 
@@ -76,19 +88,28 @@ keyboard focus stays in your editor. **Run All Tests** and **Rerun** in the tool
 from their arrow, and a right-click on a test reruns it with **Debug**, **Run with Coverage**, **Run with Mutation**
 or **Run with Configuration…**.
 
-![Rerunning a test with coverage from the Tests view](docs/images/rerun-with-mode.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/rerun-with-mode-dark.gif">
+  <img alt="Rerunning a test with coverage from the Tests view" src="docs/images/rerun-with-mode.gif">
+</picture>
 
 The History view keeps your past runs: replay one, repeat it, lock it or export it to share.
 
-![The History view](docs/images/history-view.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/history-view-dark.png">
+  <img alt="The History view" src="docs/images/history-view.png">
+</picture>
 
 ## Debug and coverage
 
 **Debug** runs the same tests under Xdebug and stops at your breakpoints in VS Code's debugger; no `launch.json`
 needed. **Coverage** fills the Test Coverage view and marks covered lines in the gutter, with Xdebug, PCOV or
-turbocov; with Xdebug, branches too.
+turbocov; with Xdebug or turbocov, branches too.
 
-![Coverage of a run in the editor and the Test Coverage view](docs/images/coverage.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/coverage-dark.png">
+  <img alt="Coverage of a run in the editor and the Test Coverage view" src="docs/images/coverage.png">
+</picture>
 
 ## Mutation testing
 
@@ -101,9 +122,15 @@ Not set up yet? The Mutations view checks what mutation testing needs and offers
 Infection with the Testo adapter, creates `infection.json5` and runs the tests with Mutation. The **Infection Options**
 section of the Mutations sidebar edits what to mutate, the Git base, the threads and the Infection flags in place.
 
-![A mutation run filling the Mutations view](docs/images/mutation-run.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/mutation-run-dark.gif">
+  <img alt="A mutation run filling the Mutations view" src="docs/images/mutation-run.gif">
+</picture>
 
-![The Mutations view with an escaped mutant's diff](docs/images/mutations.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/mutations-dark.png">
+  <img alt="The Mutations view with an escaped mutant's diff" src="docs/images/mutations.png">
+</picture>
 
 ## Configure without JSON
 
@@ -114,8 +141,14 @@ and you can edit, save and create them without leaving VS Code. **Testo: Edit Ru
 every option of a run configuration.
 
 <p>
-  <img alt="The Settings section of the Testo sidebar" src="docs/images/settings-view.png" width="49%" />
-  <img alt="The run configuration form" src="docs/images/run-configurations.png" width="49%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/settings-view-dark.png">
+    <img alt="The Settings section of the Testo sidebar" src="docs/images/settings-view.png" width="49%">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/php-testo/vscode-plugin/1.x/docs/images/run-configurations-dark.png">
+    <img alt="The run configuration form" src="docs/images/run-configurations.png" width="49%">
+  </picture>
 </p>
 
 The settings you are most likely to touch:
