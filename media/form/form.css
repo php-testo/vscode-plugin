@@ -152,14 +152,15 @@ input::placeholder {
   color: var(--vscode-descriptionForeground);
 }
 
+/* A theme may make a secondary button transparent and draw it by its border, as Dark Modern does (#793). */
 button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   background: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
-  border: none;
-  padding: 2px 8px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  padding: 1px 7px;
   cursor: pointer;
   font: inherit;
 }
@@ -177,6 +178,7 @@ button:disabled {
 
 .tag button {
   padding: 0;
+  border: none;
   background: transparent;
   color: inherit;
 }
