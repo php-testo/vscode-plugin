@@ -161,6 +161,8 @@ function header(view: FormView, post: (message: FormWebviewMessage) => void): HT
     return element('div', 'header');
   }
   const name = element('input', 'text');
+  // The style sheet gives the theme input colours by type: without it the field is the browser's white box (#793).
+  name.type = 'text';
   name.value = shown.name;
   name.dataset['focus'] = 'name';
   name.addEventListener('input', () => {

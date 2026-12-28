@@ -213,11 +213,12 @@ input.tag-input:focus {
   margin: 0 0 6px calc(16px + 6px);
 }
 
+/* A theme may make a secondary button transparent and draw it by its border, as Dark Modern does (#793). */
 button.action {
-  padding: 2px 8px;
+  padding: 1px 7px;
   color: var(--vscode-button-secondaryForeground);
   background: var(--vscode-button-secondaryBackground);
-  border: none;
+  border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 2px;
   font: inherit;
   cursor: pointer;
