@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.4.0](https://github.com/php-testo/vscode-plugin/compare/1.3.0...1.4.0) (2026-12-28)
+
+
+### Features
+
+* **coverage:** Coverage Level auto collects branches with turbocov too when a Cobertura or Clover report is on ([d928bf8](https://github.com/php-testo/vscode-plugin/commit/d928bf83e57353c2b091ef78f40fbdc8440b51bb))
+* **editor:** inside a DataProvider string, completion offers the methods of the test's class or the public static methods of the named class, and Go to Definition opens the one named ([7d9e2e8](https://github.com/php-testo/vscode-plugin/commit/7d9e2e840c4f1a130212c81eacd54922adc6a87d))
+* **editor:** inside the method string of a Covers attribute, completion offers the methods of the covered class, and Go to Definition opens the one named ([d6d990a](https://github.com/php-testo/vscode-plugin/commit/d6d990a9a2d125b2a1f33d85c3c362bdea1a898c))
+* **editor:** paths in #[TestRectorFixtures] are links to their fixture folders and files, completion offers folders and .php.inc fixtures, and a missing path or one outside the run directory gets Testo's warning ([f1cf8ca](https://github.com/php-testo/vscode-plugin/commit/f1cf8ca5c76d1c44217bb68d213e9b0de0ff5345))
+* **history:** a run started from a CodeLens reruns in Run, Debug, Coverage or Mutation, and Rerun repeats it in the kind it last ran in ([b367d33](https://github.com/php-testo/vscode-plugin/commit/b367d33abd656442d8c6d189dfe93de51c6c27e0))
+* **history:** a run started with Run with Arguments reruns with Debug, Coverage or Mutation, through its box naming that mode ([b0fd605](https://github.com/php-testo/vscode-plugin/commit/b0fd60596b8f1193161a35feaa0845cfba39d6b7))
+* **mutation:** when Infection starts, after a Mutation run's tests, from Mutate or by Rerun Mutation Testing, the Mutations view comes up with that run, without taking the keyboard focus ([5adfe1d](https://github.com/php-testo/vscode-plugin/commit/5adfe1d680e7d546f3f8c13cb51922945ced4f37))
+* **panel:** a run you start shows the Tests view of the Testo sidebar and the bottom panel, now named Testo Channels, without taking the keyboard focus, and every run starts with Test Results selected so the channels show the whole run ([dc7b97c](https://github.com/php-testo/vscode-plugin/commit/dc7b97c5126568f76aa0a317d81e6d89663a3900))
+* **settings:** a suite, type or group picked from the suggestions of a tag field in the Settings view or the run configuration form becomes a tag at once, and a field no longer suggests the values it already holds ([783b75e](https://github.com/php-testo/vscode-plugin/commit/783b75e07597223aad831f0a9574fbcaa1fae09d))
+
+
+### Bug Fixes
+
+* **settings:** after Save As or Delete of a run preset, the Settings view's preset list shows the new or deleted file at once, also when a file watcher's read of the folder overtakes the save ([586317c](https://github.com/php-testo/vscode-plugin/commit/586317cb08756c21d4629151416d3af85170b3ea))
+* **settings:** in a dark theme the Name field of the run configuration form takes the theme input colours instead of a white box, and the buttons of the form and Save As… and Delete in the Settings view draw with the theme's button border ([767a970](https://github.com/php-testo/vscode-plugin/commit/767a970a3694f49b4956b1508948ee6c1f7391fe))
+
 ## [1.3.0](https://github.com/php-testo/vscode-plugin/compare/1.2.0...1.3.0) (2026-12-27)
 
 
