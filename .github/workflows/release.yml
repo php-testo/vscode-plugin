@@ -91,7 +91,7 @@ jobs:
 
       # The VSIX the CI package job built from the release commit: the one artefact that goes to the GitHub release and
       # to every store.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: testo-vscode-${{ needs.release-please.outputs.sha }}
 
@@ -119,7 +119,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: testo-vscode-${{ needs.release-please.outputs.sha }}
 
@@ -141,7 +141,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: testo-vscode-${{ needs.release-please.outputs.sha }}
 
