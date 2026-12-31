@@ -16,6 +16,10 @@ updates:
       # @types/node follows the Node.js major that CI and VS Code's extension host run.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint 8.79.0 still asks for typescript <6.1.0, so npm install refuses TypeScript 7 (ERESOLVE).
+      # Remove this once a typescript-eslint release takes typescript 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
