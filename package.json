@@ -2190,7 +2190,7 @@
     "fflate": "^0.8.4",
     "globals": "^17.15.1",
     "happy-dom": "^21.0.4",
-    "minimatch": "^11.0.20",
+    "minimatch": "^11.0.28",
     "mocha": "^12.0.3",
     "saxes": "^6.0.0",
     "tree-sitter-php": "^0.24.2",
